@@ -20,7 +20,7 @@ ROM bootloader listens on its old `PB11` input. Nine [open items](#open-items) r
 ```text
 TOP     Sensor board, 2-layer: IMU, baro, USB-C, debug probe, GPS/RC, LEDs, buttons
           |  MB1 + MB2: two keyed, shrouded 2x30 1.27 mm headers, 120 pins
-MIDDLE  MCU board, 4-layer, about 46 x 50 mm, all parts on its top side
+MIDDLE  MCU board, 4-layer, 54 x 54 mm, all parts on its top side
           |  air gap
 BOTTOM  Power board, 4-layer: XT60, shunt, INA226, regulators, servo and ESC connectors
 
@@ -37,6 +37,12 @@ pin 1 to pin 1, so check the flipped footprints with a printed 1:1 layout before
 **Assembly protection.** All three headers are keyed and shrouded, and the MCU board's two mounting
 screws are placed asymmetrically so it fits only one way. As a backstop, MB1 and MB2 have opposite
 power ends, so an MCU board forced in rotated 180° still connects 5 V to 5 V and 3.3 V to 3.3 V.
+
+**MCU board placement (top view, board origin at its top-left corner).** MB1 centre (4.0, 27.0), MB2
+centre (50.0, 27.0). M2 holes at (3.5, 3.0) and (48.0, 51.0); the second is 2.5 mm off the 180°
+image of the first. The sensor-board sockets and its two M2 holes must mirror these positions. The
+3.3 V buck sits in the bottom-right corner, so put the MMC5983 at the opposite (top-left) end of
+the sensor board.
 
 ## SPI buses
 
