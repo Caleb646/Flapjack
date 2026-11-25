@@ -33,7 +33,7 @@
 		)
 		(uuid "cfbb5be7-d167-56e2-a129-aec5e930c140")
 	)
-	(text "Battery: XT60, shunt, INA228, surge parts, ESC power pads."
+	(text "Battery: XT60, shunt, INA226, surge parts, ESC power pads."
 		(exclude_from_sim no)
 		(at 16.51 54.61 0)
 		(effects

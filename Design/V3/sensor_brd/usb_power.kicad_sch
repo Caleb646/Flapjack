@@ -3070,7 +3070,7 @@
 		)
 		(uuid "39cc9f98-788c-5a4a-a7a8-66aef814a3cb")
 	)
-	(text "J_USB: USB-C device port"
+	(text "J4: USB-C device port"
 		(exclude_from_sim no)
 		(at 16.51 16.3 0)
 		(effects
@@ -3987,7 +3987,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "ea501cdc-ca46-53fd-8068-830862f7ca35")
-		(property "Reference" "J_USB"
+		(property "Reference" "J4"
 			(at 29.21 25.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4062,6 +4062,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C3020560" (at 26.67 46.99 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "A1"
 			(uuid "2a8a5e3a-e6a4-500f-8497-0f7594351d05")
 		)
@@ -4116,7 +4119,7 @@
 		(instances
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/590cdc48-e955-5e1e-914f-ee97fcf1b6a2"
-					(reference "J_USB")
+					(reference "J4")
 					(unit 1)
 				)
 			)
@@ -4263,6 +4266,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25905" (at 68.58 27.94 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6c3637d3-9aae-5b5b-9777-12c06df048ba")
 		)
@@ -4419,6 +4425,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25905" (at 97.79 27.94 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c6688b1e-0477-5c82-8c5d-5c90f019e9a7")
 		)
@@ -4674,6 +4683,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C7519" (at 132.08 41.91 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "73fefc67-ef8d-55e0-ad22-adf9f790c393")
 		)
@@ -4921,6 +4933,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 156.21 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "3bf9f213-ac57-5682-8418-2218b0567443")
 		)
@@ -5000,6 +5015,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C17168" (at 196.85 30.48 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "ce1b9f3f-e2dd-5895-bb74-4decc0ebf18d")
 		)
@@ -5079,6 +5097,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C17168" (at 238.76 30.48 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "3462b2f3-f478-5929-9d95-e3c3969e0dc5")
 		)
@@ -5158,6 +5179,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C17168" (at 280.67 30.48 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "7f365569-6a46-5e92-8395-66ef7d8dde0a")
 		)
@@ -5237,6 +5261,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C17168" (at 317.5 30.48 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "bc63e85d-b568-55b3-bc61-7fcc4df182b6")
 		)
@@ -5569,6 +5596,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C3235557" (at 40.64 125.73 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "7"
 			(uuid "0bc31ea7-12ff-51bc-8d4d-8d108270d656")
 		)
@@ -5666,6 +5696,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C29402" (at 83.82 116.84 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c6102e1e-2988-503d-baeb-f9f24f126e0b")
 		)
@@ -5822,6 +5855,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25744" (at 124.46 116.84 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "84c84f95-fc93-534e-bb4c-cb310727c7a8")
 		)
@@ -5978,6 +6014,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25741" (at 156.21 116.84 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "5d3e6e5b-68d1-5881-a149-ded97814c1a7")
 		)
@@ -6092,7 +6131,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 10V X5R"
+		(property "Value" "10uF 25V X5R"
 			(at 181.102 132.08 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6136,6 +6175,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C15850" (at 177.8 130.81 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "f5e2ef49-3404-594f-8153-5c6625d7c26f")
 		)
@@ -6294,6 +6336,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 201.93 130.81 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "302ccfd6-79ac-5c1c-8a49-9c3b61a231ee")
 		)
@@ -6485,7 +6530,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 10V X5R"
+		(property "Value" "10uF 25V X5R"
 			(at 221.742 125.73 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6529,6 +6574,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C15850" (at 218.44 124.46 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "d27ee4a8-eea3-56fa-aed1-2ad2626a4c07")
 		)
@@ -6720,7 +6768,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 10V X5R"
+		(property "Value" "10uF 25V X5R"
 			(at 22.352 161.29 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6764,6 +6812,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C15850" (at 19.05 160.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "afd85a2f-a992-5e14-a459-00c145f2e9c7")
 		)
@@ -6999,6 +7050,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 43.18 160.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "274dde8c-79d0-572b-9e83-bf9f05389826")
 		)
@@ -7190,7 +7244,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "100uF 10V polymer"
+		(property "Value" "100uF 16V polymer"
 			(at 63.246 161.29 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7201,7 +7255,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_Tantalum_SMD:CP_EIA-7343-15_Kemet-W"
+		(property "Footprint" "Capacitor_Tantalum_SMD:CP_EIA-7343-20_Kemet-V"
 			(at 59.69 160.02 0)
 			(hide yes)
 			(show_name no)
@@ -7234,7 +7288,7 @@
 				)
 			)
 		)
-		(property "MPN" "T520W107M010ATE040"
+		(property "MPN" "T521V107M016ATE050"
 			(at 59.69 160.02 0)
 			(hide yes)
 			(show_name no)
@@ -7256,6 +7310,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C212713" (at 59.69 160.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "3fe04765-1710-5665-b68e-237b37e94069")
 		)
@@ -7412,6 +7469,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25744" (at 266.7 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "d081f8e0-c86a-5695-b498-746096965f7d")
 		)
@@ -7568,6 +7628,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25756" (at 308.61 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "89511322-d487-5d47-b02a-b469a5884885")
 		)

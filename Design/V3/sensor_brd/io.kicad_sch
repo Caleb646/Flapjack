@@ -3488,7 +3488,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "64517c71-1190-5295-a3ca-659e05ee7e1b")
-		(property "Reference" "J_GPS"
+		(property "Reference" "J1"
 			(at 33.655 23.07 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3587,7 +3587,7 @@
 		(instances
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/19d61cfc-e623-593f-b556-07a1bb076de3"
-					(reference "J_GPS")
+					(reference "J1")
 					(unit 1)
 				)
 			)
@@ -3758,7 +3758,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "8ef2712e-c47a-5bdc-902c-1cb7f8b13b6a")
-		(property "Reference" "J_RC"
+		(property "Reference" "J2"
 			(at 62.865 23.07 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3851,7 +3851,7 @@
 		(instances
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/19d61cfc-e623-593f-b556-07a1bb076de3"
-					(reference "J_RC")
+					(reference "J2")
 					(unit 1)
 				)
 			)
@@ -4022,7 +4022,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "9558bc72-4c02-521c-8aba-25ea77b06cff")
-		(property "Reference" "J_TELEM"
+		(property "Reference" "J3"
 			(at 94.615 23.07 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4121,7 +4121,7 @@
 		(instances
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/19d61cfc-e623-593f-b556-07a1bb076de3"
-					(reference "J_TELEM")
+					(reference "J3")
 					(unit 1)
 				)
 			)
@@ -4444,6 +4444,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C55266" (at 137.16 39.37 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "cabd205d-fb5d-5cc9-8f06-eacc83b4de48")
 		)
@@ -4612,6 +4615,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25894" (at 181.61 30.48 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e148a0f3-9286-5894-9204-4ecdd703232d")
 		)
@@ -4847,6 +4853,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 201.93 38.1 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "9a188dbc-3bcb-553e-81f8-3092430ee5e2")
 		)
@@ -4961,7 +4970,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 10V X5R"
+		(property "Value" "10uF 25V X5R"
 			(at 221.742 45.72 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5005,6 +5014,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C15850" (at 218.44 44.45 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "89f8dcc7-8ad0-5826-9bbf-a83010d3d713")
 		)
@@ -5084,6 +5096,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25879" (at 34.29 83.82 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6ad89837-e69f-5433-9d46-4155b6c38e53")
 		)
@@ -5251,6 +5266,15 @@
 				)
 			)
 		)
+    (property "MPN" "NCD0603G1" (at 69.85 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "NationStar" (at 69.85 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C84267" (at 69.85 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "facf7c1c-89c4-5143-b2b1-406bd7c10026")
 		)
@@ -5330,6 +5354,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25130" (at 109.22 83.82 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "ef17a836-d017-5a5f-8f4d-4ed420f13ba9")
 		)
@@ -5497,6 +5524,15 @@
 				)
 			)
 		)
+    (property "MPN" "19-217/BHC-ZL1M2RY/6T" (at 144.78 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Everlight" (at 144.78 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C2986058" (at 144.78 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "5e945526-18b4-54f1-9449-0d03e7872c69")
 		)
@@ -5576,6 +5612,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25879" (at 186.69 83.82 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "90207577-581c-580e-b6e4-177ad1987475")
 		)
@@ -5743,6 +5782,15 @@
 				)
 			)
 		)
+    (property "MPN" "KT-0603R" (at 224.79 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "KENTO" (at 224.79 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C2286" (at 224.79 86.36 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6c5ba746-f167-554c-859c-2fce6c47ffb3")
 		)
@@ -5899,6 +5947,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25879" (at 31.75 115.57 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "1f7d3384-cae5-518a-a689-889ef55ad531")
 		)
@@ -6066,6 +6117,15 @@
 				)
 			)
 		)
+    (property "MPN" "NCD0603Y2" (at 67.31 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "NationStar" (at 67.31 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C89811" (at 67.31 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6bf9ed79-5231-56c4-90e5-95038b027226")
 		)
@@ -6222,6 +6282,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25879" (at 102.87 115.57 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "16f85f16-d368-5401-8a12-52da57977234")
 		)
@@ -6389,6 +6452,15 @@
 				)
 			)
 		)
+    (property "MPN" "NCD0603O1" (at 137.16 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "NationStar" (at 137.16 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C84269" (at 137.16 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "9a2567cd-ba59-545c-b0ca-8c832fd0c1bb")
 		)
@@ -6545,6 +6617,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25867" (at 172.72 115.57 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "0c189daa-148a-581c-b4ec-cf98f91b404f")
 		)
@@ -6712,6 +6787,15 @@
 				)
 			)
 		)
+    (property "MPN" "KT-0603W" (at 208.28 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "KENTO" (at 208.28 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C2290" (at 208.28 118.11 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "80ed94f1-e360-552d-85c2-724fa8d41bad")
 		)
@@ -6835,7 +6919,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2"
+		(property "Footprint" "Button_Switch_SMD:SW_SPST_TS-1088-xR020"
 			(at 33.02 151.13 0)
 			(hide yes)
 			(show_name no)
@@ -6868,7 +6952,7 @@
 				)
 			)
 		)
-		(property "MPN" "KMR221GLFS"
+		(property "MPN" "TS-1088-AR02016"
 			(at 33.02 151.13 0)
 			(hide yes)
 			(show_name no)
@@ -6879,7 +6963,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "C&K"
+		(property "Manufacturer" "XUNPU"
 			(at 33.02 151.13 0)
 			(hide yes)
 			(show_name no)
@@ -6890,6 +6974,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C720477" (at 33.02 151.13 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "b24c74ab-110f-537e-aacb-7718351fb099")
 		)
@@ -7013,7 +7100,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2"
+		(property "Footprint" "Button_Switch_SMD:SW_SPST_TS-1088-xR020"
 			(at 69.85 151.13 0)
 			(hide yes)
 			(show_name no)
@@ -7046,7 +7133,7 @@
 				)
 			)
 		)
-		(property "MPN" "KMR221GLFS"
+		(property "MPN" "TS-1088-AR02016"
 			(at 69.85 151.13 0)
 			(hide yes)
 			(show_name no)
@@ -7057,7 +7144,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "C&K"
+		(property "Manufacturer" "XUNPU"
 			(at 69.85 151.13 0)
 			(hide yes)
 			(show_name no)
@@ -7068,6 +7155,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C720477" (at 69.85 151.13 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "b12cb885-6781-5936-87e2-0921561829e0")
 		)

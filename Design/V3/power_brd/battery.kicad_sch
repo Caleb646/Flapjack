@@ -1844,7 +1844,286 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+	
+        	(symbol "Sensor_Energy:INA226"
+    		(exclude_from_sim no)
+    		(in_bom yes)
+    		(on_board yes)
+    		(in_pos_files yes)
+    		(duplicate_pin_numbers_are_jumpers no)
+    		(property "Reference" "U"
+    			(at -6.35 11.43 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "Value" "INA226"
+    			(at 3.81 11.43 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "Footprint" "Package_SO:TSSOP-10_3x3mm_P0.5mm"
+    			(at 20.32 -11.43 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/ina226.pdf"
+    			(at 8.89 -2.54 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "Description" "High-Side or Low-Side Measurement, Bi-Directional Current and Power Monitor (0-36V) with I2C Compatible Interface, TSSOP-10 (Texas DGS0010A / VSSOP)"
+    			(at 0 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "ki_keywords" "ADC I2C 16-Bit Oversampling Current Shunt"
+    			(at 0 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "ki_fp_filters" "*TSSOP*3x3mm?P0.5mm*"
+    			(at 0 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(symbol "INA226_0_1"
+    			(rectangle
+    				(start 7.62 10.16)
+    				(end -7.62 -10.16)
+    				(stroke
+    					(width 0.254)
+    					(type default)
+    				)
+    				(fill
+    					(type background)
+    				)
+    			)
+    		)
+    		(symbol "INA226_1_1"
+    			(pin input line
+    				(at 10.16 7.62 180)
+    				(length 2.54)
+    				(name "A1"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "1"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin input line
+    				(at 10.16 5.08 180)
+    				(length 2.54)
+    				(name "A0"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "2"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin open_collector line
+    				(at 10.16 -7.62 180)
+    				(length 2.54)
+    				(name "~{Alert}"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "3"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin bidirectional line
+    				(at 10.16 0 180)
+    				(length 2.54)
+    				(name "SDA"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "4"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin input line
+    				(at 10.16 -2.54 180)
+    				(length 2.54)
+    				(name "SCL"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "5"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin power_in line
+    				(at 0 12.7 270)
+    				(length 2.54)
+    				(name "VS"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "6"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin power_in line
+    				(at 0 -12.7 90)
+    				(length 2.54)
+    				(name "GND"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "7"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin input line
+    				(at -10.16 7.62 0)
+    				(length 2.54)
+    				(name "Vbus"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "8"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin input line
+    				(at -10.16 -5.08 0)
+    				(length 2.54)
+    				(name "Vin-"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "9"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin input line
+    				(at -10.16 -2.54 0)
+    				(length 2.54)
+    				(name "Vin+"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "10"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    		)
+    		(embedded_fonts no)
+    	)
+  )
 	(junction
 		(at 162.56 46.99)
 		(diameter 0)
@@ -2266,7 +2545,7 @@
 		)
 		(uuid "eaca59bc-a666-5c0c-b982-43483a4d3213")
 	)
-	(text "INA228 battery monitor"
+	(text "INA226 battery monitor"
 		(exclude_from_sim no)
 		(at 125.83 16.3 0)
 		(effects
@@ -2289,7 +2568,7 @@
 		)
 		(uuid "6cf5ed26-d081-5e27-b654-1c4a407f5a8d")
 	)
-	(text "Use ADCRANGE=1: +/-40.96 mV = +/-81.9 A. Pull-ups are on the sensor board."
+	(text "INA226 range: +/-81.92 mV = +/-164 A at 0.5 mOhm. Pull-ups are on the sensor board."
 		(exclude_from_sim no)
 		(at 125.83 24.13 0)
 		(effects
@@ -2942,7 +3221,7 @@
 				)
 			)
 		)
-		(property "Value" "0.5m 1% 5W"
+		(property "Value" "0.5m 1% 9W"
 			(at 54.102 33.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2952,7 +3231,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_Shunt_Isabellenhuette_BVR4026"
+		(property "Footprint" "Flapjack_Power:R_Shunt_3920_Kelvin"
 			(at 53.34 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -2985,7 +3264,7 @@
 				)
 			)
 		)
-		(property "MPN" "BVR-Z-R0005-1.0"
+		(property "MPN" "ASR-M-5-0.5F"
 			(at 53.34 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -2996,7 +3275,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Isabellenhuette"
+		(property "Manufacturer" "Yezhan"
 			(at 53.34 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3007,6 +3286,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C469433" (at 53.34 50.8 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6175ebbf-a05b-5137-a6af-359de7edea66")
 		)
@@ -3337,131 +3619,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Sensor_Energy:INA228")
-		(at 149.86 52.07 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "8645c66f-c63f-54ae-84ca-e710bbc4b8dc")
-		(property "Reference" "U1"
-			(at 149.86 28.29 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "INA228AIDGSR"
-			(at 149.86 30.39 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_SO:TSSOP-10_3x3mm_P0.5mm"
-			(at 149.86 52.07 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/ina228.pdf"
-			(at 149.86 52.07 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "High-Side or Low-Side Measurement, Bi-Directional Current and Power Monitor (0-85V) with I2C, SMBus-, and PMBus-Compatible Interface, TSSOP-10 (Texas DGS0010A / VSSOP)"
-			(at 149.86 52.07 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "INA228AIDGSR"
-			(at 149.86 52.07 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "Texas Instruments"
-			(at 149.86 52.07 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "3df77e32-2b66-5e8e-9906-f6a921427809")
-		)
-		(pin "2"
-			(uuid "3b2e5722-a27e-5920-83b7-e1fbe509e286")
-		)
-		(pin "3"
-			(uuid "18c3f35b-c4a7-517b-82b3-aa1633c03149")
-		)
-		(pin "4"
-			(uuid "981231e3-a8ae-5b46-b1f8-2d46d0f52529")
-		)
-		(pin "5"
-			(uuid "eb441752-454a-59fd-add3-7a2c37de2702")
-		)
-		(pin "6"
-			(uuid "0e91d7aa-8da9-5155-9171-b4f8e2d56692")
-		)
-		(pin "7"
-			(uuid "afee47cf-cdbd-55e1-a336-e13798083e49")
-		)
-		(pin "8"
-			(uuid "c77f15e2-180d-5e13-a1dd-38f71c6c55ee")
-		)
-		(pin "9"
-			(uuid "a5ae5787-800f-5954-8802-f90f5fe46dc3")
-		)
-		(pin "10"
-			(uuid "3b7e42ff-175d-5128-8efc-cf59ae2fd6bb")
-		)
-		(instances
-			(project "power_brd"
-				(path "/88b6aed0-daab-5616-becc-0c4d3e653152/cb58cc2a-77fd-5ca4-8695-3d6947b776bb"
-					(reference "U1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "power:+3V3")
 		(at 184.15 31.75 0)
 		(unit 1)
@@ -3681,7 +3838,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM155R71C104KA88D"
+		(property "MPN" "CL05B104KO5NNNC"
 			(at 184.15 38.1 0)
 			(hide yes)
 			(show_name no)
@@ -3692,7 +3849,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "Samsung"
 			(at 184.15 38.1 0)
 			(hide yes)
 			(show_name no)
@@ -3703,6 +3860,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 184.15 38.1 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "b6ec746f-f759-542d-85a0-a30e74712f6b")
 		)
@@ -3960,6 +4120,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C109086" (at 20.32 116.84 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "620517ba-ff92-5df8-af21-bdb4e547e02f")
 		)
@@ -4195,7 +4358,7 @@
 				)
 			)
 		)
-		(property "MPN" "EEE-FK1H221P"
+		(property "MPN" "EEE-FK1H221GP"
 			(at 41.91 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -4217,6 +4380,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C343913" (at 41.91 116.84 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e860a77c-c935-58a0-9563-292ae30a4428")
 		)
@@ -4461,7 +4627,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Littelfuse"
+		(property "Manufacturer" "BORN"
 			(at 67.31 121.92 0)
 			(hide yes)
 			(show_name no)
@@ -4472,6 +4638,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C910143" (at 67.31 121.92 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "8820c704-ea40-56ec-8880-cc337ea2d476")
 		)
@@ -5410,4 +5579,88 @@
 		)
 	)
 	(embedded_fonts no)
+  (symbol (lib_id "Sensor_Energy:INA226") (at 149.86 52.07 0) (unit 1)
+    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no)
+    (uuid "d1d6a926-473d-4c31-8d28-37b3836450cf")
+    (property "Reference" "U1"
+      (at 143.51 63.5 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "Value" "INA226AIDGSR"
+      (at 153.67 63.5 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "Footprint" "Package_SO:TSSOP-10_3x3mm_P0.5mm"
+      (at 170.18 40.64 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "Datasheet" "https://www.ti.com/lit/ds/symlink/ina226.pdf"
+      (at 158.75 49.53 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "Description" "36V, 16-bit, I2C current/voltage/power monitor with alert, VSSOP-10 (Texas DGS0010A)"
+      (at 149.86 52.07 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "MPN" "INA226AIDGSR" (at 149.86 52.07 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Texas Instruments" (at 149.86 52.07 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C49851" (at 149.86 52.07 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (pin "1" (uuid "955ce501-296a-4fe4-92f5-24e95cf8c58c"))
+    (pin "10" (uuid "4cd6c3cd-cb50-482f-9662-c3157c8dea61"))
+    (pin "2" (uuid "c389c0aa-1d90-4010-8653-6b576ecd6c16"))
+    (pin "3" (uuid "4ae83263-11f2-4386-809a-c04b09cbfcc5"))
+    (pin "4" (uuid "fa124cf7-3d94-4909-9336-232ce51b00ae"))
+    (pin "5" (uuid "4209c07d-26c7-4381-a8ee-3c260016b95f"))
+    (pin "6" (uuid "4c186cea-0453-434a-83b9-7f6a2a36b37a"))
+    (pin "7" (uuid "6b123ef8-d690-4ce6-9e0d-40542df3a2b7"))
+    (pin "8" (uuid "27991345-796d-4edf-bdde-bbe648b97e99"))
+    (pin "9" (uuid "78c8d532-1297-4670-8b7f-5ed19ef4a42e"))
+    (instances
+      (project "power_brd"
+        (path "/88b6aed0-daab-5616-becc-0c4d3e653152/cb58cc2a-77fd-5ca4-8695-3d6947b776bb"
+          (reference "U1")
+          (unit 1)
+        )
+      )
+    )
+  )
 )

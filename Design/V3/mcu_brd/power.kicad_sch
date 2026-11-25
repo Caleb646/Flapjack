@@ -6175,6 +6175,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C89597" (at 50.8 72.39 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "6"
 			(uuid "c4fe51ad-4970-52d5-ba27-0be53a0b32fb")
 		)
@@ -6514,6 +6517,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 102.87 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "dc0d5747-d6a8-541c-9d7f-b38a5dc37adf")
 		)
@@ -6760,6 +6766,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 119.38 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "1e10d7ee-e891-5731-8ad7-b53616c26a54")
 		)
@@ -7006,6 +7015,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 135.89 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "cee292d4-8953-5255-b3cc-b2dda2d1d706")
 		)
@@ -7252,6 +7264,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 152.4 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "bccf6af8-40af-5f17-9e58-e1061852e27c")
 		)
@@ -7498,6 +7513,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 168.91 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c5694a24-fc70-5db9-9973-3da6f622b29e")
 		)
@@ -7744,6 +7762,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 185.42 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "582183ad-daff-5d84-8b9d-a535ac861af4")
 		)
@@ -7990,6 +8011,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 201.93 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "09e6d253-a380-5c39-8d22-0d5abd427aac")
 		)
@@ -8236,6 +8260,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 218.44 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "defc7dc3-c825-5802-8c19-19801b8d5f84")
 		)
@@ -8482,6 +8509,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 234.95 33.02 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c5a1fae1-08c9-56c3-a973-80b3a0b82cad")
 		)
@@ -8728,6 +8758,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 102.87 60.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "22c67c93-7ec7-558a-addc-abca002cf764")
 		)
@@ -8974,6 +9007,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 119.38 60.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6b046c64-dd50-52bd-8293-3f6b3d853474")
 		)
@@ -9220,6 +9256,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 135.89 60.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "0a91b1a8-b44e-5200-a00d-93a575373918")
 		)
@@ -9466,6 +9505,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 152.4 60.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "97e00879-c6a5-5f7d-bb01-2fc5fd751c62")
 		)
@@ -9712,6 +9754,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 168.91 60.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "bee214bb-2067-5509-a828-4856b0ac82c1")
 		)
@@ -9958,6 +10003,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C19666" (at 185.42 60.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c0fb48cd-6a46-5c02-b53f-01094929d843")
 		)
@@ -10127,6 +10175,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C23630" (at 261.62 38.1 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "24488e40-7a4b-5b11-b0e1-6fc3ddb9e28f")
 		)
@@ -10296,6 +10347,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C23630" (at 278.13 38.1 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "6a3f99b4-47ac-5521-9525-91c7db722929")
 		)
@@ -10498,7 +10552,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Lib:MPZ1005S121HT000"
+		(property "Footprint" "Inductor_SMD:L_0402_1005Metric"
 			(at 20.32 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -10531,7 +10585,7 @@
 				)
 			)
 		)
-		(property "MPN" "MPZ1005S121HT000"
+		(property "MPN" "BLM15PD121SN1D"
 			(at 20.32 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -10542,7 +10596,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Murata"
 			(at 20.32 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -10553,6 +10607,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C76891" (at 20.32 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "81db497e-aed7-52e0-b7af-c0185a40f520")
 		)
@@ -10799,6 +10856,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C52923" (at 44.45 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "5524b7c5-0050-5429-9193-bd4566e10ce8")
 		)
@@ -11045,6 +11105,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 59.69 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "a6646de4-444a-578b-8d55-7a7a7c0e78b6")
 		)
@@ -11291,6 +11354,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C52923" (at 76.2 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "9aac0136-a9ee-5d0a-8b5e-f1bb29c2231a")
 		)
@@ -11537,6 +11603,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 91.44 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "96ad12bb-58a6-512f-aed5-cbf6bfb3646a")
 		)
@@ -11783,6 +11852,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C52923" (at 132.08 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "5f8dafc6-2d02-5800-98bd-608f720b2720")
 		)
@@ -12029,6 +12101,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 147.32 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "19ac4913-5d9e-5f58-95f6-bbf1011e37df")
 		)
@@ -12275,6 +12350,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 185.42 106.68 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "ccdb2031-2ba8-5bcb-94d4-ae8f6622d2a2")
 		)

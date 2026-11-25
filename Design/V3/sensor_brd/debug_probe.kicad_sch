@@ -2994,7 +2994,323 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+	
+        	(symbol "Transistor_FET:AO3400A"
+    		(pin_names
+    			(offset 0)
+    			(hide yes)
+    		)
+    		(exclude_from_sim no)
+    		(in_bom yes)
+    		(on_board yes)
+    		(in_pos_files yes)
+    		(duplicate_pin_numbers_are_jumpers no)
+    		(property "Reference" "Q"
+    			(at 5.08 1.905 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    		)
+    		(property "Value" "AO3400A"
+    			(at 5.08 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    		)
+    		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+    			(at 5.08 -1.905 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    					(italic yes)
+    				)
+    				(justify left)
+    			)
+    		)
+    		(property "Datasheet" "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf"
+    			(at 5.08 -3.81 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    		)
+    		(property "Description" "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23"
+    			(at 0 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(property "ki_keywords" "N-Channel MOSFET"
+    			(at 0 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    		(symbol "AO3400A_0_1"
+    			(polyline
+    				(pts
+    					(xy 0.254 1.905) (xy 0.254 -1.905)
+    				)
+    				(stroke
+    					(width 0.254)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 0.254 0) (xy -2.54 0)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 0.762 2.286) (xy 0.762 1.27)
+    				)
+    				(stroke
+    					(width 0.254)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 0.762 0.508) (xy 0.762 -0.508)
+    				)
+    				(stroke
+    					(width 0.254)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 0.762 -1.27) (xy 0.762 -2.286)
+    				)
+    				(stroke
+    					(width 0.254)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 0.762 -1.778) (xy 3.302 -1.778) (xy 3.302 1.778) (xy 0.762 1.778)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 1.016 0) (xy 2.032 0.381) (xy 2.032 -0.381) (xy 1.016 0)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type outline)
+    				)
+    			)
+    			(circle
+    				(center 1.651 0)
+    				(radius 2.794)
+    				(stroke
+    					(width 0.254)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 2.54 2.54) (xy 2.54 1.778)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(circle
+    				(center 2.54 1.778)
+    				(radius 0.254)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type outline)
+    				)
+    			)
+    			(circle
+    				(center 2.54 -1.778)
+    				(radius 0.254)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type outline)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 2.54 -2.54) (xy 2.54 0) (xy 0.762 0)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 2.921 0.381) (xy 3.683 0.381)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    			(polyline
+    				(pts
+    					(xy 3.302 0.381) (xy 2.921 -0.254) (xy 3.683 -0.254) (xy 3.302 0.381)
+    				)
+    				(stroke
+    					(width 0)
+    					(type default)
+    				)
+    				(fill
+    					(type none)
+    				)
+    			)
+    		)
+    		(symbol "AO3400A_1_1"
+    			(pin input line
+    				(at -5.08 0 0)
+    				(length 2.54)
+    				(name "G"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "1"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin passive line
+    				(at 2.54 -5.08 90)
+    				(length 2.54)
+    				(name "S"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "2"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    			(pin passive line
+    				(at 2.54 5.08 270)
+    				(length 2.54)
+    				(name "D"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    				(number "3"
+    					(effects
+    						(font
+    							(size 1.27 1.27)
+    						)
+    					)
+    				)
+    			)
+    		)
+    		(embedded_fonts no)
+    		(property "ki_fp_filters" "SOT?23*"
+    			(at 0 0 0)
+    			(show_name no)
+    			(do_not_autoplace no)
+    			(hide yes)
+    			(effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    		)
+    	)
+  )
 	(junction
 		(at 45.72 39.37)
 		(diameter 0)
@@ -5717,6 +6033,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C2040" (at 55.88 87.63 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c38becd3-da32-5fd6-ad12-594621453404")
 		)
@@ -6117,6 +6436,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 139.7 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "fac4361f-ad7a-51af-a945-37579b5da609")
 		)
@@ -6352,6 +6674,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 156.21 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e6c1ed75-a339-5b5e-88ec-d70f5b5e79e5")
 		)
@@ -6587,6 +6912,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 172.72 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "0503deb8-323d-5652-814e-c700c5108204")
 		)
@@ -6822,6 +7150,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 189.23 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "9ff49b51-7afe-5052-8b7f-a0c339b13d7a")
 		)
@@ -7057,6 +7388,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 205.74 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "55cc1a60-8239-56e1-9b3b-bf4db8a18421")
 		)
@@ -7292,6 +7626,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 222.25 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "603d3d4e-dcb4-5ce5-a85e-c72c399fefaa")
 		)
@@ -7527,6 +7864,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 139.7 63.5 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "614d23e3-003f-5946-aac6-9c813cdc1316")
 		)
@@ -7762,6 +8102,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 156.21 63.5 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "09f004cb-f8de-52fe-92ae-7e04339ecf6e")
 		)
@@ -7997,6 +8340,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 172.72 63.5 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e8c993b4-1e6c-5337-80f2-999462c74ec6")
 		)
@@ -8232,6 +8578,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C52923" (at 189.23 63.5 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "0c583cfa-2268-59d4-a7cc-b31c57b5b69e")
 		)
@@ -8467,6 +8816,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C52923" (at 204.47 63.5 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "136fec45-6481-568e-841c-27dbabc6c7fa")
 		)
@@ -8722,6 +9074,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C131025" (at 285.75 49.53 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "32cce87f-6d20-5a50-855d-e8b8bc1db835")
 		)
@@ -8975,6 +9330,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1525" (at 303.53 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "0aa4faf0-cde4-5bc1-a151-a22153e90c69")
 		)
@@ -9131,6 +9489,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25744" (at 332.74 27.94 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "9b6b6f16-34ad-556d-bc02-a3c9ac0203d4")
 		)
@@ -9210,6 +9571,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C11702" (at 368.3 27.94 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "d0c6472f-a7dd-5c2d-b7ff-69415b30fda2")
 		)
@@ -9333,7 +9697,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2"
+		(property "Footprint" "Button_Switch_SMD:SW_SPST_TS-1088-xR020"
 			(at 278.13 82.55 0)
 			(hide yes)
 			(show_name no)
@@ -9366,7 +9730,7 @@
 				)
 			)
 		)
-		(property "MPN" "KMR221GLFS"
+		(property "MPN" "TS-1088-AR02016"
 			(at 278.13 82.55 0)
 			(hide yes)
 			(show_name no)
@@ -9377,7 +9741,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "C&K"
+		(property "Manufacturer" "XUNPU"
 			(at 278.13 82.55 0)
 			(hide yes)
 			(show_name no)
@@ -9388,6 +9752,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C720477" (at 278.13 82.55 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e63be299-19e4-5df8-8e6e-8bb6fdb15a2a")
 		)
@@ -9577,6 +9944,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C20625731" (at 27.94 172.72 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "f69941c0-3216-5059-a786-9dddfe2d19af")
 		)
@@ -9662,6 +10032,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C11702" (at 60.96 167.64 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "664efc0c-78da-5b9d-b7b4-93bd65ee7b04")
 		)
@@ -9820,6 +10193,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1548" (at 85.09 175.26 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "031a418d-35d4-5ab0-8d18-d2a5525ecb43")
 		)
@@ -9978,6 +10354,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1548" (at 105.41 180.34 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c7d9c163-a9a5-5dc7-b92f-dd4f2d7bd239")
 		)
@@ -10057,6 +10436,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25100" (at 156.21 167.64 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "f5ddc048-a816-5ede-a774-aec144710af7")
 		)
@@ -10136,6 +10518,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25100" (at 156.21 180.34 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "fe26c5b8-8550-532a-a340-014edd3572a8")
 		)
@@ -10292,6 +10677,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25744" (at 199.39 175.26 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e37b7c86-03af-5b00-a889-ef1d8b61b70a")
 		)
@@ -10379,110 +10767,6 @@
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
 					(reference "#PWR562333")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Transistor_FET:BSS138")
-		(at 237.49 194.31 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "200f909a-3c7e-58fa-9e6f-faaa3d2533e8")
-		(property "Reference" "Q1"
-			(at 237.1725 172.51 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "BSS138"
-			(at 237.1725 174.61 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 237.49 194.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF"
-			(at 237.49 194.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "50V Vds, 0.22A Id, N-Channel MOSFET, SOT-23"
-			(at 237.49 194.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "BSS138"
-			(at 237.49 194.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "onsemi"
-			(at 237.49 194.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "509c6cce-de46-5032-9205-04496da05ce2")
-		)
-		(pin "2"
-			(uuid "cca6b6d1-8378-59f7-a1f3-34b5e0566d1b")
-		)
-		(pin "3"
-			(uuid "2a2b3c22-9b29-56e6-8508-bd3158c29a2a")
-		)
-		(instances
-			(project "sensor_brd"
-				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
-					(reference "Q1")
 					(unit 1)
 				)
 			)
@@ -10629,6 +10913,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25741" (at 261.62 175.26 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c8c1105c-f60b-58b5-9bee-a5e1b579091c")
 		)
@@ -10716,110 +11003,6 @@
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
 					(reference "#PWR704882")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Transistor_FET:BSS138")
-		(at 203.2 232.41 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "82b4d9d2-8fd7-5bf0-bc6c-1e68b27e1987")
-		(property "Reference" "Q2"
-			(at 202.8825 213.71 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "BSS138"
-			(at 202.8825 215.81 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 203.2 232.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF"
-			(at 203.2 232.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "50V Vds, 0.22A Id, N-Channel MOSFET, SOT-23"
-			(at 203.2 232.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "BSS138"
-			(at 203.2 232.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "onsemi"
-			(at 203.2 232.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "38e8a06a-5849-5689-9a82-f5543da7676e")
-		)
-		(pin "2"
-			(uuid "b14ba383-d14b-5171-8ddb-6136fcbb90b2")
-		)
-		(pin "3"
-			(uuid "5beff515-2c76-5921-a201-3325021a74ac")
-		)
-		(instances
-			(project "sensor_brd"
-				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
-					(reference "Q2")
 					(unit 1)
 				)
 			)
@@ -10966,6 +11149,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25744" (at 227.33 215.9 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "add39675-a461-5dd6-ae0d-b8a4896cbf62")
 		)
@@ -11122,6 +11308,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25741" (at 313.69 170.18 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "f1c8a7be-b014-5f8b-980b-52eb599eeb33")
 		)
@@ -11278,6 +11467,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25741" (at 350.52 170.18 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "aa5b89d8-de41-501b-8201-c8a0d9575afb")
 		)
@@ -11365,110 +11557,6 @@
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
 					(reference "#PWR611392")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Transistor_FET:BSS138")
-		(at 386.08 187.96 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "e14f51bf-e2f4-5e91-a9d1-4ca0a0188ed3")
-		(property "Reference" "Q3"
-			(at 385.7625 167.28 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "BSS138"
-			(at 385.7625 169.38 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 386.08 187.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF"
-			(at 386.08 187.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "50V Vds, 0.22A Id, N-Channel MOSFET, SOT-23"
-			(at 386.08 187.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "BSS138"
-			(at 386.08 187.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "onsemi"
-			(at 386.08 187.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "27ca3539-dd27-5682-8070-ff317936e0d2")
-		)
-		(pin "2"
-			(uuid "c0684d2c-6bf4-5f5c-ba04-6319535fa208")
-		)
-		(pin "3"
-			(uuid "49849dee-0251-5127-902b-1dfa8ff34662")
-		)
-		(instances
-			(project "sensor_brd"
-				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
-					(reference "Q3")
 					(unit 1)
 				)
 			)
@@ -11615,6 +11703,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25741" (at 313.69 209.55 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "2e3cef3a-9fe2-5767-b77c-fcbefcece606")
 		)
@@ -11702,110 +11793,6 @@
 			(project "sensor_brd"
 				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
 					(reference "#PWR131898")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Transistor_FET:BSS138")
-		(at 351.79 226.06 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "39d2619f-35e2-5c9b-aed0-69071f3595ab")
-		(property "Reference" "Q4"
-			(at 351.4725 207.62 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "BSS138"
-			(at 351.4725 209.72 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 351.79 226.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF"
-			(at 351.79 226.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "50V Vds, 0.22A Id, N-Channel MOSFET, SOT-23"
-			(at 351.79 226.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "BSS138"
-			(at 351.79 226.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "onsemi"
-			(at 351.79 226.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0a8e3e6e-8102-5f17-83fc-fa3239bfc637")
-		)
-		(pin "2"
-			(uuid "27f3ba4b-781d-5765-b31d-1035dd54f2af")
-		)
-		(pin "3"
-			(uuid "42f774b8-bf88-57e6-ad84-8bedbee56b90")
-		)
-		(instances
-			(project "sensor_brd"
-				(path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
-					(reference "Q4")
 					(unit 1)
 				)
 			)
@@ -11952,6 +11939,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C25744" (at 375.92 209.55 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "e914ec9d-720e-583b-a95c-0f49399def46")
 		)
@@ -11968,4 +11958,332 @@
 		)
 	)
 	(embedded_fonts no)
+  (symbol (lib_id "Transistor_FET:AO3400A") (at 237.49 194.31 0) (unit 1)
+    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no)
+    (uuid "ea3712cf-4868-4393-bb24-155b7bf1776f")
+    (property "Reference" "Q1"
+      (at 242.57 196.215 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Value" "AO3400A"
+      (at 242.57 194.31 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+      (at 242.57 192.405 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    					(italic yes)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Datasheet" "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf"
+      (at 242.57 190.5 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Description" "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23"
+      (at 237.49 194.31 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "MPN" "AO3400A" (at 237.49 194.31 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Alpha & Omega" (at 237.49 194.31 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C20917" (at 237.49 194.31 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (pin "1" (uuid "879b916c-d63b-40a1-8c7f-0e96083bff1e"))
+    (pin "2" (uuid "584ac872-fa9a-4e0a-8449-682e0bb91a3d"))
+    (pin "3" (uuid "a8041ded-6354-4763-8312-9b8b50b889d3"))
+    (instances
+      (project "sensor_brd"
+        (path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
+          (reference "Q1")
+          (unit 1)
+        )
+      )
+    )
+  )
+  (symbol (lib_id "Transistor_FET:AO3400A") (at 203.2 232.41 0) (unit 1)
+    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no)
+    (uuid "2894630c-de7c-4f8a-8893-c27ba2fd35b6")
+    (property "Reference" "Q2"
+      (at 208.28 234.315 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Value" "AO3400A"
+      (at 208.28 232.41 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+      (at 208.28 230.505 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    					(italic yes)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Datasheet" "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf"
+      (at 208.28 228.6 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Description" "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23"
+      (at 203.2 232.41 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "MPN" "AO3400A" (at 203.2 232.41 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Alpha & Omega" (at 203.2 232.41 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C20917" (at 203.2 232.41 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (pin "1" (uuid "714bde25-ea07-4f26-9110-28813d04db40"))
+    (pin "2" (uuid "8f0293c4-670d-4577-a890-8d5cb96fb0e5"))
+    (pin "3" (uuid "a5caf246-bdb6-4657-98f7-6ff46a0f4f34"))
+    (instances
+      (project "sensor_brd"
+        (path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
+          (reference "Q2")
+          (unit 1)
+        )
+      )
+    )
+  )
+  (symbol (lib_id "Transistor_FET:AO3400A") (at 386.08 187.96 0) (unit 1)
+    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no)
+    (uuid "6d91d412-c5bd-4bc7-8721-575b57882f9a")
+    (property "Reference" "Q3"
+      (at 391.16 189.865 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Value" "AO3400A"
+      (at 391.16 187.96 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+      (at 391.16 186.055 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    					(italic yes)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Datasheet" "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf"
+      (at 391.16 184.15 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Description" "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23"
+      (at 386.08 187.96 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "MPN" "AO3400A" (at 386.08 187.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Alpha & Omega" (at 386.08 187.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C20917" (at 386.08 187.96 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (pin "1" (uuid "327a1436-1e9f-4455-a4cf-055cad1d3afb"))
+    (pin "2" (uuid "9bcf7f17-b50a-49b9-8bbb-d206728b508e"))
+    (pin "3" (uuid "ac3ddd17-4745-4049-a536-ec3ed98c0a9c"))
+    (instances
+      (project "sensor_brd"
+        (path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
+          (reference "Q3")
+          (unit 1)
+        )
+      )
+    )
+  )
+  (symbol (lib_id "Transistor_FET:AO3400A") (at 351.79 226.06 0) (unit 1)
+    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no)
+    (uuid "25d03f79-9d60-4942-a4e4-28d43aa03929")
+    (property "Reference" "Q4"
+      (at 356.87 227.965 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Value" "AO3400A"
+      (at 356.87 226.06 0)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+      (at 356.87 224.155 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    					(italic yes)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Datasheet" "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf"
+      (at 356.87 222.25 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    				(justify left)
+    			)
+    )
+    (property "Description" "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23"
+      (at 351.79 226.06 0)
+      (hide yes)
+      (show_name no)
+      (do_not_autoplace no)
+      (effects
+    				(font
+    					(size 1.27 1.27)
+    				)
+    			)
+    )
+    (property "MPN" "AO3400A" (at 351.79 226.06 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Alpha & Omega" (at 351.79 226.06 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C20917" (at 351.79 226.06 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (pin "1" (uuid "d8d732e6-44f6-497f-b6b8-c6efa54626ed"))
+    (pin "2" (uuid "20057e06-73ea-4225-a814-e3a16e42efd7"))
+    (pin "3" (uuid "1df42299-60e1-4352-b62b-f0038892174b"))
+    (instances
+      (project "sensor_brd"
+        (path "/c3c4206a-8437-5b34-a720-8a29af815565/dc84352b-afe6-5453-8876-411394937167"
+          (reference "Q4")
+          (unit 1)
+        )
+      )
+    )
+  )
 )

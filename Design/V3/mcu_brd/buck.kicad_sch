@@ -2768,6 +2768,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C3198056" (at 40.64 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "592129ef-4b19-555c-9f61-2e6e944b2fb2")
 		)
@@ -2895,6 +2898,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C6012410" (at 71.12 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "daf2e33b-183b-5d9a-9587-f058cd22e75c")
 		)
@@ -3075,6 +3081,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C3764407" (at 87.63 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "4342c044-decc-5a7e-94f9-5e803b8aadf1")
 		)
@@ -3310,7 +3319,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1E106K125AC"
+		(property "MPN" "CL21A106KAYNNNE"
 			(at 111.76 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3321,7 +3330,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 111.76 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3343,6 +3352,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C15850" (at 111.76 50.8 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "bdfc5784-0822-5733-b226-4d3e40f6d88b")
 		)
@@ -3578,7 +3590,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1E106K125AC"
+		(property "MPN" "CL21A106KAYNNNE"
 			(at 127 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3589,7 +3601,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 127 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3611,6 +3623,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C15850" (at 127.0 50.8 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "18be9d6c-7d7b-53da-8653-b7239e349478")
 		)
@@ -3846,7 +3861,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM155R71E222KA01D"
+		(property "MPN" "0402B222K500NT"
 			(at 142.24 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3857,7 +3872,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "FH"
 			(at 142.24 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3879,6 +3894,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C1531" (at 142.24 50.8 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c3f33773-7f83-5151-a15e-681523d9e881")
 		)
@@ -4037,7 +4055,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1A226M125AC"
+		(property "MPN" "CL21A226MAQNNNE"
 			(at 158.75 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4048,7 +4066,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 158.75 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4070,6 +4088,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C45783" (at 158.75 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "73d7711b-5432-5d38-8a97-bbea282ee4fd")
 		)
@@ -4228,7 +4249,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1A226M125AC"
+		(property "MPN" "CL21A226MAQNNNE"
 			(at 173.99 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4239,7 +4260,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 173.99 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4261,6 +4282,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C45783" (at 173.99 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "651b3802-c87f-50d9-87c9-45f8108cdc24")
 		)
@@ -4419,7 +4443,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1A226M125AC"
+		(property "MPN" "CL21A226MAQNNNE"
 			(at 189.23 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4430,7 +4454,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 189.23 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4452,6 +4476,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C45783" (at 189.23 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "53e5fead-5929-5383-bccc-552d0f1f56e4")
 		)
@@ -4610,7 +4637,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1A226M125AC"
+		(property "MPN" "CL21A226MAQNNNE"
 			(at 204.47 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4621,7 +4648,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 204.47 57.15 0)
 			(hide yes)
 			(show_name no)
@@ -4643,6 +4670,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C45783" (at 204.47 57.15 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "5fceddf3-7827-5caf-a2a4-4e8fa47d6041")
 		)
@@ -4878,7 +4908,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1A226M125AC"
+		(property "MPN" "CL21A226MAQNNNE"
 			(at 219.71 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -4889,7 +4919,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 219.71 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -4911,6 +4941,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C45783" (at 219.71 50.8 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "27f1fb91-04bb-57f3-8b5c-c0878f07925b")
 		)
@@ -5146,7 +5179,7 @@
 				)
 			)
 		)
-		(property "MPN" "C2012X7S1A226M125AC"
+		(property "MPN" "CL21A226MAQNNNE"
 			(at 234.95 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -5157,7 +5190,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 234.95 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -5179,6 +5212,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C45783" (at 234.95 50.8 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "f28f074d-f6ca-5428-a0c8-c9cbfd9cb9d5")
 		)
@@ -5348,6 +5384,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C47339" (at 19.05 102.87 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "3d25ba7f-8fea-5c17-bcce-9f38365b364d")
 		)
@@ -5515,6 +5554,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C270654" (at 48.26 88.9 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "0aafc86a-b669-5987-a37f-75fd16645df2")
 		)
@@ -5682,6 +5724,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C4940" (at 88.9 88.9 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "3593ff89-52d1-5d0d-9405-83a9f5034288")
 		)

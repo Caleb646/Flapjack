@@ -4586,6 +4586,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C89597" (at 58.42 110.49 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "169"
 			(uuid "d59ea26d-3179-5a1d-abd6-e4d06c0955cd")
 		)

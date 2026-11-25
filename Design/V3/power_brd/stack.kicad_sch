@@ -2012,7 +2012,7 @@
 		)
 		(uuid "260e08b8-ed92-525c-8518-1538c744166a")
 	)
-	(text "Pin assignment is from pinmap.md. +3V3 comes from the MCU board and powers only the INA228."
+	(text "Pin assignment is from pinmap.md. +3V3 comes from the MCU board and powers only the INA226."
 		(exclude_from_sim no)
 		(at 16.51 21.59 0)
 		(effects

@@ -2240,7 +2240,7 @@
 		)
 		(uuid "2c06fd4a-541e-54f8-9720-9c2af3932bdb")
 	)
-	(text "All rails: XAL7070 is 7.0 mm tall, keep it outside the MCU board outline. Put its marked start lead on PH."
+	(text "All rails: SRP7050TA is 5.0 mm tall, keep it outside the MCU board outline."
 		(exclude_from_sim no)
 		(at 16.51 26.67 0)
 		(effects
@@ -3475,7 +3475,7 @@
 				)
 			)
 		)
-		(property "MPN" "C3225X7R1H106K250AC"
+		(property "MPN" "CL32B106KBJNNNE"
 			(at 85.09 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -3486,7 +3486,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 85.09 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -3497,6 +3497,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C138687" (at 85.09 43.18 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "d6b1bb20-3509-55b6-abbe-e67b67b38208")
 		)
@@ -3848,7 +3851,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Inductor_SMD:L_Coilcraft_XAL7070-XXX"
+		(property "Footprint" "Flapjack_Power:L_Bourns_SRP7050TA"
 			(at 130.81 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -3881,7 +3884,7 @@
 				)
 			)
 		)
-		(property "MPN" "XAL7070-153MEC"
+		(property "MPN" "SRP7050TA-150M"
 			(at 130.81 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -3892,7 +3895,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Coilcraft"
+		(property "Manufacturer" "Bourns"
 			(at 130.81 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -3903,6 +3906,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C2045384" (at 130.81 45.72 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "4805b001-325d-54c5-975b-98bda55b8c58")
 		)
@@ -4098,7 +4104,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM1555C1H471JA01D"
+		(property "MPN" "0402CG471J500NT"
 			(at 157.48 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -4109,7 +4115,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "FH"
 			(at 157.48 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -4120,6 +4126,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C75274" (at 157.48 49.53 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "3774a602-3c94-54f2-9844-1caef3cb813b")
 		)
@@ -5215,7 +5224,7 @@
 				)
 			)
 		)
-		(property "MPN" "C3225X7R1H106K250AC"
+		(property "MPN" "CL32B106KBJNNNE"
 			(at 85.09 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -5226,7 +5235,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 85.09 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -5237,6 +5246,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C138687" (at 85.09 101.6 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "468e57d3-22a8-56b8-aef1-7d4355011c55")
 		)
@@ -5588,7 +5600,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Inductor_SMD:L_Coilcraft_XAL7070-XXX"
+		(property "Footprint" "Flapjack_Power:L_Bourns_SRP7050TA"
 			(at 130.81 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -5621,7 +5633,7 @@
 				)
 			)
 		)
-		(property "MPN" "XAL7070-153MEC"
+		(property "MPN" "SRP7050TA-150M"
 			(at 130.81 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -5632,7 +5644,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Coilcraft"
+		(property "Manufacturer" "Bourns"
 			(at 130.81 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -5643,6 +5655,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C2045384" (at 130.81 104.14 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "52dee090-29db-5010-b607-2fafd4592cb7")
 		)
@@ -5838,7 +5853,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM1555C1H471JA01D"
+		(property "MPN" "0402CG471J500NT"
 			(at 157.48 113.03 0)
 			(hide yes)
 			(show_name no)
@@ -5849,7 +5864,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "FH"
 			(at 157.48 113.03 0)
 			(hide yes)
 			(show_name no)
@@ -5860,6 +5875,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C75274" (at 157.48 113.03 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "c568dd42-eabf-5ede-9433-a25be315d058")
 		)
@@ -6955,7 +6973,7 @@
 				)
 			)
 		)
-		(property "MPN" "C3225X7R1H106K250AC"
+		(property "MPN" "CL32B106KBJNNNE"
 			(at 85.09 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -6966,7 +6984,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Samsung"
 			(at 85.09 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -6977,6 +6995,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C138687" (at 85.09 161.29 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "31848f07-0c53-54b3-84de-dc377d4a488b")
 		)
@@ -7328,7 +7349,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Inductor_SMD:L_Coilcraft_XAL7070-XXX"
+		(property "Footprint" "Flapjack_Power:L_Bourns_SRP7050TA"
 			(at 130.81 163.83 0)
 			(hide yes)
 			(show_name no)
@@ -7361,7 +7382,7 @@
 				)
 			)
 		)
-		(property "MPN" "XAL7070-153MEC"
+		(property "MPN" "SRP7050TA-150M"
 			(at 130.81 163.83 0)
 			(hide yes)
 			(show_name no)
@@ -7372,7 +7393,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Coilcraft"
+		(property "Manufacturer" "Bourns"
 			(at 130.81 163.83 0)
 			(hide yes)
 			(show_name no)
@@ -7383,6 +7404,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C2045384" (at 130.81 163.83 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "87c62b37-b587-5e42-ac44-962df0e4822a")
 		)
@@ -7578,7 +7602,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM1555C1H471JA01D"
+		(property "MPN" "0402CG471J500NT"
 			(at 157.48 172.72 0)
 			(hide yes)
 			(show_name no)
@@ -7589,7 +7613,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Murata"
+		(property "Manufacturer" "FH"
 			(at 157.48 172.72 0)
 			(hide yes)
 			(show_name no)
@@ -7600,6 +7624,9 @@
 				)
 			)
 		)
+    (property "LCSC" "C75274" (at 157.48 172.72 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
 		(pin "1"
 			(uuid "b9ec50de-b064-5b01-91ce-ad29e22bc6ca")
 		)

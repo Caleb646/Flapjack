@@ -1,0 +1,73 @@
+(footprint "R_Shunt_3920_Kelvin"
+  (version 20241229)
+  (generator "kicad-mcp")
+  (generator_version "9.0")
+  (layer "F.Cu")
+  (descr "2-terminal 3920 shunt (Yezhan ASR-M-5) with Kelvin sense taps: pads 1/4 carry current (2.7x6.2 mm, 11 mm overall per Yezhan datasheet), pads 2/3 are net-tied sense taps at the inner pad edges")
+  (tags "shunt kelvin 3920 ASR")
+  (attr smd)
+  (net_tie_pad_groups "1, 2" "3, 4")
+
+  (property "Reference" "REF**" (at 0 -4.1 0)
+    (layer "F.SilkS")
+    (uuid "428086f4-72d2-4f6d-88eb-b1675351fda0")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Value" "R_Shunt_3920_Kelvin" (at 0 4.1 0)
+    (layer "F.Fab")
+    (uuid "0049fd39-fd25-49be-81c7-b6d444ecfa1a")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Datasheet" "" (at 0 0 0)
+    (layer "F.Fab")
+    (uuid "61f0322c-8b08-4631-a142-63aa9dd2e4e0")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+
+  (fp_rect
+    (start -5.75 -3.35)
+    (end 5.75 3.35)
+    (stroke (width 0.05) (type default))
+    (fill none)
+    (layer "F.CrtYd")
+    (uuid "18afde06-dad8-46bf-956a-1391499accb5")
+  )
+
+  (fp_rect
+    (start -5 -2.55)
+    (end 5 2.55)
+    (stroke (width 0.1) (type default))
+    (fill none)
+    (layer "F.Fab")
+    (uuid "726e11a9-7385-4085-850e-bd075cb6b0ab")
+  )
+
+  (pad "1" smd rect
+    (at -4.15 0)
+    (size 2.7 6.2)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "21fb9395-9829-4d11-beb8-a87f4e13ec06")
+  )
+
+  (pad "2" smd rect
+    (at -3.1 0)
+    (size 0.5 0.5)
+    (layers "F.Cu")
+    (uuid "9a4c77f8-38e6-4b89-9a6c-7692702cdbb8")
+  )
+
+  (pad "3" smd rect
+    (at 3.1 0)
+    (size 0.5 0.5)
+    (layers "F.Cu")
+    (uuid "8b439f76-e220-402f-bfef-cf9625b5118e")
+  )
+
+  (pad "4" smd rect
+    (at 4.15 0)
+    (size 2.7 6.2)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "89c6407c-fb77-48ed-8309-a4810f8ce472")
+  )
+
+)

@@ -13,7 +13,7 @@ so MB1, MB2, and the sensor board are unchanged. Only LQFP pin numbers and suppl
 IMU, baro, debug UART, GPS UART, servo, and motor pins the firmware already uses are unchanged.
 The magnetometer moves from shared SPI5 to its own SPI4 bus.
 External flash becomes 1 Gbit SPI NAND on SPI2. The receiver moves to `PD8`/`PD9` on the same USART3 because the
-ROM bootloader listens on its old `PB11` input. Eight [open items](#open-items) remain.
+ROM bootloader listens on its old `PB11` input. Nine [open items](#open-items) remain.
 
 ## Stack
 
@@ -22,7 +22,7 @@ TOP     Sensor board, 2-layer: IMU, baro, USB-C, debug probe, GPS/RC, LEDs, butt
           |  MB1 + MB2: two keyed, shrouded 2x30 1.27 mm headers, 120 pins
 MIDDLE  MCU board, 4-layer, about 46 x 50 mm, all parts on its top side
           |  air gap
-BOTTOM  Power board, 4-layer: XT60, shunt, INA228, regulators, servo and ESC connectors
+BOTTOM  Power board, 4-layer: XT60, shunt, INA226, regulators, servo and ESC connectors
 
 Sensor board to power board: PB1, one keyed, shrouded 2x15 1.27 mm connector beside the MCU board
 ```
@@ -45,7 +45,7 @@ power ends, so an MCU board forced in rotated 180° still connects 5 V to 5 V an
 | SPI1 | BMI323 IMU | `PA5` / `PA6` / `PA7` | `PC4` |
 | SPI2 | W25N01GV flash | `PI1` / `PI2` / `PI3` | `PI0` |
 | SPI4 | MMC5983 magnetometer | `PE12` / `PE13` / `PE14` | `PF4` |
-| SPI5 | BMP390 baro | `PF7` / `PF8` / `PF9` | `PF6` |
+| SPI5 | BMP581 baro | `PF7` / `PF8` / `PF9` | `PF6` |
 | SPI3 (spare) | Unassigned | `PC10` / `PC11` / `PC12` | `PE11`, `PE10`, `PE9` |
 
 Spare SPI3 shares its three bus pins with the spare microSD lines, so a future sensor board can use one or the other.
@@ -65,8 +65,8 @@ Board-to-board connectors are Samtec Tiger Eye: shrouded, polarized, and rated f
 
 | Ref | PCB header | Cable housing | Contacts |
 |---|---|---|---|
-| J_GPS, J_TELEM | JST `SM06B-GHS-TB` | `GHR-06V-S` | `SSHL-002T-P0.2` |
-| J_RC | JST `SM04B-GHS-TB` | `GHR-04V-S` | `SSHL-002T-P0.2` |
+| J1 GPS, J3 TELEM | JST `SM06B-GHS-TB` | `GHR-06V-S` | `SSHL-002T-P0.2` |
+| J2 RC | JST `SM04B-GHS-TB` | `GHR-04V-S` | `SSHL-002T-P0.2` |
 | ESC1, ESC2 | JST `SM02B-GHS-TB` | `GHR-02V-S` | `SSHL-002T-P0.2` |
 
 JST-GH is latching and rated 1 A per circuit with 26 AWG wire.
@@ -81,10 +81,10 @@ board is 11.81 mm.
 |---|---:|---|---:|---|
 | TPS5430 | 1.66 mm | Under MCU board | 1.89 mm | OK |
 | `10TPE220ML` POSCAP | 2.87 mm | Under MCU board | 0.68 mm | OK |
-| `XAL7070-153MEC` inductor | 7.0 mm max | Outside MCU board | 4.81 mm | **Keep out from under MCU board** |
+| `SRP7050TA-150M` inductor | 5.0 mm max | Outside MCU board | 6.81 mm | **Keep out from under MCU board** |
 | `B560C-13-F`, `5.0SMDJ26A` | 2.62 mm max | Under MCU board | 0.93 mm | OK |
 | `XT60PW-M` | 8.78 mm | Outside MCU board | 3.03 mm | OK |
-| `EEH-ZA1H101P`, `EEE-FK1H221P` | 10.5 mm max | Outside MCU board | 1.31 mm | OK |
+| `EEH-ZA1H101P`, `EEE-FK1H221GP` | 10.5 mm max | Outside MCU board | 1.31 mm | OK |
 | Right-angle servo header | 3.02 mm | Board edge | 8.79 mm | OK |
 | Vertical servo header with plug | Over 11.81 mm | Any | None | **Does not fit** |
 
@@ -165,9 +165,9 @@ board is 11.81 mm.
 ## PB1: Sensor board to power board
 
 2x15, 1.27 mm. `+5V_PWR` is the electronics rail from the power board. It feeds the USB power mux
-on the sensor board, whose output is the `+5V` net on MB1 and MB2. J_GPS, J_RC, and J_TELEM use `+5V_EXT` from a
+on the sensor board, whose output is the `+5V` net on MB1 and MB2. J1 GPS, J2 RC, and J3 TELEM use `+5V_EXT` from a
 current-limited switch.
-`+3V3` comes from the MCU board and powers only the INA228. Ground separates the two rails, and
+`+3V3` comes from the MCU board and powers only the INA226. Ground separates the two rails, and
 neither rail reaches a signal pin if this header is rotated or offset by one column.
 
 | Pin | Net | Net | Pin |
@@ -192,20 +192,20 @@ neither rail reaches a signal pin if this header is rotated or offset by one col
 
 | Net | MCU pin | LQFP | Function | Connector | Goes to | Firmware |
 |---|---|---:|---|---|---|---|
-| `BARO_CS` | PF6 | 24 | GPIO | MB1.19 | BMP390 | Unchanged |
-| `BARO_INT` | PF10 | 28 | EXTI10 | MB1.22 | BMP390 | Unchanged |
-| `BARO_MISO` | PF8 | 26 | SPI5_MISO (AF5) | MB1.16 | BMP390 | Unchanged |
-| `BARO_MOSI` | PF9 | 27 | SPI5_MOSI (AF5) | MB1.17 | BMP390 | Unchanged |
-| `BARO_SCK` | PF7 | 25 | SPI5_SCK (AF5) | MB1.15 | BMP390 | Unchanged |
-| `BATT_ALERT` | PF2 | 18 | EXTI2 | MB1.33 | PB1 to INA228 | New |
-| `BATT_SCL` | PF1 | 17 | I2C2_SCL (AF4) | MB1.36 | PB1 to INA228 | New |
-| `BATT_SDA` | PF0 | 16 | I2C2_SDA (AF4) | MB1.35 | PB1 to INA228 | New |
+| `BARO_CS` | PF6 | 24 | GPIO | MB1.19 | BMP581 | Unchanged |
+| `BARO_INT` | PF10 | 28 | EXTI10 | MB1.22 | BMP581 | Unchanged |
+| `BARO_MISO` | PF8 | 26 | SPI5_MISO (AF5) | MB1.16 | BMP581 | Unchanged |
+| `BARO_MOSI` | PF9 | 27 | SPI5_MOSI (AF5) | MB1.17 | BMP581 | Unchanged |
+| `BARO_SCK` | PF7 | 25 | SPI5_SCK (AF5) | MB1.15 | BMP581 | Unchanged |
+| `BATT_ALERT` | PF2 | 18 | EXTI2 | MB1.33 | PB1 to INA226 | New |
+| `BATT_SCL` | PF1 | 17 | I2C2_SCL (AF4) | MB1.36 | PB1 to INA226 | New |
+| `BATT_SDA` | PF0 | 16 | I2C2_SDA (AF4) | MB1.35 | PB1 to INA226 | New |
 | `DBG_RX` | PB15 | 95 | USART1_RX (AF4) | MB2.38 | Debug probe UART | Unchanged |
 | `DBG_TX` | PB14 | 94 | USART1_TX (AF4) | MB2.36 | Debug probe UART | Unchanged |
-| `GPS_SCL` | PB8 | 167 | I2C1_SCL (AF4) | MB1.6 | J_GPS compass | New |
-| `GPS_SDA` | PB9 | 168 | I2C1_SDA (AF4) | MB1.7 | J_GPS compass | New |
-| `GPS_RX` | PD6 | 150 | USART2_RX (AF7) | MB2.7 | J_GPS | Unchanged |
-| `GPS_TX` | PD5 | 147 | USART2_TX (AF7) | MB2.6 | J_GPS | Unchanged |
+| `GPS_SCL` | PB8 | 167 | I2C1_SCL (AF4) | MB1.6 | J1 GPS compass | New |
+| `GPS_SDA` | PB9 | 168 | I2C1_SDA (AF4) | MB1.7 | J1 GPS compass | New |
+| `GPS_RX` | PD6 | 150 | USART2_RX (AF7) | MB2.7 | J1 GPS | Unchanged |
+| `GPS_TX` | PD5 | 147 | USART2_TX (AF7) | MB2.6 | J1 GPS | Unchanged |
 | `IMU_CS` | PC4 | 54 | GPIO | MB1.55 | BMI323 | Unchanged |
 | `IMU_INT` | PC5 | 55 | EXTI5 | MB1.56 | BMI323 | Unchanged |
 | `IMU_MISO` | PA6 | 52 | SPI1_MISO (AF5) | MB1.52 | BMI323 | Unchanged |
@@ -227,8 +227,8 @@ neither rail reaches a signal pin if this header is rotated or offset by one col
 | `SERVO3` | PA1 | 41 | TIM5_CH2 (AF2) | MB1.39 | PB1 to power board | New |
 | `SERVO2` | PC6 | 115 | TIM8_CH1 (AF3) | MB2.41 | PB1 to power board | Unchanged |
 | `SERVO4` | PC7 | 116 | TIM8_CH2 (AF3) | MB2.43 | PB1 to power board | New |
-| `RC_RX` | PD9 | 97 | USART3_RX (AF7) | MB2.28 | J_RC | Moved |
-| `RC_TX` | PD8 | 96 | USART3_TX (AF7) | MB2.27 | J_RC | Moved |
+| `RC_RX` | PD9 | 97 | USART3_RX (AF7) | MB2.28 | J2 RC | Moved |
+| `RC_TX` | PD8 | 96 | USART3_TX (AF7) | MB2.27 | J2 RC | Moved |
 | `BOOT0` | BOOT0 | 166 | Dedicated | MB1.14 | Button on sensor board | New |
 | `NRST` | NRST | 31 | Dedicated | MB1.12 | Debug probe, buttons | New |
 | `SWCLK` | PA14 | 137 | DEBUG_JTCK-SWCLK (AF0) | MB1.11 | Debug probe, buttons | New |
@@ -275,10 +275,10 @@ firmware's EXTI dispatcher requires.
 | `SP_T4C4` | PD15 | 105 | TIM4_CH4 (AF2) | MB2.40 | Spare timer | Spare |
 | `SP_U7_RX` | PE7 | 68 | UART7_RX (AF7) | MB1.49 | Spare UART | Spare |
 | `SP_U7_TX` | PE8 | 69 | UART7_TX (AF7) | MB1.48 | Spare UART | Spare |
-| `SP_U6_CTS` | PG15 | 160 | USART6_CTS (AF7) | MB2.17 | J_TELEM (spare) | Spare |
-| `SP_U6_RTS` | PG8 | 112 | USART6_RTS (AF7) | MB2.16 | J_TELEM (spare) | Spare |
-| `SP_U6_RX` | PG9 | 152 | USART6_RX (AF7) | MB2.15 | J_TELEM (spare) | Spare |
-| `SP_U6_TX` | PG14 | 157 | USART6_TX (AF7) | MB2.14 | J_TELEM (spare) | Spare |
+| `SP_U6_CTS` | PG15 | 160 | USART6_CTS (AF7) | MB2.17 | J3 TELEM (spare) | Spare |
+| `SP_U6_RTS` | PG8 | 112 | USART6_RTS (AF7) | MB2.16 | J3 TELEM (spare) | Spare |
+| `SP_U6_RX` | PG9 | 152 | USART6_RX (AF7) | MB2.15 | J3 TELEM (spare) | Spare |
+| `SP_U6_TX` | PG14 | 157 | USART6_TX (AF7) | MB2.14 | J3 TELEM (spare) | Spare |
 
 ## MCU pins that stay on the MCU board
 
@@ -316,7 +316,8 @@ firmware's EXTI dispatcher requires.
 
 `+5V` feeds a TI `TPS62912RPUR` 2 A, 2.2 MHz synchronous buck on the MCU board.
 
-- **Parts:** `XGL4020-222MEC` inductor, `BLE18PS080SN1D` output ferrite, `MPZ1005S121HT000` VDDA and VREF+ ferrite, 2 × `C2012X7S1E106K125AC` + `GRM155R71E222KA01D` input, and 6 × `C2012X7S1A226M125AC` output and post-filter. A 10.7 k / 3.40 k divider sets 3.318 V.
+- **Parts:** `XGL4020-222MEC` inductor, `BLE18PS080SN1D` output ferrite, `BLM15PD121SN1D` VDDA and VREF+ ferrite, 2 × `CL21A106KAYNNNE` (10 µF 25 V X5R) + `0402B222K500NT` input, and 6 × `CL21A226MAQNNNE` (22 µF 25 V X5R) output and post-filter. A 10.7 k / 3.40 k divider sets 3.318 V.
+- **X5R output capacitors:** the 25 V rating keeps more capacitance at 3.3 V DC bias than the 10 V X7S parts they replace; X5R loses up to 15 % at 85 °C. Check the effective output capacitance against the TPS62912 datasheet's stable range before layout.
 - **Thermal:** at 0.6 A from 5.25 V, the buck loses about 0.22 W and stays at or below a calculated 104 °C junction at 85 °C ambient.
 - **Placement:** keep the inductor and switching loop away from the MMC5983.
 - **MCU limit (unconfirmed):** U1's maximum supply current at 400 MHz and the LQFP176 thermal resistance come from DS12110, which has not been reviewed. Until then, measure U1's current at the flight clock.
@@ -362,15 +363,20 @@ XT60 (+) --> shunt --+--> ESC power pads
 ```
 
 - **No reverse-polarity protection:** a reversed pack can destroy the regulators, ESCs,
-  capacitors, TVS, INA228, and the boards they feed. The keyed XT60 is the only safeguard. Check
+  capacitors, TVS, INA226, and the boards they feed. The keyed XT60 is the only safeguard. Check
   new battery leads with a meter, and use a fused smoke stopper for the first power-up of each build.
 - **Bulk capacitors:** fit one Panasonic `EEH-ZA1H101P` (100 µF, 50 V hybrid, 28 mΩ) and one
-  `EEE-FK1H221P` (220 µF, 50 V, about 180 mΩ) from the load side of the shunt to ground. The
+  `EEE-FK1H221GP` (220 µF, 50 V, about 180 mΩ) from the load side of the shunt to ground. The
   hybrid supplies fast current and the higher-ESR capacitor damps ringing. They do not replace
   the input capacitors on the ESCs.
-- **TVS:** fit a Littelfuse `5.0SMDJ26A` (5 kW, SMC) across the battery rail, cathode to the rail
+- **TVS:** fit a BORN `5.0SMDJ26A` (5 kW, SMC, JLCPCB C910143) across the battery rail, cathode to the rail
   and anode to ground. Its 26 V standoff suits standard 4.2 V per cell packs, but not 4.35 V per
   cell high-voltage packs.
+- **Battery monitor:** a TI `INA226AIDGSR` reads a Yezhan `ASR-M-5-0.5F` (0.5 mΩ, 3920, 9 W at
+  70 °C) shunt. The shunt is two-terminal, so its footprint carries net-tied Kelvin taps at the
+  inner pad edges; route `SHUNT_P` and `SHUNT_N` from those taps as a pair. INA226 inputs are
+  rated 36 V operating and 40 V absolute, the same envelope as the TPS5430s, so the surge limits
+  below cover it too. At 0.5 mΩ its ±81.92 mV range is ±164 A with 5 mA resolution.
 - **Regulator input capacitors:** use 10 µF, 50 V X7R parts.
 - **Simulated surge:** a full 6S pack reaches up to about 45 V at the regulators with ceramics
   alone. With these parts, plug-in peaks at 33.8 V (TVS at 25 °C) to 34.7 V (85 °C), against the
@@ -385,9 +391,11 @@ XT60 (+) --> shunt --+--> ESC power pads
 
 ## 5 V regulators
 
-All three TPS5430 regulators use a Coilcraft `XAL7070-153MEC` inductor (15 µH, 7.0 A saturation), a Diodes Inc. `B560C-13-F` catch diode (60 V, 5 A), and a 10 k / 3.24 k feedback divider.
+All three TPS5430 regulators use a Bourns `SRP7050TA-150M` inductor (15 µH, 6.0 A saturation, 81 mΩ typical / 92 mΩ max DCR), a Diodes Inc. `B560C-13-F` catch diode (60 V, 5 A), and a 10 k / 3.24 k feedback divider.
 
-C24 (`+5V_PWR`), C25 (`+5V_SERVO_L`), and C26 (`+5V_SERVO_R`) are do-not-populate 470 pF C0G footprints across each 10 k feedback resistor. Populated, the model raises worst-case phase margin to 43.4° on the electronics rail and 46.2° on the servo rails, assuming an ideal VSENSE input. Populate them only if a bench load step shows inadequate damping.
+- **Inductor loss:** at a full 3 A the copper loss is about 0.8 W per inductor (1.15 W at hot DCR), against 0.27 W for the XAL7070 it replaced, which JLCPCB does not stock. Give each inductor copper area, and measure its temperature at the servo rails' sustained load.
+
+C24 (`+5V_PWR`), C25 (`+5V_SERVO_L`), and C26 (`+5V_SERVO_R`) are do-not-populate 470 pF C0G footprints across each 10 k feedback resistor. With the earlier XAL7070 inductor, the model raised worst-case phase margin to 43.4° on the electronics rail and 46.2° on the servo rails when populated, assuming an ideal VSENSE input. Populate them only if a bench load step shows inadequate damping.
 
 ## Servo rail decoupling
 
@@ -396,18 +404,18 @@ Each of the two servo rails (left: S1 and S3, right: S2 and S4) gets:
 | Part | Quantity per rail | Placement |
 |---|---:|---|
 | `10TPE220ML`, 220 µF, 10 V POSCAP | 2 | One at the regulator output, one near the servo headers |
-| 10 µF, 16 V X7R ceramic | 2 | One within a few mm of each servo header |
+| 10 µF, 50 V X5R ceramic (1206) | 2 | One within a few mm of each servo header |
 | 100 nF X7R ceramic | 2 | One directly at each servo header |
 
-- **Why two POSCAPs:** modeling the TPS5430's internal compensation (SLVS632L Equations 7 and 15) with the XAL7070 inductor over component tolerances gives a worst-case phase margin of 28.8° with one POSCAP, 37.2° with two, and 31.3° with three.
+- **Why two POSCAPs:** modeling the TPS5430's internal compensation (SLVS632L Equations 7 and 15) with the XAL7070 inductor over component tolerances gives a worst-case phase margin of 28.8° with one POSCAP, 37.2° with two, and 31.3° with three. With the SRP7050TA and two POSCAPs, the same model gives 40.7°.
 - **Do not add more bulk capacitance** without rechecking regulator stability.
 - **Capacitors do not cover a stall:** 440 µF supplies 1 A above the regulator's limit for only about 110 µs at 0.25 V of sag. Each rail's sustained servo current must stay within the regulator's 3 A rating.
 
 ## USB and external port power
 
 - **Power mux:** a `TPS2116DRLR` selects `+5V_PWR` first, then USB VBUS, and outputs `+5V`.
-- **Hold-up:** C28, a KEMET `T520W107M010ATE040` (100 µF, 10 V), limits switchover droop on `+5V` to about 0.17 V at 1.2 A.
-- **External ports:** a `TPS2553DBVR` current-limited switch (544 to 673 mA) feeds `+5V_EXT` to J_GPS, J_RC, and J_TELEM.
+- **Hold-up:** C28, a KEMET `T521V107M016ATE050` (100 µF, 16 V polymer, 50 mΩ), limits switchover droop on `+5V` to about 0.18 V at 1.2 A.
+- **External ports:** a `TPS2553DBVR` current-limited switch (544 to 673 mA) feeds `+5V_EXT` to J1 GPS, J2 RC, and J3 TELEM.
 - **USB-only load:** about 530 mA with no external devices and 850 mA with the estimated GPS, receiver, and telemetry load. Use a USB-C source rated at least 1.5 A for full bench operation.
 
 ## Electronics rail decoupling
@@ -415,32 +423,32 @@ Each of the two servo rails (left: S1 and S3, right: S2 and S4) gets:
 The electronics regulator gets two `10TPE220ML` 220 µF, 10 V POSCAPs: one at the regulator output
 and one near the `+5V_PWR` pins of PB1.
 
-- **Modeled result:** with the full stack (XAL7070, TPS2116 mux, 100 µF hold-up capacitor, and four 10 µF + 100 nF pairs), worst-case phase margin is 36.0°.
+- **Modeled result:** with the full stack (SRP7050TA, TPS2116 mux, T521V 100 µF hold-up capacitor, and four 10 µF + 100 nF pairs), worst-case phase margin is 41.0°.
 - **Do not add more bulk capacitance** to this rail without rechecking regulator stability.
 
 ## External connectors
 
 Signal names are from the flight controller's side. Its `TX` connects to the device's `RX`.
 
-**J_GPS, sensor board, JST-GH 6-pin.** Check your BN-880 cable's order before crimping.
+**J1 GPS, sensor board, JST-GH 6-pin.** Check your BN-880 cable's order before crimping.
 
 | Pin | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|
 | Net | `+5V_EXT` | `GPS_TX` | `GPS_RX` | `GPS_SCL` | `GPS_SDA` | `GND` |
 
-**J_RC, sensor board, JST-GH 4-pin.**
+**J2 RC, sensor board, JST-GH 4-pin.**
 
 | Pin | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
 | Net | `+5V_EXT` | `RC_TX` | `RC_RX` | `GND` |
 
-**J_TELEM, sensor board, JST-GH 6-pin (spare).**
+**J3 TELEM, sensor board, JST-GH 6-pin (spare).**
 
 | Pin | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|
 | Net | `+5V_EXT` | `SP_U6_TX` | `SP_U6_RX` | `SP_U6_CTS` | `SP_U6_RTS` | `GND` |
 
-**J_USB, sensor board, USB-C.** `VBUS` feeds the power mux and reaches `USB_VBUS` through a 10 kΩ
+**J4 USB, sensor board, USB-C.** `VBUS` feeds the power mux and reaches `USB_VBUS` through a 10 kΩ
 / 15 kΩ divider. That keeps `PA9` under 4 V with its internal pull-up active and
 limits current if the bootloader drives the pin as USART1 TX (AN2606 Table 146).
 `CC1` and `CC2` each get 5.1 kΩ to ground. `D+` and `D-` go to the debug probe by default, with a
@@ -471,7 +479,8 @@ DMA transfer. `PWM_SP1` and `PWM_SP2` end at test pads on the power board.
 - Move the magnetometer from SPI5 to SPI4 on `PE12` to `PE14` (AF5). Its chip select and interrupt stay on `PF4` and `PF3`.
 - Enable `USB33DEN` before using native USB.
 - Set `HSE_VALUE`, run SYSCLK from the PLL at 400 MHz (VOS1), and set matching flash wait states and bus dividers.
-- Add drivers for the INA228 (I2C2, `PF2` alert, `ADCRANGE=1`) and the GPS compass (I2C1).
+- Add drivers for the INA226 (I2C2 address 0x40, `PF2` alert) and the GPS compass (I2C1). The INA226 has no charge or energy accumulator, so integrate current and power in firmware.
+- Replace the BMP390 driver with a BMP581 driver. Bus and pins are unchanged (SPI5, CS `PF6`, INT `PF10`), but the register map differs.
 - Add a status LED driver on `PE3`, `PE4`, and `PE5`. The firmware does not drive LEDs today.
 - Enable `SERVO3` and `SERVO4` when the airframe uses them. The firmware drives two servos today.
 
@@ -479,9 +488,10 @@ DMA transfer. `PWM_SP1` and `PWM_SP2` end at test pads on the power board.
 
 1. **Stack dry-fit.** On the first assembled boards, measure both connector mated heights and confirm the standoffs, JST-GH connectors, and bulk capacitors fit as budgeted.
 2. **Plug-in surge measurement.** On the built board, scope the regulator rail while connecting a full pack. It should stay below 36 V.
-3. **BN-880 cable pin order.** Check it against J_GPS.
+3. **BN-880 cable pin order.** Check it against J1 GPS.
 4. **Debug UART speed.** Confirm on the bench that the RP2040 debug probe sustains 3 Mbaud without dropping data, and lower the target if it does not.
 5. **Servo rail measurement.** Measure servo stall current, then scope each rail during servo starts, reversals, and a load step.
 6. **5 V regulator damping.** Load-step all three rails. Populate C24 to C26 only if damping is inadequate.
 7. **3.3 V and MCU thermal.** Measure buck ripple, buck temperature, and U1 supply current at the flight clock.
 8. **STM32H743 datasheet review.** Confirm the VCAP capacitors, VDD decoupling, HSE crystal margin, supply current, and thermal limits against DS12110 and RM0433.
+9. **5 V inductor temperature.** Measure the SRP7050TA temperature at each rail's sustained load.
