@@ -66,6 +66,8 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 - Build / flash / sim / gen / renode → `python Scripts/board.py` — see the **flapjack-tooling** skill.
 - Finding a GNC bug in the SIL → the **flapjack-sil-debugging** skill.
+- Schematics / PCBs under `Design/` → the `kicad` MCP tools (`.mcp.json`). Never
+  hand-edit `.kicad_sch` / `.kicad_pcb` / `.kicad_sym` S-expressions.
 
 Skills in `.claude/skills/` are discovered automatically, so this is not a directory listing — it is the rule that you read the relevant one *before* improvising your own toolchain invocation.
 
