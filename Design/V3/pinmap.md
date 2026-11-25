@@ -38,8 +38,9 @@ pin 1 to pin 1, so check the flipped footprints with a printed 1:1 layout before
 screws are placed asymmetrically so it fits only one way. As a backstop, MB1 and MB2 have opposite
 power ends, so an MCU board forced in rotated 180° still connects 5 V to 5 V and 3.3 V to 3.3 V.
 
-**MCU board placement (top view, board origin at its top-left corner).** MB1 centre (4.0, 27.0), MB2
-centre (50.0, 27.0). M2 holes at (3.5, 3.0) and (48.0, 51.0); the second is 2.5 mm off the 180°
+**MCU board placement (top view, board origin at its top-left corner).** MB1 centre (4.5, 27.0), MB2
+centre (49.5, 27.0). Each header sits 0.5 mm in from where the outline alone would allow, so a column of escape
+vias fits outside its outer pad row. M2 holes at (3.5, 3.0) and (48.0, 51.0); the second is 2.5 mm off the 180°
 image of the first. The sensor-board sockets and its two M2 holes must mirror these positions. The
 3.3 V buck sits in the bottom-right corner, so put the MMC5983 at the opposite (top-left) end of
 the sensor board.
