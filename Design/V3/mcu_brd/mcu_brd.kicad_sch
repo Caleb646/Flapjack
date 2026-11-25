@@ -11,7 +11,7 @@
 	(lib_symbols)
 	(rectangle
 		(start 12.7 45.72)
-		(end 105.44 63.5)
+		(end 112.16 63.5)
 		(stroke
 			(width 0)
 			(type dash)
@@ -33,7 +33,7 @@
 		)
 		(uuid "f6932f7d-6496-5da2-bc3a-d1970c9a4178")
 	)
-	(text "Flapjack V3 MCU board. STM32H747BIT6, LDO-only core supply, 400 MHz at VOS1."
+	(text "Flapjack V3 MCU board. STM32H743IIT6 (single core), internal LDO, 400 MHz at VOS1."
 		(exclude_from_sim no)
 		(at 16.51 54.61 0)
 		(effects
