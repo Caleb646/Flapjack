@@ -6,6 +6,8 @@
       "env": {
         "PYTHONPATH": "C:\\Program Files\\KiCad\\10.0\\bin\\Lib\\site-packages",
         "KICAD_PYTHON": "C:\\Program Files\\KiCad\\10.0\\bin\\python.exe",
+        "KICAD10_3RD_PARTY": "C:\\Users\\caleb\\OneDrive\\Documents\\KiCad\\10.0\\3rdparty",
+        "KICAD_MCP_COMMAND_TIMEOUT_MS": "120000",
         "LOG_LEVEL": "info"
       }
     }
