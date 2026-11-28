@@ -13,35 +13,55 @@
 #include <stdint.h>
 #include <string.h>
 
-#define SPI_CREATE(INSTANCE, SPI_NAME)                             \
+/* A board caps a bus at the rated SCK of its slowest part. A bus it leaves
+ * uncapped keeps the fixed /64 every bus used before (Spi_Prescaler). */
+#ifndef SPI_1_MAX_SCK_HZ
+#define SPI_1_MAX_SCK_HZ 0U
+#endif
+#ifndef SPI_2_MAX_SCK_HZ
+#define SPI_2_MAX_SCK_HZ 0U
+#endif
+#ifndef SPI_3_MAX_SCK_HZ
+#define SPI_3_MAX_SCK_HZ 0U
+#endif
+#ifndef SPI_4_MAX_SCK_HZ
+#define SPI_4_MAX_SCK_HZ 0U
+#endif
+#ifndef SPI_5_MAX_SCK_HZ
+#define SPI_5_MAX_SCK_HZ 0U
+#endif
+
+#define SPI_CREATE(INSTANCE, SPI_NAME, KERNEL_CLOCK)               \
     {                                                              \
         .id = e##SPI_NAME##_BUS_ID, .handle = { 0 }, .hardware = { \
-            .pInstance = (INSTANCE),                               \
-            .pSck      = SPI_NAME##_SCK_GPIO_PORT,                 \
-            .pMiso     = SPI_NAME##_MISO_GPIO_PORT,                \
-            .pMosi     = SPI_NAME##_MOSI_GPIO_PORT,                \
-            .sckPin    = SPI_NAME##_SCK_GPIO_PIN,                  \
-            .misoPin   = SPI_NAME##_MISO_GPIO_PIN,                 \
-            .mosiPin   = SPI_NAME##_MOSI_GPIO_PIN,                 \
-            .af        = SPI_NAME##_AF                             \
+            .pInstance   = (INSTANCE),                             \
+            .pSck        = SPI_NAME##_SCK_GPIO_PORT,               \
+            .pMiso       = SPI_NAME##_MISO_GPIO_PORT,              \
+            .pMosi       = SPI_NAME##_MOSI_GPIO_PORT,              \
+            .sckPin      = SPI_NAME##_SCK_GPIO_PIN,                \
+            .misoPin     = SPI_NAME##_MISO_GPIO_PIN,               \
+            .mosiPin     = SPI_NAME##_MOSI_GPIO_PIN,               \
+            .af          = SPI_NAME##_AF,                          \
+            .kernelClock = (KERNEL_CLOCK),                         \
+            .maxSckHz    = SPI_NAME##_MAX_SCK_HZ                   \
         }                                                          \
     }
 
 FJ_DEFINE_SHARED (SpiBus_t, g_SpiBuses[]) = {
 #if BRD_IS_ENABLED(SPI_1)
-    SPI_CREATE (SPI1, SPI_1),
+    SPI_CREATE (SPI1, SPI_1, RCC_PERIPHCLK_SPI1),
 #endif
 #if BRD_IS_ENABLED(SPI_2)
-    SPI_CREATE (SPI2, SPI_2),
+    SPI_CREATE (SPI2, SPI_2, RCC_PERIPHCLK_SPI2),
 #endif
 #if BRD_IS_ENABLED(SPI_3)
-    SPI_CREATE (SPI3, SPI_3),
+    SPI_CREATE (SPI3, SPI_3, RCC_PERIPHCLK_SPI3),
 #endif
 #if BRD_IS_ENABLED(SPI_4)
-    SPI_CREATE (SPI4, SPI_4),
+    SPI_CREATE (SPI4, SPI_4, RCC_PERIPHCLK_SPI4),
 #endif
 #if BRD_IS_ENABLED(SPI_5)
-    SPI_CREATE (SPI5, SPI_5),
+    SPI_CREATE (SPI5, SPI_5, RCC_PERIPHCLK_SPI5),
 #endif
 };
 
@@ -104,6 +124,33 @@ SPI_DEF_IRQ_HANDLER (4)
 SPI_DEF_IRQ_HANDLER (5)
 #endif
 
+/*
+ * Fastest prescaler that keeps SCK at or under the bus's cap, worked out from
+ * the kernel clock the RCC really feeds it. That is not SYSCLK: SPI1-3 run
+ * from pll1_q and SPI4/5 from PCLK2 (PeriphClock_Config in platform.c), and
+ * both move whenever the clock tree does.
+ */
+static uint32_t Spi_Prescaler (SpiBus_t const* pBus) {
+
+    static uint32_t const prescalers[] = {
+        SPI_BAUDRATEPRESCALER_2,  SPI_BAUDRATEPRESCALER_4,  SPI_BAUDRATEPRESCALER_8,
+        SPI_BAUDRATEPRESCALER_16, SPI_BAUDRATEPRESCALER_32, SPI_BAUDRATEPRESCALER_64,
+        SPI_BAUDRATEPRESCALER_128,
+    };
+
+    if (pBus->hardware.maxSckHz == 0U) {
+        return SPI_BAUDRATEPRESCALER_64;
+    }
+
+    uint32_t const kernelHz = HAL_RCCEx_GetPeriphCLKFreq (pBus->hardware.kernelClock);
+    for (uint32_t i = 0; i < ARRAY_SIZE (prescalers); ++i) {
+        if ((kernelHz >> (i + 1U)) <= pBus->hardware.maxSckHz) {
+            return prescalers[i];
+        }
+    }
+    return SPI_BAUDRATEPRESCALER_256;
+}
+
 eSTATUS_t Spi_InitSystem (void) {
 
     /* Kernel clock sources are selected in Platform_Init. */
@@ -143,8 +190,7 @@ eSTATUS_t Spi_InitSystem (void) {
         pHandle->Init.CLKPhase     = SPI_PHASE_1EDGE;
         // Manage NSS manually
         pHandle->Init.NSS               = SPI_NSS_SOFT;
-        // TODO: check SPI clock speed because it is not always 64MHz and adjust prescaler accordingly
-        pHandle->Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_64;
+        pHandle->Init.BaudRatePrescaler = Spi_Prescaler (&g_SpiBuses[i]);
         pHandle->Init.FirstBit          = SPI_FIRSTBIT_MSB;
         pHandle->Init.TIMode            = SPI_TIMODE_DISABLE;
         pHandle->Init.CRCCalculation    = SPI_CRCCALCULATION_DISABLE;

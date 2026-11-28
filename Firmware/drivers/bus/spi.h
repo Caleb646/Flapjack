@@ -21,6 +21,8 @@ typedef struct {
     uint32_t misoPin;
     uint32_t mosiPin;
     uint32_t af;
+    uint64_t kernelClock; /* RCC_PERIPHCLK_SPIx, for HAL_RCCEx_GetPeriphCLKFreq */
+    uint32_t maxSckHz;    /* 0 = uncapped: fixed /64 */
 } SpiHardware_t;
 
 typedef struct {
