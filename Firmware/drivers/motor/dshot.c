@@ -200,7 +200,7 @@ static uint32_t s_msArmDeadline = 0;
  * The frames still have to be continuous, because the ESC is counting them, so
  * the fix is not to space them out but to let the control loop be the clock:
  * it already emits exactly one DShot frame per iteration. Intervals up to 5 ms
- * are fine, and CONTROL_RATE_HZ puts them 2 ms apart.
+ * are fine, and the IMU-paced loop puts them 1.25 ms apart.
  */
 static eSTATUS_t Dshot_Arm (void* ctx) {
 

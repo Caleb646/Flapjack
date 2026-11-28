@@ -54,7 +54,7 @@ static inline void MadgwickFilter_Update_6DOF_ (MadgwickFilter_t* pFilter, Vec3f
     float a_y  = pAccel->y;
     float a_z  = pAccel->z;
     /* Learned only on the 9DOF updates, but those run at the mag's 100 Hz
-     * against a 400 Hz IMU, so most gyro samples integrate through here. */
+     * against an 800 Hz IMU, so most gyro samples integrate through here. */
     float w_x  = DEG2RAD (pGyroDegs->x) - pFilter->gbias.x;
     float w_y  = DEG2RAD (pGyroDegs->y) - pFilter->gbias.y;
     float w_z  = DEG2RAD (pGyroDegs->z) - pFilter->gbias.z;
@@ -546,7 +546,7 @@ eSTATUS_t AltitudeFilter_Init (AltitudeFilter_t* pFilter) {
  * acceleration with gravity already removed - see Nav_VerticalAccelUp(), which
  * owns the frame rotation and the sign convention.
  *
- * The 0.5*a*dt^2 term is not decoration: at 400 Hz it is small, but this is the
+ * The 0.5*a*dt^2 term is not decoration: at 800 Hz it is small, but this is the
  * only place altitude gains any information faster than the baro's 50 Hz, and
  * dropping it biases every climb and descent in the same direction.
  */

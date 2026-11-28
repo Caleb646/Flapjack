@@ -174,7 +174,7 @@ STATIC inline bool Nav_HorizAidValid (uint32_t usNow) {
      * CFG_NAV_TRANS_ACCEL_MIN_SPEED_MPS. Gated on the FILTER's velocity, which
      * is the same speed smoothed, so the threshold does not chatter on receiver
      * noise the way the raw fix would. Compared squared: this runs at the
-     * 400 Hz IMU rate and the root is not needed to order two non-negative
+     * 800 Hz IMU rate and the root is not needed to order two non-negative
      * numbers. */
     float speedSq = (s_Nav.horizFilter.vel[0] * s_Nav.horizFilter.vel[0]) +
                     (s_Nav.horizFilter.vel[1] * s_Nav.horizFilter.vel[1]);
@@ -310,7 +310,7 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
 
     /*
      * Polynomial arccos rather than libm's acosf, because this runs once per
-     * IMU sample at 400 Hz on a 64 MHz core (platform.c:133 - SYSCLK is HSI and
+     * IMU sample at 800 Hz on a 64 MHz core (platform.c:133 - SYSCLK is HSI and
      * the configured PLL is never selected). Betaflight makes the same trade
      * for the same reason and this is its acos_approx (common/maths.c): max
      * error 3.9e-3 deg, one sqrtf and three multiply-adds.
@@ -328,9 +328,9 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
 /*
  * Latest-value cached read of the baro topic, the mag pattern - with one
  * addition that matters: the correction is skipped entirely on iterations where
- * no new sample arrived. Nav runs at the 400 Hz IMU rate against a ~50 Hz baro,
- * so re-applying a value already used would land the same correction eight
- * times instead of once, multiplying the effective gain by eight and turning a
+ * no new sample arrived. Nav runs at the 800 Hz IMU rate against a ~50 Hz baro,
+ * so re-applying a value already used would land the same correction sixteen
+ * times instead of once, multiplying the effective gain by sixteen and turning a
  * 1 s time constant into an oscillation. Re-using a measurement does not
  * average it; it just amplifies it.
  */
@@ -370,7 +370,7 @@ STATIC void Nav_UpdateBaro (uint32_t usNow) {
  * Latest-value cached read of the GPS topic. Position and velocity come
  * straight from the fix - no accel aiding - so they step at the receiver's
  * ~10 Hz and hold between fixes, while the vertical channel next door runs at
- * 400 Hz. That asymmetry is deliberate and worth knowing about: a position-hold
+ * 800 Hz. That asymmetry is deliberate and worth knowing about: a position-hold
  * loop will want the smooth version, and building it is a separate job from
  * wiring the fix in.
  */
@@ -423,9 +423,9 @@ STATIC void Nav_UpdateGps (uint32_t usNow) {
     s_Nav.gpsVelNed[1] = gps.speed * sinf (courseRad);
 
     /* Correct on the iterations a fix actually arrived, never on the ones in
-     * between - the same argument as Nav_UpdateBaro's. Nav runs at 400 Hz
+     * between - the same argument as Nav_UpdateBaro's. Nav runs at 800 Hz
      * against a ~10 Hz receiver, so re-applying one fix would land the same
-     * correction forty times and multiply the effective gain by forty.
+     * correction eighty times and multiply the effective gain by eighty.
      *
      * dt is the interval between FIXES for exactly that reason, not the nav
      * period. */

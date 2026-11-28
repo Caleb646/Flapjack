@@ -17,7 +17,7 @@
 #define IMU_CHIP_ID            ((uint8_t)0x0043U)
 #define RW_BUFFER_SZ           16U
 /* Consecutive passes with no new sample before the part is treated as stuck
- * rather than just slower than the task. 50 at the 500 Hz task rate is 100 ms,
+ * rather than just slower than the task. 50 at the 800 Hz ODR is ~60 ms,
  * far longer than any legitimate gap at the ODRs this driver configures. */
 #define DATA_MISS_LIMIT        50U
 #define SPI_DEFAULT_TIMEOUT_MS 100U

@@ -27,7 +27,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
-| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 2 ms timeout | - | `umsg_sensors_imu_t` |
+| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_sensors_imu_t` |
 | **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per NMEA sentence, 10 ms timeout | - | `umsg_sensors_gps_t` |
@@ -35,7 +35,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_state_t` |
 | **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_input_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_state_t` | `umsg_mission_state_t` |
 | **Guidance** | `tasks/guidance/guidance.c` | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_state_t` | `umsg_mission_state_t`, `umsg_rc_input_t` | `umsg_guidance_setpoints_t` |
-| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | nothing - self-paced at 500 Hz (`xTaskDelayUntil`) | `umsg_guidance_setpoints_t`, `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` | motors/servos (direct), `umsg_control_status_t` (every loop) |
+| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_sensors_imu_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_guidance_setpoints_t`, `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` | motors/servos (direct), `umsg_control_status_t` (every loop) |
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_input_t`, `umsg_control_status_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
@@ -116,9 +116,9 @@ the same pattern for all three secondary inputs. What it does with them differs:
 
 **Vertical (baro + accel).** A third-order complementary filter in `common/filter.c`
 (`AltitudeFilter_t`) fusing baro-derived altitude with the vertical acceleration recovered from
-the IMU. `Predict` runs at the 400 Hz IMU rate; `Correct` runs only on iterations where a NEW baro
-sample arrived, which is why the two are separate calls — re-applying one measurement at 400 Hz
-instead of 50 would multiply the effective gain eightfold. The third state is the accelerometer's
+the IMU. `Predict` runs at the 800 Hz IMU rate; `Correct` runs only on iterations where a NEW baro
+sample arrived, which is why the two are separate calls — re-applying one measurement at 800 Hz
+instead of 50 would multiply the effective gain sixteenfold. The third state is the accelerometer's
 vertical bias, without which a constant offset becomes a permanent phantom climb rate.
 
 `Nav_VerticalAccelUp()` owns the frame rotation. It applies only the "down" row of the body→NED
@@ -138,7 +138,7 @@ because every consumer is relative; `Tests/UnitTest/test_altitude.c` pins the si
 **Horizontal (GPS).** Flat-earth projection of lat/lon onto NED about an origin captured at the
 first usable fix, with velocity resolved from the reported speed and course. No accel aiding, so
 these step at the receiver's ~10 Hz and hold in between, while the vertical channel next door runs
-at 400 Hz. A position-hold loop will want the smooth version; that is a separate job.
+at 800 Hz. A position-hold loop will want the smooth version; that is a separate job.
 
 **Validity bits do not partition the vectors the way their names suggest**, because the sensors do
 not either — baro owns the vertical and GPS owns the horizontal:
@@ -179,8 +179,8 @@ The firmware logs only on events, so once it has booted the debug UART goes quie
 idle FC looks the same as a hung one. `Heartbeat_Task` logs one line every 5 s to tell them apart:
 
 ```
-HB up=10s heap=10824 armed=0 mode=0 nav_valid=0x9 | hz imu=400 mag=100 baro=50 gps=0 rc=50
-nav=400 guid=400 mis=50 ctl=500 | gps fix=0 sats=0 | rc lq=0 | ctl init=0xf motors=disarmed mot_wr=0 srv_wr=0
+HB up=10s heap=10824 armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
+nav=800 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc lq=0 | ctl init=0xf motors=disarmed mot_wr=0 srv_wr=0
 ```
 
 **Liveness comes from publish rates, not from tasks reporting on themselves.** Every task that
@@ -194,12 +194,12 @@ time proves only that the scheduler is not saturated, because the heartbeat runs
 | `up`, `heap` | Uptime in s; free heap in bytes. `heap_1` never frees, so this is also the low-water mark |
 | `armed`, `mode` | From `umsg_mission_state_t`; `mode` is the `umsg_mission_mode_t` value |
 | `nav_valid` | `umsg_nav_state_t.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
-| `hz ...` | Publish rate per topic: imu 400, mag 100, baro 50, rc 50, nav/guid 400, mis 50, ctl 500 nominal |
+| `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, rc 50, nav/guid 800, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
 | `gps fix`, `sats` | Last `umsg_sensors_gps_t` |
 | `rc lq` | `link_quality`: 100 link up, 0 down |
 | `ctl init` | `CONTROL_INIT_*` bits from `umsg_control_status_t`; see below |
 | `motors` | `disarmed` / `arming` (ESC handshake in progress) / `armed` |
-| `mot_wr`, `srv_wr` | Successful motor / servo writes per second; ~500 each when armed, 0 when disarmed |
+| `mot_wr`, `srv_wr` | Successful motor / servo writes per second; ~800 each when armed, 0 when disarmed |
 
 `ctl init` is a bitmask that `Control_Init` builds as each step succeeds: `0x1` motors, `0x2`
 servos, `0x4` mixer, `0x8` pid. `0xf` is fully initialized. `Control_Init` stops at the first
@@ -248,7 +248,7 @@ uses `xQueueOverwrite` for length-1 queues, so the queue always holds the latest
 does a `receive(..., 0)` each iteration. `receive()` **consumes**, so the value must be cached in
 the layer's static state; otherwise the layer sees the message only on the iteration it arrived and
 garbage (or a stale default) on every other one. This matters because secondary inputs are usually
-slower than the loop: RC publishes at 50 Hz while Guidance runs at nav rate (400 Hz+).
+slower than the loop: RC publishes at 50 Hz while Guidance runs at nav rate (800 Hz).
 
 ```c
 // in Xxx_Init()
@@ -266,15 +266,15 @@ There is no `peek()`. `umsg_publish()` does not retain the caller's pointer: it 
 subscriber queue and returns, so published buffers do not need static lifetime.
 
 The natural task rates emerge from the blocking receive:
-- **IMU task** → drives Nav at IMU ODR (400–800 Hz)
+- **IMU task** → drives Nav at IMU ODR (800 Hz) and paces Control directly
 - **Nav task** → drives Guidance at IMU rate
-- **Guidance task** → drives Control at nav rate
+- **Guidance task** → updates Control's cached setpoint at nav rate
 - **Mission task** → driven by RC link rate (~150 Hz)
 
 ### Data-ready interrupts
 
 The IMU, mag and baro tasks all wait on their part's data-ready pin rather than polling, so each
-runs at the rate the part actually produces samples: BMI323 400 Hz, MMC5983 100 Hz, BMP390 50 Hz.
+runs at the rate the part actually produces samples: BMI323 800 Hz, MMC5983 100 Hz, BMP390 50 Hz.
 GPS waits the same way but on its UART RX ISR, one signal per completed NMEA sentence (~20/s from a
 10 Hz receiver). RC still polls at 50 Hz.
 

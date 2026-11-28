@@ -58,7 +58,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define TASK_PRIORITY_SENSOR_MAG 1U
 /* Baro sits with mag at the bottom of the sensor group: it is a ~50 Hz part and
  * nothing consumes it on the flight path yet, so it must never preempt the
- * 400 Hz imu chain. */
+ * 800 Hz imu chain. */
 #define TASK_PRIORITY_SENSOR_BARO 1U
 /* GPS polls a UART-fed buffer at 100 Hz and nothing on the flight path consumes
  * it yet. One above baro/mag so a poll is not deferred behind them long enough

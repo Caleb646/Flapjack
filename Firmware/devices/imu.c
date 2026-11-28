@@ -18,7 +18,7 @@ eSTATUS_t Imu_Init (Imu_t* pOutSensor, DataReadySignal_t const* pSignal) {
 
     pOutSensor->drv.cfg.accRange  = eIMU_ACC_RANGE_2G;
     pOutSensor->drv.cfg.gyroRange = eIMU_GYRO_RANGE_250;
-    pOutSensor->drv.cfg.odr       = eIMU_ODR_400;
+    pOutSensor->drv.cfg.odr       = eIMU_ODR_800;
     if (pSignal) {
         pOutSensor->drv.cfg.signal = *pSignal;
     }
@@ -29,7 +29,6 @@ eSTATUS_t Imu_Init (Imu_t* pOutSensor, DataReadySignal_t const* pSignal) {
         status = ImuDrv_Init (&pOutSensor->drv);
 
     } while(0);
-    // TODO
     return status;
 }
 

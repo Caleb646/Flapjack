@@ -11,43 +11,38 @@
 #include "umsg_guidance.h"
 #include "umsg_mission.h"
 #include "umsg_nav.h"
+#include "umsg_sensors.h"
 #include "umsg_tune.h"
 
 #include "FreeRTOS.h"
-#include "task.h"
 
 #include <string.h>
 
 /*
- * This loop paces ITSELF, rather than running once per guidance setpoint.
+ * The loop is clocked by the IMU directly - one iteration per gyro sample,
+ * 800 Hz - and the rate PID closes on that sample's gyro rather than on nav's
+ * copy of it.
  *
- * Blocking on guidance made guidance's publish rate the control task's clock -
- * an undocumented coupling that put the actuator loop at the mercy of anything
- * upstream of it in the nav -> guidance chain. All three inputs are latest-value
- * reads now, so a stalled producer costs a stale input rather than a stopped
- * controller.
+ * Not through nav or guidance: blocking on either made their publish rate this
+ * loop's clock and put the actuator loop at the mercy of the whole chain above
+ * it. Not on its own timer either: a 500 Hz tick against a 400 Hz IMU reused
+ * about one gyro sample in five, which the D term reads as zero rate change,
+ * and the extra hop through nav added up to a period of latency. The sensor
+ * layer sits below control, so subscribing to it directly is within the layer
+ * rules; nav, guidance and mission stay latest-value reads.
  *
- * xTaskDelayUntil rather than vTaskDelay: the latter delays for the period
- * AFTER the work, so the real rate is (work + delay) and drifts with load.
+ * A timeout runs no control: the PIDs and mixer step only on a fresh sample,
+ * and a timed-out iteration just resends the last actuator command. Stepping
+ * them on a repeated gyro integrates and differentiates a value nobody measured.
+ * What the timeout still buys is a frame clock that survives a stalled IMU, so
+ * the ESC handshake and the motor stream keep their cadence.
  *
- * The period is ticks-per-second divided by the rate, NOT pdMS_TO_TICKS of a
- * millisecond period. At 500 Hz on a 1000 Hz tick both spell 2 ms, but the
- * moment the rate stops being a whole number of milliseconds the pdMS_TO_TICKS
- * form truncates and silently runs fast. The assert keeps the two honest: if
- * either value changes so the rate no longer divides the tick exactly, this
- * fails to build rather than quietly running at something else.
- *
- * 500 Hz rather than 400 because configTICK_RATE_HZ is 1000 and 1000/400 is
- * 2.5 ticks, which cannot be expressed. The pair was 400 Hz on a 2000 Hz tick
- * until the tick was halved to cut the timer ISR load; the PID takes dt per
- * call and the PT1 filters are parameterised by cutoff rather than by a fixed
- * coefficient, so neither needed retuning for the new rate.
+ * At most 5 ms, because Dshot_Arm needs a frame at least that often and this
+ * loop is its only clock. At least a 400 Hz period plus a tick, because a tick
+ * timeout can expire up to a tick early: at 3 ms it fired between 2.5 ms
+ * samples ~190 times a second. With the IMU live at 800 Hz it never fires.
  */
-#define CONTROL_RATE_HZ      500U
-#define CONTROL_PERIOD_TICKS (configTICK_RATE_HZ / CONTROL_RATE_HZ)
-
-STATIC_ASSERT ((configTICK_RATE_HZ % CONTROL_RATE_HZ) == 0U,
-               "CONTROL_RATE_HZ must divide configTICK_RATE_HZ exactly");
+#define CONTROL_IMU_TIMEOUT_MS 4U
 
 // Plausible bounds on one control interval. dt is still MEASURED rather than
 // assumed from the period above - an overrun should scale the integral and
@@ -56,11 +51,13 @@ STATIC_ASSERT ((configTICK_RATE_HZ % CONTROL_RATE_HZ) == 0U,
 #define CONTROL_DT_MAX_S 0.02f
 
 typedef struct {
+    umsg_sub_handle_t    imu_sub;
     umsg_sub_handle_t    guidance_sub;
     umsg_sub_handle_t    nav_sub;
     umsg_sub_handle_t    mission_sub;
     umsg_sub_handle_t    tune_sub;
     uint32_t             usLastUpdateTime;
+    umsg_sensors_imu_t   imu;
     umsg_nav_state_t     nav;
     umsg_mission_state_t mission;
     umsg_guidance_setpoints_t sp;
@@ -86,9 +83,32 @@ static Pid_t     s_pid = { .axes = {
 static Motors_t s_motors    = { 0 };
 static bool     s_prevArmed = false;
 static bool     s_prevAltHold = false;
+/* g_Mixer holds a command computed since the motors last went live. Without it
+ * a timeout straight after arming would resend the previous flight's outputs. */
+static bool     s_outputsLive = false;
+
+static eSTATUS_t Control_WriteOutputs(void) {
+
+    eSTATUS_t status = Servos_Write(g_Mixer.servoOutputs);
+    if (STATUS_FAIL(status)) {
+        LOG_ERROR("Control: failed to write servo outputs");
+        return status;
+    }
+    s_Control.status.servo_writes++;
+
+    status = Motors_Write(&s_motors, g_Mixer.motorOutputs);
+    if (STATUS_FAIL(status)) {
+        LOG_ERROR("Control: failed to write motor outputs");
+        return status;
+    }
+    s_Control.status.motor_writes++;
+
+    return eSTATUS_SUCCESS;
+}
 
 eSTATUS_t Control_Init(void) {
-    
+
+    s_Control.imu_sub           = umsg_sensors_imu_subscribe(1, 1);
     s_Control.guidance_sub      = umsg_guidance_setpoints_subscribe(1, 1);
     s_Control.nav_sub           = umsg_nav_state_subscribe(1, 1);
     s_Control.mission_sub       = umsg_mission_state_subscribe(1, 1);
@@ -129,10 +149,12 @@ eSTATUS_t Control_Init(void) {
 
 eSTATUS_t Control_Update(void) {
 
+    bool freshImu = umsg_sensors_imu_receive(s_Control.imu_sub, &s_Control.imu,
+                                             pdMS_TO_TICKS(CONTROL_IMU_TIMEOUT_MS)) != 0U;
+
     /* Latest-value caches, all three: the queues are length 1 (overwrite) and
      * receive() consumes, so keep the last value for iterations with no new
-     * message. The setpoint is now cached like the other two - this loop runs
-     * on its own clock and must not stall waiting for one. */
+     * message. */
     umsg_guidance_setpoints_receive(s_Control.guidance_sub, &s_Control.sp, 0);
     umsg_nav_state_receive(s_Control.nav_sub, &s_Control.nav, 0);
     umsg_mission_state_receive(s_Control.mission_sub, &s_Control.mission, 0);
@@ -142,8 +164,8 @@ eSTATUS_t Control_Update(void) {
         /*
          * Called every iteration, not on the arm edge: the ESC arms only after a
          * continuous run of zero-throttle frames, and Dshot_Arm emits exactly one
-         * per call. This loop is the frame clock, which puts them CONTROL_RATE_HZ
-         * apart - 2 ms, inside the 5 ms an ESC tolerates - and keeps the handshake
+         * per call. This loop is the frame clock, which puts them one IMU sample
+         * apart - 1.25 ms, inside the 5 ms an ESC tolerates - and keeps the handshake
          * off the CPU. It used to block here for 350 ms.
          *
          * s_motors.armed rather than the s_prevArmed edge, because the condition
@@ -168,6 +190,14 @@ eSTATUS_t Control_Update(void) {
             case TUNE_PID_GAIN_INTEGRAL_LIMIT: pAxis->integralLimit = tune.value; break;
             default: break;
         }
+    }
+
+    /* Held output, see CONTROL_IMU_TIMEOUT_MS. Returns before dt is taken, so
+     * the next fresh sample's interval spans the whole gap rather than only the
+     * part after the last timeout. */
+    if (!freshImu) {
+        return (armed && s_motors.armed && s_outputsLive) ? Control_WriteOutputs()
+                                                          : eSTATUS_SUCCESS;
     }
 
     uint32_t usNow = GetMicroseconds();
@@ -211,10 +241,11 @@ eSTATUS_t Control_Update(void) {
          * rather than carrying s_prevAltHold across a disarm from the last
          * flight and skipping its own reset. */
         s_prevAltHold = false;
+        s_outputsLive = false;
         return eSTATUS_SUCCESS;
     }
 
-    // Rate PID: guidance w[] is in rad/s, nav gyro[] is in deg/s from the IMU.
+    // Rate PID: guidance w[] is in rad/s, imu gyro[] is in deg/s.
     // Convert targets to deg/s to match the sensor units.
     float pid_data[AXIS_IDX_COUNT];
     float targets[3] = {
@@ -229,7 +260,7 @@ eSTATUS_t Control_Update(void) {
     // axis at 2.8% of actuator travel.
     Pid_t* pPid = &s_pid;
     for (uint32_t i = 0; i < 3U; ++i) {
-        pid_data[i] = Pid_UpdateAxis(&pPid->axes[i], s_Control.nav.gyro[i], targets[i], dt);
+        pid_data[i] = Pid_UpdateAxis(&pPid->axes[i], s_Control.imu.gyro[i], targets[i], dt);
     }
     /*
      * Throttle. In MANUAL, vel_b[2] is the normalised collective the mixer
@@ -319,33 +350,18 @@ eSTATUS_t Control_Update(void) {
     Mixer_MixMotors(&g_Mixer, pid_data, g_Mixer.motorOutputs);
     memset(g_Mixer.servoOutputs, 0, sizeof(g_Mixer.servoOutputs));
     Mixer_MixServos(&g_Mixer, pid_data, g_Mixer.servoOutputs);
+    s_outputsLive = true;
 
-    eSTATUS_t status = Servos_Write(g_Mixer.servoOutputs);
-    if (STATUS_FAIL(status)) {
-        LOG_ERROR("Control: failed to write servo outputs");
-        return status;
-    }
-    s_Control.status.servo_writes++;
-
-    status = Motors_Write(&s_motors, g_Mixer.motorOutputs);
-    if (STATUS_FAIL(status)) {
-        LOG_ERROR("Control: failed to write motor outputs");
-        return status;
-    }
-    s_Control.status.motor_writes++;
-
-    return eSTATUS_SUCCESS;
+    return Control_WriteOutputs();
 }
 
 void Control_Task(void* args) {
     (void)args;
     Control_Init();
-    TickType_t lastWake = xTaskGetTickCount();
     while (1) {
-        Control_Update();
+        Control_Update();   // blocks until the IMU publishes
         /* Here rather than inside Control_Update, which returns early on most
          * paths; published every iteration so its count is the loop rate. */
         umsg_control_status_publish (&s_Control.status);
-        xTaskDelayUntil (&lastWake, CONTROL_PERIOD_TICKS);
     }
 }
