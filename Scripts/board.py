@@ -31,7 +31,7 @@ Examples
 
   # SIL: emulate the CM7 instead of using a board. Two terminals -
   # `renode` replaces `flash`, and `sim` is unchanged apart from --port.
-  python3 Scripts/board.py build -b flapjack-v1 -D sim --single-core
+  python3 Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core
   python3 Scripts/board.py renode -b flapjack-v1
   python3 Scripts/board.py sim --port socket://localhost:4000 --rc-port socket://localhost:4001 --rate 400
 
@@ -676,7 +676,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
 
     if not elf.exists():
         print(f"ERROR: {elf} not found.")
-        print(f"       Build it first: python Scripts/board.py build -b {args.board} -D sim --single-core")
+        print(f"       Build it first: python Scripts/board.py build -b {args.board} -f {config[0].lower()} -D sim --single-core")
         sys.exit(1)
 
     # Belt and braces: the directory says single-core, so confirm the cache agrees.
@@ -684,7 +684,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
     if args.elf is None and cache.exists() and "SINGLE_CORE:BOOL=ON" not in cache.read_text():
         print(f"ERROR: {elf} was built dual-core (SINGLE_CORE=OFF).")
         print("       Renode emulates the CM7 only; a dual-core image hangs in main() waiting for CM4.")
-        print(f"       Rebuild: python Scripts/board.py build -b {args.board} -D sim --single-core")
+        print(f"       Rebuild: python Scripts/board.py build -b {args.board} -f {config[0].lower()} -D sim --single-core")
         sys.exit(1)
 
     # The .resc requires $bin and defaults it to nothing, so it must be set here.
@@ -807,8 +807,10 @@ def main() -> None:
                               formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p_renode.add_argument("--board", "-b", default="flapjack-v1", choices=BOARDS,
                           help="Target board")
-    p_renode.add_argument("--flags", "-f", default="d", metavar="FLAGS",
-                          help="d=Debug, r=Release (selects the Build/ subdirectory)")
+    p_renode.add_argument("--flags", "-f", default="r", metavar="FLAGS",
+                          help="r=Release, d=Debug (selects the Build/ subdirectory). "
+                               "Release by default: -O3 leaves fewer instructions to "
+                               "emulate, so the SIL has more margin to keep real time; d is for GDB")
     p_renode.add_argument("--port", type=int, default=4000,
                           help="TCP port exposing USART1 as the sim link")
     p_renode.add_argument("--rc-port", type=int, default=4001,

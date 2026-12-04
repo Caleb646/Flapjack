@@ -36,7 +36,7 @@ the tool modules directly** (e.g. `python Scripts/sim/bridge.py`); go through `b
 | Bring up the sim link (no FDM) | `python Scripts/board.py sim --port <PORT> --dry-run` |
 | Run the full JSBSim sim | `python Scripts/board.py sim --port <PORT>` |
 | Launch the flight GUI | `python Scripts/board.py gui` |
-| Build for the Renode SIL | `python Scripts/board.py build -b flapjack-v1 -D sim --single-core` |
+| Build for the Renode SIL | `python Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core` |
 | Build with logs compiled out | `python Scripts/board.py build -b flapjack-v1 --log-level warn` |
 | Boot the firmware in Renode | `python Scripts/board.py renode -b flapjack-v1` |
 | Drive the SIL from the bridge | `python Scripts/board.py sim --port socket://localhost:4000 --rc-port socket://localhost:4001 --imu-port socket://localhost:4010 --rate 400` |

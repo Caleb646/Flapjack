@@ -20,14 +20,14 @@
 # e.g.:
 #
 #   # boot smoke test, log to a file
-#   renode --console --disable-xwt -P -1 -e "$bin=@Build/flapjack-v1/Debug-single-core/cm7.elf; \
+#   renode --console --disable-xwt -P -1 -e "$bin=@Build/flapjack-v1/Release-single-core/cm7.elf; \
 #       i @Scripts/renode/flapjack_sil.resc; \
 #       sysbus.usart1 CreateFileBackend @boot.log; emulation RunFor \"3\"; quit"
 #
 #   # sim link on TCP 4000 + CRSF RC on 4001 + NMEA GPS on 4002, for bridge.py
 #   # (the three sensor parts listen on 4010/4011/4012 by themselves - see the
 #   # port: properties in flapjack_h7_cm7.repl)
-#   renode --console -e "$bin=@Build/flapjack-v1/Debug-single-core/cm7.elf; \
+#   renode --console -e "$bin=@Build/flapjack-v1/Release-single-core/cm7.elf; \
 #       i @Scripts/renode/flapjack_sil.resc; \
 #       emulation CreateServerSocketTerminal 4000 \"simlink\" false; \
 #       connector Connect sysbus.usart1 simlink; \

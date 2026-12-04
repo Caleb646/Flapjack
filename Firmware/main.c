@@ -45,6 +45,20 @@ void vApplicationStackOverflowHook (TaskHandle_t xTask, char* pcTaskName) {
     CRITICAL_ERROR (eCRIT_STACK_OVERFLOW);
 }
 
+#if defined(SINGLE_CORE)
+/*
+ * Sleep until the next interrupt instead of spinning. Under Renode an idle spin
+ * is real host work - every instruction is emulated - and it is what holds the
+ * SIL below real time. Single-core (Renode) only: on the board WFI drops the
+ * SWD link unless DBGMCU allows debug in sleep, which nothing here sets up.
+ */
+void vApplicationIdleHook (void) {
+
+    __DSB ();
+    __WFI ();
+}
+#endif /* SINGLE_CORE */
+
 FJ_DEFINE_SHARED (bool volatile, s_IsCM4Stuck)     = false;
 FJ_DEFINE_SHARED (bool volatile, s_IsSystemInited) = false;
 FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;

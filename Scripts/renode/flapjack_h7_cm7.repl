@@ -20,6 +20,11 @@ using "platforms/cpus/stm32h747.repl"
 nvic:
     systickFrequency: 64000000
 
+// Renode's default is 100 MIPS, which hands the firmware ~1.5x the CPU it has
+// on the board and hides load problems the 64 MHz part would show.
+cpu:
+    PerformanceInMips: 64
+
 timer16:                        // HAL timebase (stm32h7xx_hal_timebase_tim.c)
     frequency: 64000000
 
