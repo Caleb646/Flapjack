@@ -27,13 +27,15 @@ STATIC_ASSERT (IMU_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIO
                "IMU data-ready ISR must not preempt the FreeRTOS kernel");
 
 /*
- * Never longer than one 400 Hz sample period plus slack. This is a watchdog,
- * not the clock: with the interrupt live the notification almost always lands
- * first. It stays at the old poll period so a board or an emulator that never
- * toggles the pin degrades to exactly the previous behaviour - a 500 Hz poll -
- * instead of stalling on portMAX_DELAY with no fault.
+ * A watchdog, not the clock: with the interrupt live the notification lands
+ * first, and a board or an emulator that never toggles the pin degrades to a
+ * ~333 Hz poll instead of stalling on portMAX_DELAY with no fault.
+ *
+ * 3, not 2: a wait of N ticks can end after N-1, so at the 1 kHz tick 2 ms
+ * could expire after 1 ms, inside the 1.25 ms sample period. That only cost a
+ * wasted status read, but 3 ms always outlasts a period.
  */
-#define IMU_DRDY_TIMEOUT_MS 2U
+#define IMU_DRDY_TIMEOUT_MS 3U
 
 static Imu_t s_imu;
 

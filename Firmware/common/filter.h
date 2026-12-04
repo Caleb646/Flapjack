@@ -17,7 +17,7 @@
  * than fixed; the rate PID follows the IMU and the same build has been measured
  * between 250 and 366 Hz depending only on host load in the SIL. A constant
  * alpha would let the corner wander with that, which is the same class of bug
- * the CONTROL_RATE_HZ static assert in control.c exists to prevent. Taking dt
+ * a hard-coded loop period invites. Taking dt
  * per call and deriving alpha from it keeps the corner where it was configured.
  *
  * cutoffHz <= 0 disables the filter and Update passes its input straight
@@ -41,7 +41,7 @@ typedef struct {
  * bound. So predict from accel at the IMU rate, and correct towards the baro at
  * the (much slower) baro rate - which is why predict and correct are separate
  * calls rather than one update: they are driven by different sensors arriving
- * on different clocks, 400 Hz against ~50 Hz.
+ * on different clocks, 800 Hz against ~50 Hz.
  *
  * The third state is the accelerometer's vertical bias. Without it a constant
  * offset of even 0.05 m/s^2 - well inside a good part's spec - integrates into

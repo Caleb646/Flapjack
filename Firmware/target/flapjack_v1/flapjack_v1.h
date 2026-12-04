@@ -49,6 +49,7 @@
 #define SPI_1_MOSI_GPIO_PORT   GPIOA
 #define SPI_1_MOSI_GPIO_PIN    GPIO_PIN_7
 #define SPI_1_AF               GPIO_AF5_SPI1
+#define SPI_1_MAX_SCK_HZ       10000000U
 
 #define SPI_3_ENABLED               1U
 #define SPI_3_SCK_GPIO_PORT         GPIOC
@@ -67,6 +68,7 @@
 #define SPI_5_MOSI_GPIO_PORT        GPIOF
 #define SPI_5_MOSI_GPIO_PIN         GPIO_PIN_9
 #define SPI_5_AF                    GPIO_AF5_SPI5
+#define SPI_5_MAX_SCK_HZ            10000000U
 
 #define IMU_ENABLED            1U
 #define IMU_SPI_BUS_ID         eSPI_1_BUS_ID

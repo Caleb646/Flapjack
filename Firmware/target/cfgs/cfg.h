@@ -327,10 +327,10 @@
  *     same signal, two cutoffs, because the terms differ in noise gain.
  *
  * What the sensor path does today, which this cannot substitute for: the BMI323
- * is set to ODR 400 Hz, bandwidth ODR/2 = 200 Hz, 16x averaging
+ * is set to ODR 800 Hz, bandwidth ODR/2 = 400 Hz, 16x averaging
  * (drivers/imu/bmi323.c), and devices/imu.c is still a documented pass-through.
  * Note the ODR EQUALS the control-loop rate, so there is no oversampling and
- * anything above 200 Hz has already aliased into the band by the time any
+ * anything above 400 Hz has already aliased into the band by the time any
  * software sees it - no filter here or in imu.c can undo that. Fixing it means
  * raising the ODR above the loop rate, which is a sensor-layer change.
  * See ControlResearch.md 2.4.

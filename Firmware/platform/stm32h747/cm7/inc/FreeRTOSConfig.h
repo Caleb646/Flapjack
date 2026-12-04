@@ -70,11 +70,12 @@ extern uint32_t SystemCoreClock;
 #define configCHECK_FOR_STACK_OVERFLOW           2
 #define configUSE_TICK_HOOK                      0
 #define configCPU_CLOCK_HZ                       ( SystemCoreClock )
-/* 2 kHz, not the conventional 1 kHz: the control loop runs at 400 Hz (2.5 ms)
- * and a tick-based delay can only express whole ticks, so a 1 ms tick cannot
- * represent that period at all - it rounds to 2 ms (500 Hz). Every delay in
- * this tree goes through pdMS_TO_TICKS, so raising the tick rescales them all
- * automatically; the cost is that the tick ISR fires twice as often. */
+/* 1 kHz is enough because nothing fast is paced by the tick: the 800 Hz
+ * IMU -> nav -> guidance -> control chain is woken by the BMI323 data-ready
+ * interrupt and takes dt from TIM2, so its 1.25 ms period never has to be a
+ * whole number of ticks. The tick does set timeout resolution - a wait of N
+ * ticks can end after N-1 - so a watchdog timeout must cover its period plus
+ * a tick (imu_task.c, control.c). */
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
 #define configMAX_PRIORITIES                     ( 56 )
 #define configUSE_SB_COMPLETED_CALLBACK          0

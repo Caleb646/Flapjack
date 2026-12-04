@@ -29,8 +29,8 @@
  * Text is written in small chunks, releasing the TX mutex between each one.
  * This is the bound on how long a log line can make an actuator frame wait:
  * draining a full 2 KB block under the mutex would block the control task for
- * ~44 ms at 460800. 32 bytes is ~0.7 ms, comfortably inside the 2.5 ms control
- * period at 400 Hz.
+ * ~44 ms at 460800. 32 bytes is ~0.7 ms, inside the 1.25 ms control
+ * period at 800 Hz.
  */
 #define SERIAL_TX_TEXT_CHUNK 32U
 

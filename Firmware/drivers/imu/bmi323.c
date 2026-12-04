@@ -17,7 +17,7 @@
 #define IMU_CHIP_ID            ((uint8_t)0x0043U)
 #define RW_BUFFER_SZ           16U
 /* Consecutive passes with no new sample before the part is treated as stuck
- * rather than just slower than the task. 50 at the 500 Hz task rate is 100 ms,
+ * rather than just slower than the task. 50 at the 800 Hz ODR is ~60 ms,
  * far longer than any legitimate gap at the ODRs this driver configures. */
 #define DATA_MISS_LIMIT        50U
 #define SPI_DEFAULT_TIMEOUT_MS 100U
@@ -224,7 +224,6 @@ static void IMU_LogError (vIMU_t* pIMU);
 static eSTATUS_t IMUSendCmd (vIMU_t* pIMU, uint16_t cmd);
 static eSTATUS_t IMUGetFeatureStatus (vIMU_t* pIMU, uint16_t featureRegAddr, IMU_FeatureReg_t* pOutStatus);
 static eSTATUS_t IMUGetINTStatus (vIMU_t* pIMU, IMU_INTStatusReg_t* pOutStatus);
-static eSTATUS_t IMUGetSysStatus (vIMU_t* pIMU, IMU_SysStatusReg_t* pOutStatus);
 static eSTATUS_t IMUReadReg (vIMU_t* pIMU, uint8_t reg, uint8_t* pBuf, uint32_t len);
 static eSTATUS_t IMUWriteReg (vIMU_t* pIMU, uint8_t reg, uint8_t* pBuf, uint32_t len);
 static eSTATUS_t IMUUpdateRawGyro (vIMU_t* pIMU);
@@ -371,18 +370,6 @@ STATIC eSTATUS_t IMUGetINTStatus (vIMU_t* pIMU, IMU_INTStatusReg_t* pOutStatus) 
     eSTATUS_t status = IMUReadReg (pIMU, BMI3_REG_INT_STATUS_INT1, pBuff, 2);
     if (status != eSTATUS_SUCCESS) {
         LOG_ERROR ("Failed to read vIMU_t interrupt status register");
-        return status;
-    }
-    pOutStatus->raw = BUF_TO_U16 (pBuff);
-    return eSTATUS_SUCCESS;
-}
-
-STATIC eSTATUS_t IMUGetSysStatus (vIMU_t* pIMU, IMU_SysStatusReg_t* pOutStatus) {
-
-    uint8_t pBuff[2] = { 0U };
-    eSTATUS_t status = IMUReadReg (pIMU, BMI3_REG_STATUS, pBuff, 2);
-    if (status != eSTATUS_SUCCESS) {
-        LOG_ERROR ("Failed to read vIMU_t status register");
         return status;
     }
     pOutStatus->raw = BUF_TO_U16 (pBuff);
@@ -1048,11 +1035,27 @@ STATIC UNUSED_FN_DECL bool IMUUpdatefromINT (vIMU_t* pIMU) {
     return eSTATUS_SUCCESS;
 }
 
+/* Three little-endian 16-bit axis words, as the data registers lay them out. */
+static Vec3i IMUDecodeVec3i (uint8_t const* pBuf) {
+
+    return (Vec3i){
+        .x = (int16_t)BUF_TO_U16 (&pBuf[0]),
+        .y = (int16_t)BUF_TO_U16 (&pBuf[2]),
+        .z = (int16_t)BUF_TO_U16 (&pBuf[4]),
+    };
+}
+
 /*
- * One STATUS read, then whichever of accel and gyro it reports ready. Returns
- * false only on a bus error - "no new sample yet" is normal whenever the task
- * runs faster than the configured ODR, so it is the caller's business, not an
- * error, and it is not logged here.
+ * One burst from STATUS through GYR_DATA_Z, then keep whichever of accel and
+ * gyro STATUS reports ready. Returns false only on a bus error - "no new
+ * sample yet" is normal whenever the task runs faster than the configured
+ * ODR, so it is the caller's business, not an error, and it is not logged here.
+ *
+ * One burst, not STATUS, accel and gyro as three reads: the registers are
+ * adjacent and the part auto-increments, and every separate read costs a bus
+ * lock, two HAL calls and a 2 us settle on top of its bytes - at 800 Hz, most
+ * of what the read cost. Reading a data block STATUS calls stale is harmless;
+ * it is simply not kept.
  *
  * This used to spin for up to 1000 iterations with DelayMicroseconds (10)
  * between them. That is a busy-wait on DWT CYCCNT with no yield point, so a
@@ -1065,18 +1068,22 @@ STATIC UNUSED_FN_DECL bool IMUUpdatefromINT (vIMU_t* pIMU) {
  */
 STATIC bool IMUUpdatefromPolling (vIMU_t* pIMU) {
 
-    IMU_SysStatusReg_t SYSStatus = { 0 };
-    eSTATUS_t status             = IMUGetSysStatus (pIMU, &SYSStatus);
-    RETURN_IF (STATUS_FAIL (status), false, "Failed to read vIMU_t status register");
+    uint8_t pBuf[(BMI3_REG_GYR_DATA_Z - BMI3_REG_STATUS + 1U) * 2U] = { 0U };
+    eSTATUS_t status = IMUReadReg (pIMU, BMI3_REG_STATUS, pBuf, sizeof (pBuf));
+    RETURN_IF (STATUS_FAIL (status), false, "Failed to read vIMU_t status and data registers");
+
+    IMU_SysStatusReg_t SYSStatus = { .raw = BUF_TO_U16 (pBuf) };
 
     if (SYS_STATUS_ACCEL_DATA_READY (SYSStatus) && pIMU->accelDataUpdated == false) {
-        status = IMUUpdateRawAccel (pIMU);
-        RETURN_IF (STATUS_FAIL (status), false, "Failed to update accelerometer data");
+        pIMU->rawAccel            = IMUDecodeVec3i (&pBuf[(BMI3_REG_ACC_DATA_X - BMI3_REG_STATUS) * 2U]);
+        pIMU->accelDataUpdated    = true;
+        pIMU->msLastAccUpdateTime = GetMilliseconds ();
     }
 
     if (SYS_STATUS_GYRO_DATA_READY (SYSStatus) && pIMU->gyroDataUpdated == false) {
-        status = IMUUpdateRawGyro (pIMU);
-        RETURN_IF (STATUS_FAIL (status), false, "Failed to update gyroscope data");
+        pIMU->rawGyro              = IMUDecodeVec3i (&pBuf[(BMI3_REG_GYR_DATA_X - BMI3_REG_STATUS) * 2U]);
+        pIMU->gyroDataUpdated      = true;
+        pIMU->msLastGyroUpdateTime = GetMilliseconds ();
     }
 
     return true;

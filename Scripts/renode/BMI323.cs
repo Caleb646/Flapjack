@@ -221,8 +221,8 @@ namespace Antmicro.Renode.Peripherals.Sensors
 
             if(register >= AccDataXRegister && register < AccDataXRegister + SampleWords)
             {
-                // bmi323.c reads STATUS once and then whichever blocks it named,
-                // so consuming on the first data register of the pass is enough.
+                // bmi323.c reads STATUS and both data blocks in one burst, so
+                // consuming on the first data register of the pass is enough.
                 // Same moment the interrupt is answered: this runs on the
                 // emulation thread, so the pin can be touched directly.
                 consumedSequence = sample.Sequence;

@@ -36,10 +36,14 @@ usart3:                         // CRSF RC receiver (BRD_GET_UART_ID(RX))
     frequency: 64000000
 
 // --- DWT --------------------------------------------------------------------
-// platform.c enables DWT->CYCCNT at boot (Platform_Init). The model exists
-// upstream but is not wired into the H7 platform; without it CYCCNT reads 0.
+// platform.c enables DWT->CYCCNT at boot (Platform_Init). stm32h7.repl declares
+// the DWT itself now (Renode 1.17.1 nightlies onward, which is what `board.py
+// install` fetches), so this only re-clocks it to match the clock tree above:
+// redeclaring it fails LoadPlatformDescription with "Variable 'dwt' was already
+// declared", and that error goes to the monitor socket only - on the console
+// Renode just looks hung after "Including script(s)".
 
-dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+dwt:
     frequency: 64000000
 
 // --- SPI --------------------------------------------------------------------

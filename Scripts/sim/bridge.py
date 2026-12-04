@@ -850,8 +850,8 @@ class _Checks:
         self.samples = 0
         # Truth attitude while ARMED, in degrees. The window holds the tail of the
         # run so report() can measure whether it ever stopped moving.
-        # Actuator frames, for deriving the CONTROL loop's real rate. It paces
-        # itself now (CONTROL_RATE_HZ in control.c) rather than running once per
+        # Actuator frames, for deriving the CONTROL loop's real rate. It runs
+        # once per IMU sample (control.c) rather than once per
         # guidance setpoint, so "is it keeping up" is a question worth answering
         # from the wire instead of assuming the configured period.
         self.motor_frames = 0
@@ -1273,7 +1273,12 @@ def main(argv=None):
                     help="stop sending CRSF this many seconds in, imitating a receiver "
                          "dropping into failsafe. The FC should report rc_link_up=False "
                          "about a second later.")
-    ap.add_argument("--rate", type=float, default=400.0, help="sensor stream rate (Hz)")
+    ap.add_argument("--rate", type=float, default=400.0,
+                    help="IMU stream rate (Hz). The emulated BMI323 raises drdy per push, "
+                         "so this is the FC's IMU rate and therefore its control-loop rate. "
+                         "400, not the 800 Hz ODR devices/imu.c programs: at 800 Renode "
+                         "falls to ~0.7x real time, the run fails CONTROL_RATE_FLOOR and "
+                         "the GPS loopback, and the FC sees the FDM sped up ~1.4x")
     ap.add_argument("--imu-port", default=None,
                     help=f"port carrying samples to the emulated BMI323. Defaults to "
                          f"{sil_url(SIL_IMU_PORT)} on a SIL run. Under Renode every "
