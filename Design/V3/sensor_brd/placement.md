@@ -85,8 +85,9 @@ at KiCad (100, 100). Subtract 100 from KiCad coordinates to get the values below
 
 - CONN_DP/DM are routed J4 → U5 (USBLC6) → R13/R14 → R25/R26 → RP2040 pins 46/47 on
   F.Cu over the B.Cu ground pour, with coplanar F.Cu ground beside them.
-- Geometry: trace width 0.30 mm, gap 0.15 mm, ground clearance 0.15 mm (USB net
-  class). On 1.6 mm FR-4 (εr 4.5, 15 µm mask), a finite-difference field solver gives
+- Geometry: trace width 0.30 mm, gap 0.15 mm, ground clearance 0.15 mm. The
+  ground clearance comes from the GND pours' own 0.15 mm zone clearance, not from
+  the USB net class, which is 0.13 mm for other signals. On 1.6 mm FR-4 (εr 4.5, 15 µm mask), a finite-difference field solver gives
   Zdiff ≈ 89 Ω (90.5 Ω at εr 4.3). Checked against Hammerstad-Jensen and
   Ghione-Naldi to within about 1 %.
 - The pair is coupled only on the J4→U5 run (~7 mm) and the R25/R26→RP2040 fan-in

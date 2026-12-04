@@ -1,6 +1,6 @@
 # Flapjack V3 Pin Map and Connector Pinouts
 
-**Status: draft, 2026-11-24.** MCU: STM32H743IIT6 (LQFP176, single core).
+**Status: draft, 2026-12-03.** MCU: STM32H743IIT6 (LQFP176, single core).
 
 Every pin and alternate function below was checked against ST's CubeMX database for this exact
 package. Bootloader rules were checked against AN2606 Rev 71, whose STM32H74xxx/75xxx section
@@ -14,6 +14,11 @@ IMU, baro, debug UART, GPS UART, servo, and motor pins the firmware already uses
 The magnetometer moves from shared SPI5 to its own SPI4 bus.
 External flash becomes 1 Gbit SPI NAND on SPI2. The receiver moves to `PD8`/`PD9` on the same USART3 because the
 ROM bootloader listens on its old `PB11` input. Nine [open items](#open-items) remain.
+
+MB1 and MB2 were re-pinned on 2026-12-03 so that routing to the headers is achievable. On the MCU board, each
+header now takes its signals in the order they leave the LQFP. On the sensor board, each signal lands on
+the side nearest its part. The magnetometer bus moved to `PE2`/`PE5`/`PE6`, beside MB1 and the MMC5983, and
+`LED_FAULT` moved to `PI9`. No other port pin changed.
 
 ## Stack
 
@@ -51,7 +56,7 @@ the sensor board.
 |---|---|---|---|
 | SPI1 | BMI323 IMU | `PA5` / `PA6` / `PA7` | `PC4` |
 | SPI2 | W25N01GV flash | `PI1` / `PI2` / `PI3` | `PI0` |
-| SPI4 | MMC5983 magnetometer | `PE12` / `PE13` / `PE14` | `PF4` |
+| SPI4 | MMC5983 magnetometer | `PE2` / `PE5` / `PE6` | `PF4` |
 | SPI5 | BMP581 baro | `PF7` / `PF8` / `PF9` | `PF6` |
 | SPI3 (spare) | Unassigned | `PC10` / `PC11` / `PC12` | `PE11`, `PE10`, `PE9` |
 
@@ -105,32 +110,32 @@ board is 11.81 mm.
 |---:|---|---|---:|
 | 1 | `+5V` | `+5V` | 2 |
 | 3 | `GND` | `GND` | 4 |
-| 5 | `GND` | `GPS_SCL` | 6 |
-| 7 | `GPS_SDA` | `SWO` | 8 |
-| 9 | `SWDIO` | `GND` | 10 |
-| 11 | `SWCLK` | `NRST` | 12 |
-| 13 | `GND` | `BOOT0` | 14 |
-| 15 | `BARO_SCK` | `BARO_MISO` | 16 |
-| 17 | `BARO_MOSI` | `GND` | 18 |
-| 19 | `BARO_CS` | `MAG_CS` | 20 |
-| 21 | `GND` | `BARO_INT` | 22 |
-| 23 | `MAG_INT` | `LED_CM7` | 24 |
-| 25 | `LED_CM4` | `GND` | 26 |
-| 27 | `LED_FAULT` | `SP_ADC1` | 28 |
-| 29 | `GND` | `SP_ADC2` | 30 |
-| 31 | `SP_ADC3` | `SP_ADC4` | 32 |
-| 33 | `BATT_ALERT` | `GND` | 34 |
-| 35 | `BATT_SDA` | `BATT_SCL` | 36 |
-| 37 | `GND` | `SERVO1` | 38 |
-| 39 | `SERVO3` | `PWM_SP1` | 40 |
-| 41 | `PWM_SP2` | `GND` | 42 |
-| 43 | `SP_T3C1` | `SP_T3C2` | 44 |
-| 45 | `GND` | `SP_T3C3` | 46 |
-| 47 | `SP_T3C4` | `SP_U7_TX` | 48 |
-| 49 | `SP_U7_RX` | `GND` | 50 |
-| 51 | `IMU_SCK` | `IMU_MISO` | 52 |
-| 53 | `GND` | `IMU_MOSI` | 54 |
-| 55 | `IMU_CS` | `IMU_INT` | 56 |
+| 5 | `GND` | `SP_GPIO1` | 6 |
+| 7 | `SP_GPIO3` | `SP_GPIO2` | 8 |
+| 9 | `SP_GPIO4` | `GND` | 10 |
+| 11 | `BOOT0` | `SP_T3C1` | 12 |
+| 13 | `GND` | `SP_T3C2` | 14 |
+| 15 | `MAG_SCK` | `MAG_MOSI` | 16 |
+| 17 | `LED_CM7` | `GND` | 18 |
+| 19 | `LED_CM4` | `MAG_MISO` | 20 |
+| 21 | `GND` | `MAG_INT` | 22 |
+| 23 | `MAG_CS` | `BARO_MISO` | 24 |
+| 25 | `BARO_CS` | `GND` | 26 |
+| 27 | `LED_FAULT` | `BARO_SCK` | 28 |
+| 29 | `GND` | `BATT_SDA` | 30 |
+| 31 | `BATT_ALERT` | `BARO_MOSI` | 32 |
+| 33 | `BATT_SCL` | `GND` | 34 |
+| 35 | `NRST` | `BARO_INT` | 36 |
+| 37 | `GND` | `SP_ADC1` | 38 |
+| 39 | `SP_ADC2` | `SP_ADC3` | 40 |
+| 41 | `SP_ADC4` | `GND` | 42 |
+| 43 | `SERVO1` | `SERVO3` | 44 |
+| 45 | `GND` | `PWM_SP1` | 46 |
+| 47 | `PWM_SP2` | `IMU_SCK` | 48 |
+| 49 | `IMU_MISO` | `GND` | 50 |
+| 51 | `IMU_MOSI` | `IMU_CS` | 52 |
+| 53 | `GND` | `IMU_INT` | 54 |
+| 55 | `SP_T3C3` | `SP_T3C4` | 56 |
 | 57 | `GND` | `GND` | 58 |
 | 59 | `+3V3` | `+3V3` | 60 |
 
@@ -140,32 +145,32 @@ board is 11.81 mm.
 |---:|---|---|---:|
 | 1 | `+3V3` | `+3V3` | 2 |
 | 3 | `GND` | `GND` | 4 |
-| 5 | `GND` | `GPS_TX` | 6 |
-| 7 | `GPS_RX` | `SP_CAN1_RX` | 8 |
-| 9 | `SP_CAN1_TX` | `GND` | 10 |
-| 11 | `SP_GPIO1` | `SP_GPIO2` | 12 |
-| 13 | `GND` | `SP_U6_TX` | 14 |
-| 15 | `SP_U6_RX` | `SP_U6_RTS` | 16 |
-| 17 | `SP_U6_CTS` | `GND` | 18 |
-| 19 | `SP_SD_D0` | `SP_SD_D1` | 20 |
-| 21 | `GND` | `SP_SD_D2` | 22 |
-| 23 | `SP_SD_D3` | `SP_SD_CK` | 24 |
-| 25 | `SP_SD_CMD` | `GND` | 26 |
-| 27 | `RC_TX` | `RC_RX` | 28 |
-| 29 | `GND` | `USB_VBUS` | 30 |
-| 31 | `USB_DM` | `USB_DP` | 32 |
-| 33 | `SP_GPIO3` | `GND` | 34 |
-| 35 | `SP_GPIO4` | `DBG_TX` | 36 |
-| 37 | `GND` | `DBG_RX` | 38 |
-| 39 | `SP_T4C3` | `SP_T4C4` | 40 |
-| 41 | `SERVO2` | `GND` | 42 |
-| 43 | `SERVO4` | `MOTOR1` | 44 |
-| 45 | `GND` | `MOTOR2` | 46 |
-| 47 | `SP_CAN2_RX` | `SP_CAN2_TX` | 48 |
-| 49 | `SP_SPI3_CS1` | `GND` | 50 |
-| 51 | `SP_SPI3_CS2` | `SP_SPI3_CS3` | 52 |
-| 53 | `GND` | `MAG_SCK` | 54 |
-| 55 | `MAG_MISO` | `MAG_MOSI` | 56 |
+| 5 | `GND` | `GPS_SCL` | 6 |
+| 7 | `SWO` | `GPS_SDA` | 8 |
+| 9 | `SP_U6_RX` | `GND` | 10 |
+| 11 | `SP_U6_TX` | `GPS_TX` | 12 |
+| 13 | `GND` | `GPS_RX` | 14 |
+| 15 | `SP_U6_CTS` | `SP_SD_CMD` | 16 |
+| 17 | `SP_CAN1_TX` | `GND` | 18 |
+| 19 | `SP_CAN1_RX` | `SP_U6_RTS` | 20 |
+| 21 | `GND` | `SP_SD_CK` | 22 |
+| 23 | `SP_SD_D3` | `SP_SD_D2` | 24 |
+| 25 | `SWCLK` | `GND` | 26 |
+| 27 | `SWDIO` | `USB_VBUS` | 28 |
+| 29 | `GND` | `SP_SD_D1` | 30 |
+| 31 | `USB_DP` | `SP_SD_D0` | 32 |
+| 33 | `USB_DM` | `GND` | 34 |
+| 35 | `SERVO2` | `SERVO4` | 36 |
+| 37 | `GND` | `SP_T4C4` | 38 |
+| 39 | `RC_RX` | `SP_T4C3` | 40 |
+| 41 | `RC_TX` | `GND` | 42 |
+| 43 | `DBG_TX` | `DBG_RX` | 44 |
+| 45 | `GND` | `SP_CAN2_TX` | 46 |
+| 47 | `SP_CAN2_RX` | `MOTOR2` | 48 |
+| 49 | `MOTOR1` | `GND` | 50 |
+| 51 | `SP_SPI3_CS2` | `SP_SPI3_CS1` | 52 |
+| 53 | `GND` | `SP_SPI3_CS3` | 54 |
+| 55 | `SP_U7_TX` | `SP_U7_RX` | 56 |
 | 57 | `GND` | `GND` | 58 |
 | 59 | `+5V` | `+5V` | 60 |
 
@@ -199,51 +204,51 @@ neither rail reaches a signal pin if this header is rotated or offset by one col
 
 | Net | MCU pin | LQFP | Function | Connector | Goes to | Firmware |
 |---|---|---:|---|---|---|---|
-| `BARO_CS` | PF6 | 24 | GPIO | MB1.19 | BMP581 | Unchanged |
-| `BARO_INT` | PF10 | 28 | EXTI10 | MB1.22 | BMP581 | Unchanged |
-| `BARO_MISO` | PF8 | 26 | SPI5_MISO (AF5) | MB1.16 | BMP581 | Unchanged |
-| `BARO_MOSI` | PF9 | 27 | SPI5_MOSI (AF5) | MB1.17 | BMP581 | Unchanged |
-| `BARO_SCK` | PF7 | 25 | SPI5_SCK (AF5) | MB1.15 | BMP581 | Unchanged |
-| `BATT_ALERT` | PF2 | 18 | EXTI2 | MB1.33 | PB1 to INA226 | New |
-| `BATT_SCL` | PF1 | 17 | I2C2_SCL (AF4) | MB1.36 | PB1 to INA226 | New |
-| `BATT_SDA` | PF0 | 16 | I2C2_SDA (AF4) | MB1.35 | PB1 to INA226 | New |
-| `DBG_RX` | PB15 | 95 | USART1_RX (AF4) | MB2.38 | Debug probe UART | Unchanged |
-| `DBG_TX` | PB14 | 94 | USART1_TX (AF4) | MB2.36 | Debug probe UART | Unchanged |
-| `GPS_SCL` | PB8 | 167 | I2C1_SCL (AF4) | MB1.6 | J1 GPS compass | New |
-| `GPS_SDA` | PB9 | 168 | I2C1_SDA (AF4) | MB1.7 | J1 GPS compass | New |
-| `GPS_RX` | PD6 | 150 | USART2_RX (AF7) | MB2.7 | J1 GPS | Unchanged |
-| `GPS_TX` | PD5 | 147 | USART2_TX (AF7) | MB2.6 | J1 GPS | Unchanged |
-| `IMU_CS` | PC4 | 54 | GPIO | MB1.55 | BMI323 | Unchanged |
-| `IMU_INT` | PC5 | 55 | EXTI5 | MB1.56 | BMI323 | Unchanged |
-| `IMU_MISO` | PA6 | 52 | SPI1_MISO (AF5) | MB1.52 | BMI323 | Unchanged |
-| `IMU_MOSI` | PA7 | 53 | SPI1_MOSI (AF5) | MB1.54 | BMI323 | Unchanged |
-| `IMU_SCK` | PA5 | 51 | SPI1_SCK (AF5) | MB1.51 | BMI323 | Unchanged |
-| `LED_CM4` | PE4 | 3 | GPIO | MB1.25 | Status LED | New |
-| `LED_CM7` | PE3 | 2 | GPIO | MB1.24 | Status LED | New |
-| `LED_FAULT` | PE5 | 4 | GPIO | MB1.27 | Status LED | New |
-| `MAG_CS` | PF4 | 20 | GPIO | MB1.20 | MMC5983 | Unchanged |
-| `MAG_INT` | PF3 | 19 | EXTI3 | MB1.23 | MMC5983 | Unchanged |
-| `MAG_MISO` | PE13 | 76 | SPI4_MISO (AF5) | MB2.55 | MMC5983 | New |
-| `MAG_MOSI` | PE14 | 77 | SPI4_MOSI (AF5) | MB2.56 | MMC5983 | New |
-| `MAG_SCK` | PE12 | 75 | SPI4_SCK (AF5) | MB2.54 | MMC5983 | New |
-| `MOTOR1` | PH6 | 83 | TIM12_CH1 (AF2) | MB2.44 | PB1 to power board | Unchanged |
-| `MOTOR2` | PH9 | 86 | TIM12_CH2 (AF2) | MB2.46 | PB1 to power board | Unchanged |
-| `PWM_SP1` | PA2 | 42 | TIM5_CH3 (AF2) | MB1.40 | PB1 to power board | Spare |
-| `PWM_SP2` | PA3 | 47 | TIM5_CH4 (AF2) | MB1.41 | PB1 to power board | Spare |
-| `SERVO1` | PA0 | 40 | TIM5_CH1 (AF2) | MB1.38 | PB1 to power board | Unchanged |
-| `SERVO3` | PA1 | 41 | TIM5_CH2 (AF2) | MB1.39 | PB1 to power board | New |
-| `SERVO2` | PC6 | 115 | TIM8_CH1 (AF3) | MB2.41 | PB1 to power board | Unchanged |
-| `SERVO4` | PC7 | 116 | TIM8_CH2 (AF3) | MB2.43 | PB1 to power board | New |
-| `RC_RX` | PD9 | 97 | USART3_RX (AF7) | MB2.28 | J2 RC | Moved |
-| `RC_TX` | PD8 | 96 | USART3_TX (AF7) | MB2.27 | J2 RC | Moved |
-| `BOOT0` | BOOT0 | 166 | Dedicated | MB1.14 | Button on sensor board | New |
-| `NRST` | NRST | 31 | Dedicated | MB1.12 | Debug probe, buttons | New |
-| `SWCLK` | PA14 | 137 | DEBUG_JTCK-SWCLK (AF0) | MB1.11 | Debug probe, buttons | New |
-| `SWDIO` | PA13 | 124 | DEBUG_JTMS-SWDIO (AF0) | MB1.9 | Debug probe, buttons | New |
-| `SWO` | PB3 | 161 | DEBUG_JTDO-SWO (AF0) | MB1.8 | Debug probe, buttons | New |
-| `USB_DM` | PA11 | 122 | USB_OTG_FS_DM (AF10) | MB2.31 | USB-C (0 Ω option) | New |
-| `USB_DP` | PA12 | 123 | USB_OTG_FS_DP (AF10) | MB2.32 | USB-C (0 Ω option) | New |
-| `USB_VBUS` | PA9 | 120 | USB_OTG_FS_VBUS | MB2.30 | USB-C (0 Ω option) | New |
+| `BARO_CS` | PF6 | 24 | GPIO | MB1.25 | BMP581 | Unchanged |
+| `BARO_INT` | PF10 | 28 | EXTI10 | MB1.36 | BMP581 | Unchanged |
+| `BARO_MISO` | PF8 | 26 | SPI5_MISO (AF5) | MB1.24 | BMP581 | Unchanged |
+| `BARO_MOSI` | PF9 | 27 | SPI5_MOSI (AF5) | MB1.32 | BMP581 | Unchanged |
+| `BARO_SCK` | PF7 | 25 | SPI5_SCK (AF5) | MB1.28 | BMP581 | Unchanged |
+| `BATT_ALERT` | PF2 | 18 | EXTI2 | MB1.31 | PB1 to INA226 | New |
+| `BATT_SCL` | PF1 | 17 | I2C2_SCL (AF4) | MB1.33 | PB1 to INA226 | New |
+| `BATT_SDA` | PF0 | 16 | I2C2_SDA (AF4) | MB1.30 | PB1 to INA226 | New |
+| `DBG_RX` | PB15 | 95 | USART1_RX (AF4) | MB2.44 | Debug probe UART | Unchanged |
+| `DBG_TX` | PB14 | 94 | USART1_TX (AF4) | MB2.43 | Debug probe UART | Unchanged |
+| `GPS_SCL` | PB8 | 167 | I2C1_SCL (AF4) | MB2.6 | J1 GPS compass | New |
+| `GPS_SDA` | PB9 | 168 | I2C1_SDA (AF4) | MB2.8 | J1 GPS compass | New |
+| `GPS_RX` | PD6 | 150 | USART2_RX (AF7) | MB2.14 | J1 GPS | Unchanged |
+| `GPS_TX` | PD5 | 147 | USART2_TX (AF7) | MB2.12 | J1 GPS | Unchanged |
+| `IMU_CS` | PC4 | 54 | GPIO | MB1.52 | BMI323 | Unchanged |
+| `IMU_INT` | PC5 | 55 | EXTI5 | MB1.54 | BMI323 | Unchanged |
+| `IMU_MISO` | PA6 | 52 | SPI1_MISO (AF5) | MB1.49 | BMI323 | Unchanged |
+| `IMU_MOSI` | PA7 | 53 | SPI1_MOSI (AF5) | MB1.51 | BMI323 | Unchanged |
+| `IMU_SCK` | PA5 | 51 | SPI1_SCK (AF5) | MB1.48 | BMI323 | Unchanged |
+| `LED_CM4` | PE4 | 3 | GPIO | MB1.19 | Status LED | New |
+| `LED_CM7` | PE3 | 2 | GPIO | MB1.17 | Status LED | New |
+| `LED_FAULT` | PI9 | 11 | GPIO | MB1.27 | Status LED | New |
+| `MAG_CS` | PF4 | 20 | GPIO | MB1.23 | MMC5983 | Unchanged |
+| `MAG_INT` | PF3 | 19 | EXTI3 | MB1.22 | MMC5983 | Unchanged |
+| `MAG_MISO` | PE5 | 4 | SPI4_MISO (AF5) | MB1.20 | MMC5983 | New |
+| `MAG_MOSI` | PE6 | 5 | SPI4_MOSI (AF5) | MB1.16 | MMC5983 | New |
+| `MAG_SCK` | PE2 | 1 | SPI4_SCK (AF5) | MB1.15 | MMC5983 | New |
+| `MOTOR1` | PH6 | 83 | TIM12_CH1 (AF2) | MB2.49 | PB1 to power board | Unchanged |
+| `MOTOR2` | PH9 | 86 | TIM12_CH2 (AF2) | MB2.48 | PB1 to power board | Unchanged |
+| `PWM_SP1` | PA2 | 42 | TIM5_CH3 (AF2) | MB1.46 | PB1 to power board | Spare |
+| `PWM_SP2` | PA3 | 47 | TIM5_CH4 (AF2) | MB1.47 | PB1 to power board | Spare |
+| `SERVO1` | PA0 | 40 | TIM5_CH1 (AF2) | MB1.43 | PB1 to power board | Unchanged |
+| `SERVO3` | PA1 | 41 | TIM5_CH2 (AF2) | MB1.44 | PB1 to power board | New |
+| `SERVO2` | PC6 | 115 | TIM8_CH1 (AF3) | MB2.35 | PB1 to power board | Unchanged |
+| `SERVO4` | PC7 | 116 | TIM8_CH2 (AF3) | MB2.36 | PB1 to power board | New |
+| `RC_RX` | PD9 | 97 | USART3_RX (AF7) | MB2.39 | J2 RC | Moved |
+| `RC_TX` | PD8 | 96 | USART3_TX (AF7) | MB2.41 | J2 RC | Moved |
+| `BOOT0` | BOOT0 | 166 | Dedicated | MB1.11 | Button on sensor board | New |
+| `NRST` | NRST | 31 | Dedicated | MB1.35 | Debug probe, buttons | New |
+| `SWCLK` | PA14 | 137 | DEBUG_JTCK-SWCLK (AF0) | MB2.25 | Debug probe, buttons | New |
+| `SWDIO` | PA13 | 124 | DEBUG_JTMS-SWDIO (AF0) | MB2.27 | Debug probe, buttons | New |
+| `SWO` | PB3 | 161 | DEBUG_JTDO-SWO (AF0) | MB2.7 | Debug probe, buttons | New |
+| `USB_DM` | PA11 | 122 | USB_OTG_FS_DM (AF10) | MB2.33 | USB-C (0 Ω option) | New |
+| `USB_DP` | PA12 | 123 | USB_OTG_FS_DP (AF10) | MB2.31 | USB-C (0 Ω option) | New |
+| `USB_VBUS` | PA9 | 120 | USB_OTG_FS_VBUS | MB2.28 | USB-C (0 Ω option) | New |
 
 ## MCU pin map: spare signals
 
@@ -253,39 +258,39 @@ firmware's EXTI dispatcher requires.
 
 | Net | MCU pin | LQFP | Function | Connector | Goes to | Firmware |
 |---|---|---:|---|---|---|---|
-| `SP_ADC1` | PC0 | 32 | ADC3_INP10 | MB1.28 | Spare ADC | Spare |
-| `SP_ADC2` | PC1 | 33 | ADC3_INP11 | MB1.30 | Spare ADC | Spare |
-| `SP_ADC3` | PC2_C | 34 | ADC3_INP0 | MB1.31 | Spare ADC | Spare |
-| `SP_ADC4` | PC3_C | 35 | ADC3_INP1 | MB1.32 | Spare ADC | Spare |
-| `SP_CAN1_RX` | PD0 | 142 | FDCAN1_RX (AF9) | MB2.8 | Spare CAN | Spare |
-| `SP_CAN1_TX` | PD1 | 143 | FDCAN1_TX (AF9) | MB2.9 | Spare CAN | Spare |
+| `SP_ADC1` | PC0 | 32 | ADC3_INP10 | MB1.38 | Spare ADC | Spare |
+| `SP_ADC2` | PC1 | 33 | ADC3_INP11 | MB1.39 | Spare ADC | Spare |
+| `SP_ADC3` | PC2_C | 34 | ADC3_INP0 | MB1.40 | Spare ADC | Spare |
+| `SP_ADC4` | PC3_C | 35 | ADC3_INP1 | MB1.41 | Spare ADC | Spare |
+| `SP_CAN1_RX` | PD0 | 142 | FDCAN1_RX (AF9) | MB2.19 | Spare CAN | Spare |
+| `SP_CAN1_TX` | PD1 | 143 | FDCAN1_TX (AF9) | MB2.17 | Spare CAN | Spare |
 | `SP_CAN2_RX` | PB12 | 92 | FDCAN2_RX (AF9) | MB2.47 | Spare CAN | Spare |
-| `SP_CAN2_TX` | PB13 | 93 | FDCAN2_TX (AF9) | MB2.48 | Spare CAN | Spare |
-| `SP_GPIO1` | PD4 | 146 | EXTI4 | MB2.11 | Spare GPIO/EXTI | Spare |
-| `SP_GPIO2` | PD7 | 151 | EXTI7 | MB2.12 | Spare GPIO/EXTI | Spare |
-| `SP_GPIO3` | PG12 | 155 | EXTI12 | MB2.33 | Spare GPIO/EXTI | Spare |
-| `SP_GPIO4` | PG13 | 156 | EXTI13 | MB2.35 | Spare GPIO/EXTI | Spare |
-| `SP_SD_CK` | PC12 | 141 | SDMMC1_CK (AF12) | MB2.24 | Spare microSD | Spare |
-| `SP_SD_CMD` | PD2 | 144 | SDMMC1_CMD (AF12) | MB2.25 | Spare microSD | Spare |
-| `SP_SD_D0` | PC8 | 117 | SDMMC1_D0 (AF12) | MB2.19 | Spare microSD | Spare |
-| `SP_SD_D1` | PC9 | 118 | SDMMC1_D1 (AF12) | MB2.20 | Spare microSD | Spare |
-| `SP_SD_D2` | PC10 | 139 | SDMMC1_D2 (AF12) | MB2.22 | Spare microSD | Spare |
+| `SP_CAN2_TX` | PB13 | 93 | FDCAN2_TX (AF9) | MB2.46 | Spare CAN | Spare |
+| `SP_GPIO1` | PD4 | 146 | EXTI4 | MB1.6 | Spare GPIO/EXTI | Spare |
+| `SP_GPIO2` | PD7 | 151 | EXTI7 | MB1.8 | Spare GPIO/EXTI | Spare |
+| `SP_GPIO3` | PG12 | 155 | EXTI12 | MB1.7 | Spare GPIO/EXTI | Spare |
+| `SP_GPIO4` | PG13 | 156 | EXTI13 | MB1.9 | Spare GPIO/EXTI | Spare |
+| `SP_SD_CK` | PC12 | 141 | SDMMC1_CK (AF12) | MB2.22 | Spare microSD | Spare |
+| `SP_SD_CMD` | PD2 | 144 | SDMMC1_CMD (AF12) | MB2.16 | Spare microSD | Spare |
+| `SP_SD_D0` | PC8 | 117 | SDMMC1_D0 (AF12) | MB2.32 | Spare microSD | Spare |
+| `SP_SD_D1` | PC9 | 118 | SDMMC1_D1 (AF12) | MB2.30 | Spare microSD | Spare |
+| `SP_SD_D2` | PC10 | 139 | SDMMC1_D2 (AF12) | MB2.24 | Spare microSD | Spare |
 | `SP_SD_D3` | PC11 | 140 | SDMMC1_D3 (AF12) | MB2.23 | Spare microSD | Spare |
-| `SP_SPI3_CS1` | PE11 | 74 | GPIO | MB2.49 | Spare SPI3 chip select | Spare |
+| `SP_SPI3_CS1` | PE11 | 74 | GPIO | MB2.52 | Spare SPI3 chip select | Spare |
 | `SP_SPI3_CS2` | PE10 | 73 | GPIO | MB2.51 | Spare SPI3 chip select | Spare |
-| `SP_SPI3_CS3` | PE9 | 70 | GPIO | MB2.52 | Spare SPI3 chip select | Spare |
-| `SP_T3C1` | PB4 | 162 | TIM3_CH1 (AF2) | MB1.43 | Spare timer | Spare |
-| `SP_T3C2` | PB5 | 163 | TIM3_CH2 (AF2) | MB1.44 | Spare timer | Spare |
-| `SP_T3C3` | PB0 | 56 | TIM3_CH3 (AF2) | MB1.46 | Spare timer | Spare |
-| `SP_T3C4` | PB1 | 57 | TIM3_CH4 (AF2) | MB1.47 | Spare timer | Spare |
-| `SP_T4C3` | PD14 | 104 | TIM4_CH3 (AF2) | MB2.39 | Spare timer | Spare |
-| `SP_T4C4` | PD15 | 105 | TIM4_CH4 (AF2) | MB2.40 | Spare timer | Spare |
-| `SP_U7_RX` | PE7 | 68 | UART7_RX (AF7) | MB1.49 | Spare UART | Spare |
-| `SP_U7_TX` | PE8 | 69 | UART7_TX (AF7) | MB1.48 | Spare UART | Spare |
-| `SP_U6_CTS` | PG15 | 160 | USART6_CTS (AF7) | MB2.17 | J3 TELEM (spare) | Spare |
-| `SP_U6_RTS` | PG8 | 112 | USART6_RTS (AF7) | MB2.16 | J3 TELEM (spare) | Spare |
-| `SP_U6_RX` | PG9 | 152 | USART6_RX (AF7) | MB2.15 | J3 TELEM (spare) | Spare |
-| `SP_U6_TX` | PG14 | 157 | USART6_TX (AF7) | MB2.14 | J3 TELEM (spare) | Spare |
+| `SP_SPI3_CS3` | PE9 | 70 | GPIO | MB2.54 | Spare SPI3 chip select | Spare |
+| `SP_T3C1` | PB4 | 162 | TIM3_CH1 (AF2) | MB1.12 | Spare timer | Spare |
+| `SP_T3C2` | PB5 | 163 | TIM3_CH2 (AF2) | MB1.14 | Spare timer | Spare |
+| `SP_T3C3` | PB0 | 56 | TIM3_CH3 (AF2) | MB1.55 | Spare timer | Spare |
+| `SP_T3C4` | PB1 | 57 | TIM3_CH4 (AF2) | MB1.56 | Spare timer | Spare |
+| `SP_T4C3` | PD14 | 104 | TIM4_CH3 (AF2) | MB2.40 | Spare timer | Spare |
+| `SP_T4C4` | PD15 | 105 | TIM4_CH4 (AF2) | MB2.38 | Spare timer | Spare |
+| `SP_U7_RX` | PE7 | 68 | UART7_RX (AF7) | MB2.56 | Spare UART | Spare |
+| `SP_U7_TX` | PE8 | 69 | UART7_TX (AF7) | MB2.55 | Spare UART | Spare |
+| `SP_U6_CTS` | PG15 | 160 | USART6_CTS (AF7) | MB2.15 | J3 TELEM (spare) | Spare |
+| `SP_U6_RTS` | PG8 | 112 | USART6_RTS (AF7) | MB2.20 | J3 TELEM (spare) | Spare |
+| `SP_U6_RX` | PG9 | 152 | USART6_RX (AF7) | MB2.9 | J3 TELEM (spare) | Spare |
+| `SP_U6_TX` | PG14 | 157 | USART6_TX (AF7) | MB2.11 | J3 TELEM (spare) | Spare |
 
 ## MCU pins that stay on the MCU board
 
@@ -461,6 +466,13 @@ limits current if the bootloader drives the pin as USART1 TX (AN2606 Table 146).
 `CC1` and `CC2` each get 5.1 kΩ to ground. `D+` and `D-` go to the debug probe by default, with a
 0 Ω option to `USB_DP` and `USB_DM` for STM32 DFU.
 
+On the MCU board, `USB_DP` and `USB_DM` are a 90 Ω differential pair: 0.23 mm traces with a 0.15 mm gap, on
+F.Cu over the In1 GND plane, with the F.Cu GND pour 0.2 mm away. This only holds for JLCPCB stackup
+**JLC04161H-7628** (0.2104 mm prepreg, εr ≈ 4.4), so choose it when ordering. A 2D field solve gives
+90.0 Ω, or 92.5 Ω with no coplanar ground. MB2 puts `D+` (31) and `D-` (33) on the outer
+row, so the pair runs coupled for about 8 mm from the MCU, then splits for its last 6 mm to pass either side of
+inner-row pad 32.
+
 **Servo outputs, power board edge, right-angle 3-pin 2.54 mm (Samtec `TSW-103-08-G-S-RA`).** Pin 1
 `GND`, pin 2 servo rail, pin 3 signal. Vertical headers do not fit under the sensor board.
 
@@ -483,12 +495,12 @@ DMA transfer. `PWM_SP1` and `PWM_SP2` end at test pads on the power board.
 - Rework the unused flash driver for the W25N01GV on SPI2 (`PI0` to `PI3`), and add read, block erase, and bad-block handling.
 - Raise the debug UART (`USART1`) from 460800 baud to a 3 Mbaud target for log download.
 - Move `UART_3` (receiver) to `PD8`/`PD9`. The instance and AF7 stay the same.
-- Move the magnetometer from SPI5 to SPI4 on `PE12` to `PE14` (AF5). Its chip select and interrupt stay on `PF4` and `PF3`.
+- Move the magnetometer from SPI5 to SPI4 on `PE2` (SCK), `PE5` (MISO) and `PE6` (MOSI), all AF5. Its chip select and interrupt stay on `PF4` and `PF3`.
 - Enable `USB33DEN` before using native USB.
 - Set `HSE_VALUE`, run SYSCLK from the PLL at 400 MHz (VOS1), and set matching flash wait states and bus dividers.
 - Add drivers for the INA226 (I2C2 address 0x40, `PF2` alert) and the GPS compass (I2C1). The INA226 has no charge or energy accumulator, so integrate current and power in firmware.
 - Replace the BMP390 driver with a BMP581 driver. Bus and pins are unchanged (SPI5, CS `PF6`, INT `PF10`), but the register map differs.
-- Add a status LED driver on `PE3`, `PE4`, and `PE5`. The firmware does not drive LEDs today.
+- Add a status LED driver on `PE3` (`LED_CM7`), `PE4` (`LED_CM4`), and `PI9` (`LED_FAULT`). The firmware does not drive LEDs today.
 - Enable `SERVO3` and `SERVO4` when the airframe uses them. The firmware drives two servos today.
 
 ## Open items
