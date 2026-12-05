@@ -40,7 +40,7 @@ python3 Scripts/board.py sim --port /dev/ttyUSB0 --dry-run
 # All six wires default to the SIL sockets, so the bridge needs no flags at all.
 # The two are lock-stepped: Renode waits paused with an External Control server on
 # 3345, and the bridge steps it one sensor tick at a time, so a slow host stretches
-# a run instead of corrupting it (LockstepResearch.md). --no-lockstep on both
+# a run instead of corrupting it. --no-lockstep on both
 # free-runs against wall-clock instead.
 python3 Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core
 python3 Scripts/board.py renode -b flapjack-v1
@@ -82,7 +82,7 @@ Build artifacts land in `Build/<board>/<config>/` as `cm7.elf` and `cm4.elf`. CM
 `Scripts/` is the home for all of the project's Python tooling. `board.py` is the single CLI entry point (`python Scripts/board.py <cmd>`); it runs with `Scripts/` on `sys.path`, so the subpackages import as top-level (`proto`, `link`, `sim`, `gui`). Dependencies are pinned in the repo-root `pyproject.toml` (base + `[sim]`/`[gui]`/`[gen]` extras).
 
 - **`board.py`** — single CLI entry point. Subcommands: `install`, `build`, `flash` (firmware); `gen` (regenerate proto + umsg, no toolchain/build); `renode` (boot the firmware under the Renode CM7 emulator); `sim` (JSBSim HIL bridge — remaining args are forwarded to it); `gui` (PyQt flight GUI). `sim`/`gui` imports are lazy so `build`/`flash` never require their heavy deps. `build` calls `install` automatically if the toolchain is missing.
-- **`renode/`** — Renode platform overlay (`flapjack_h7_cm7.repl`), machine script (`flapjack_sil.resc`) and the emulated sensor parts (`BMI323.cs`, `MMC5983.cs`, `BMP390.cs`, sharing `SamplePushListener.cs`) for the single-core CM7 SIL. Driven by `board.py renode`, which exposes USART1 as the sim link on port 4000, USART3 as the CRSF RC link on 4001, and USART2 as the NMEA GPS link on 4002. The three sensor models open their own sockets (4010/4011/4012) from their `port:` properties in the `.repl`; mag and baro share SPI5 behind an `SPIMultiplexer`. See `SilResearch.md` §2 for why each overlay entry exists.
+- **`renode/`** — Renode platform overlay (`flapjack_h7_cm7.repl`), machine script (`flapjack_sil.resc`) and the emulated sensor parts (`BMI323.cs`, `MMC5983.cs`, `BMP390.cs`, sharing `SamplePushListener.cs`) for the single-core CM7 SIL. Driven by `board.py renode`, which exposes USART1 as the sim link on port 4000, USART3 as the CRSF RC link on 4001, and USART2 as the NMEA GPS link on 4002. The three sensor models open their own sockets (4010/4011/4012) from their `port:` properties in the `.repl`; mag and baro share SPI5 behind an `SPIMultiplexer`.
 - **`sil/`** — parallel Renode SIL on a Linux server with Docker: one container per flight, so every flight keeps the default ports. `sil.sh build|run|stop` runs on the server (`run` rebuilds first), `remote.sh` picks the first reachable, non-busy server from the ssh aliases `flapjack-sil-primary`/`-secondary`, mirrors this working tree there under a per-server lock and runs `sil.sh` (exit 3 = none reachable, fall back to a local `renode` + `sim`). Inside the container it is still `board.py renode` and `board.py sim`. See `sil/README.md`.
 - **`proto/`** — the single home for generated protobuf Python stubs (`flapjack_pb2.py`, `sim_pb2.py`), emitted here by `build -f g`; all tools import `from proto import …`.
 - **`link/`** — shared host-side link plumbing: `framing.py` (crc8/frame/deframe, mirrors `sim_link.c`) and `serial_io.py` (pyserial helpers).

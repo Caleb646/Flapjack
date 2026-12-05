@@ -1,4 +1,4 @@
-# The §1.20 reproducer: does the attitude ESTIMATE track truth, and does that
+# The translation-error reproducer: does the attitude ESTIMATE track truth, and does that
 # depend on whether the vehicle is translating?
 #
 # This is the probe the est_* tolerances in acceptance.yaml were calibrated on,
@@ -12,11 +12,11 @@
 # the recentre is the diagnostic half: it removes the bank COMMAND while leaving
 # the lateral VELOCITY, because nothing in this firmware holds position or
 # velocity. If the error tracked bank it would clear the moment the stick
-# centres. It does not - §1.20 measures the recentre phases WORSE than the
+# centres. It does not - the recentre phases measure WORSE than the
 # commanded ones (9.66/9.32 deg vs 11.72/10.93), which is what identifies the
 # fault as "while translating" rather than "while banked".
 #
-# EXPECTED RESULT WHILE §1.20 IS OPEN (five runs, per-run maxima of
+# EXPECTED RESULT WHILE THE ERROR IS OPEN (five runs, per-run maxima of
 # |estimate - FDM truth|, mean and CV across runs):
 #
 #   liftoff          roll  0.00 deg in 5 of 5        PASS
@@ -41,10 +41,10 @@ phases:
   # apparent vertical stays put. This is the control that proves the fault is
   # about DIRECTION and not about "is the vehicle accelerating at all".
   # 40 s of hold, not 20: the climb is also this plan's ALTITUDE HEADROOM. The
-  # manoeuvre phases below sink, because �1.20's under-read makes the vehicle
+  # manoeuvre phases below sink, because the estimate's under-read makes the vehicle
   # bank and pitch further than commanded and lift goes with the cosine, and a
   # run that reaches the ground stops measuring the estimator and starts
-  # measuring the gear model (KnownIssues �3.4). Measured: ~21 m of climb left
+  # measuring the gear model. Measured: ~21 m of climb left
   # the vehicle touching down at 111 s of a 114 s plan.
   - name: liftoff
     set:    {throttle: 2000}          # 1.0 m/s, full scale
@@ -75,7 +75,7 @@ phases:
 
   # 12 s, not longer: with no position loop a held bank is a held lateral
   # acceleration, and a long hold ends up in the part of tiltrotor.xml's
-  # envelope SilResearch §6 records as unvalidated.
+  # envelope that is unvalidated.
   - name: roll_right_12
     set:    {roll: 1700}              # +12 deg
     settle: 4.0

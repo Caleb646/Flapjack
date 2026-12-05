@@ -101,8 +101,8 @@ void Gps_Task (void* args) {
          * iterations are still eSTATUS_BUSY (nothing assembled yet), and the
          * non-positional sentence types plus a receiver reporting no lock account
          * for most of the rest. Logging any of those would put ~100 lines/second
-         * onto the shared debug UART - the log-flood failure KnownIssues 2.6
-         * records as starving the low-priority tasks.
+         * onto the shared debug UART, and a log flood starves the low-priority
+         * tasks.
          *
          * Rc_Task documents the same reasoning for the same reason.
          */

@@ -52,7 +52,7 @@ eSTATUS_t Imu_Update (Imu_t* pSensor) {
      *
      * ACCEL ONLY. This is a reflection (det = -1), not a rotation, and pushing
      * a reflection through a gyro inverts the sense of every rotation about a
-     * mirrored axis - see KnownIssues 2.2 for what that costs. That is also why
+     * mirrored axis. That is also why
      * it cannot be folded into `align`: eSensorAlign_t can only express proper
      * rotations, which makes the mistake unrepresentable rather than merely
      * discouraged.

@@ -131,7 +131,7 @@ typedef struct {
      * accelerometer that this filter cannot see. nav.c can subtract the
      * vehicle's own translational acceleration when it has GPS velocity, and
      * when it cannot, the reading is a false vertical the filter would converge
-     * on at full rate (KnownIssues 1.20).
+     * on at full rate.
      *
      * Accelerometer only, in BOTH paths - it must never slow the heading
      * correction. The two get there differently and filter.c says why at each

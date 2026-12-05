@@ -11,7 +11,7 @@
  * THAT PROPERTY: the bias state has to converge on the SPURIOUS part of the
  * horizontal specific force, so that subtracting it leaves the acceleration the
  * vehicle is really doing. nav.c hands that difference to the attitude filter
- * as the translational correction for KnownIssues 1.20, and it is only worth
+ * as the translational correction, and it is only worth
  * anything if the two cases come out different:
  *
  *   really accelerating   GPS agrees, bias stays near zero, correction = accel

@@ -97,7 +97,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 /*
  * The serial TX task sits at the lowest application priority deliberately. A
  * sustained log flood keeps it permanently runnable, and anywhere above 1 that
- * would starve mag and simtlm - the fault recorded as KnownIssues 2.6. At 1 it
+ * would starve mag and simtlm. At 1 it
  * time-slices with them instead, and the link degrades by dropping text.
  */
 #define TASK_PRIORITY_SERIAL_TX 1U

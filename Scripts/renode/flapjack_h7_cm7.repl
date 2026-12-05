@@ -3,8 +3,6 @@
 // Extends platforms/cpus/stm32h747.repl (resolved against Renode's install dir)
 // rather than redefining it: the upstream memory map already matches
 // Firmware/platform/stm32h747/cm7/cm7_flash.ld exactly.
-//
-// See SilResearch.md §2 for why each entry below is here.
 
 using "platforms/cpus/stm32h747.repl"
 

@@ -100,7 +100,7 @@ message Telemetry {
      *
      * Carried because it is the one attitude cross-check that also exists on
      * hardware. Every est_* gate in the SIL is estimate-vs-FDM-truth, which is
-     * a comparison a real vehicle cannot make (KnownIssues 1.16); this one is
+     * a comparison a real vehicle cannot make; this one is
      * computed entirely on board. Gating it here is what calibrates it for
      * use there.
      */

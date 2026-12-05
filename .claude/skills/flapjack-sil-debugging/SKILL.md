@@ -14,7 +14,7 @@ how to tell which layer is lying to you.
    ASCII log text interleaved with binary sim frames, and `bridge.py` prints the text to stdout
    as it arrives. So reach for a log line first; the telemetry-hijack trick below is now only
    for values you need at full loop rate, not for basic visibility. Note `%f` prints nothing
-   (KnownIssues §1.12) — scale to an integer. If logs are missing, check `--log-level`, which
+   (`tfp_printf` ignores it) — scale to an integer. If logs are missing, check `--log-level`, which
    compiles them out.
 2. **In `--dry-run`, every sensor sample is byte-identical.** The bridge synthesises a fixed
    20° roll with zero gyro rates. So if the estimate moves, the cause is *either* `dt` *or*

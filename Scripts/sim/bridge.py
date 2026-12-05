@@ -12,7 +12,7 @@ carries only the FC's own output (actuators, telemetry, logs, shell).
 Timing, on a SIL run, is lock-stepped to Renode's virtual clock: each tick the
 bridge pushes that tick's inputs, has Renode run exactly one dt over External
 Control, reads what the FC sent during it, and steps the FDM by the same dt. A
-slow host makes a run take longer, never different (LockstepResearch.md).
+slow host makes a run take longer, never different.
 Against a real board, or with --no-lockstep, it free-runs instead: inputs are
 streamed against wall-clock and the FC replies asynchronously.
 
@@ -312,12 +312,12 @@ NAV_VEL_EPS_MPS = 1.0
 
 # Attitude gates. Both are on FDM TRUTH, not on the estimate: the failure these
 # exist for is one where the estimate reads level while the vehicle is not, so
-# checking the estimate against itself would pass it (KnownIssues 1.16).
+# checking the estimate against itself would pass it.
 #
 # Departure bound. CFG_ANGLE_MAX_DEG is 30 and no shipped plan commands more than
 # half stick, so anything past 45 deg is the vehicle leaving, not the pilot. Kept
-# well clear of the commanded range deliberately - KnownIssues 1.13 warns against
-# plan-specific attitude assertions, and this is a physics bound, not a tracking
+# well clear of the commanded range deliberately - plan-specific attitude assertions
+# have produced false regressions before, and this is a physics bound, not a tracking
 # one.
 ATTITUDE_MAX_DEG = 45.0
 
@@ -340,8 +340,8 @@ ATTITUDE_AIRBORNE_FT = 1.5
 # Fraction of the nominal tick rate the FC's actuator loop must actually
 # achieve for the run to count as a measurement at all.
 #
-# KnownIssues 1.17 records the SIL delivering a steady ~92% of nominal and
-# argues it is not Renode falling behind. That is not what a loaded host does.
+# The SIL was once recorded delivering a steady ~92% of nominal, and that was
+# taken as not Renode falling behind. That is not what a loaded host does.
 # Measured on one machine with a game and a browser running, the SAME binary
 # flying the SAME plan three times in a row achieved 431, 95 and 331 Hz against
 # a 400 Hz nominal - a 4.5x spread with no firmware change between runs.
@@ -355,12 +355,12 @@ ATTITUDE_AIRBORNE_FT = 1.5
 # settle probe, two runs at 489 Hz (122%) came in clean and agreeing - every
 # est_* gate under 3.1 deg, CV 0.05-0.24 between them - while a run at 292 Hz
 # (73%) DEPARTED, 24 deg peak-to-peak with the sticks centred, and passed the
-# 0.70 floor on its way to being read as a result. 0.85 still admits 1.17's
+# 0.70 floor on its way to being read as a result. 0.85 still admits that
 # recorded 0.92 normal delivery.
 #
 # A run rejected here is not necessarily noise. A departure at reduced rate is a
-# real dynamic result about how little margin the tune has (KnownIssues 1.9,
-# 1.14) - it just cannot be read as a measurement of the ESTIMATOR, because the
+# real dynamic result about how little margin the tune has - it
+# just cannot be read as a measurement of the ESTIMATOR, because the
 # vehicle is no longer flying the manoeuvre the phase asked for. Look at what a
 # rejected run did before discarding it.
 CONTROL_RATE_FLOOR = 0.85
@@ -406,7 +406,7 @@ def synthesize_sensors(phi, theta, psi, p, q, r, u, v, w, udot, vdot, wdot):
        Gravity points down, which is +z in FRD, so LEVEL & STILL is (0, 0, -9.81)
        in BODY frame - a part reads +1g along whichever axis points up, and FRD z
        points down. This is also the sign JSBSim's own accelerometer model uses
-       (SilResearch 5.3 measured -9.800 against this function's former
+       (measured at -9.800 against this function's former
        +9.789), so the two now agree instead of differing by a sign on Z. If your
        FDM's signs differ, this is the one place to flip.
 
@@ -593,7 +593,7 @@ class _Gates:
     turns stick microseconds into the angle/rate/climb the firmware should be
     closing on. Comparing the FC's own setpoint echo against the FC's own
     estimate would pass a vehicle that is confidently wrong - the same argument
-    KnownIssues 1.16 makes for gating on truth.
+    as gating on truth.
 
     **Every sample counts, not just the last one.** A gate is checked on each
     tick of the hold window, so a bank that holds on average but breaks briefly
@@ -749,7 +749,7 @@ class _Gates:
     def _report_residual(self):
         """Print the FC's own innovation next to the est_* gates it stands in for.
 
-        Not a verdict. This is the calibration KnownIssues 1.16 asks for: the
+        Not a verdict. This is the calibration a truth-free cross-check needs: the
         est_* gates need FDM truth and so exist only here, while this number is
         computed on board and survives to hardware. Reading the two side by side
         over a run where the fault is known to fire is the only way to learn what
@@ -840,7 +840,7 @@ def _wrap180(deg: float) -> float:
 class _Checks:
     """Physics-level invariants, gathered as the run goes.
 
-    Deliberately not a golden trajectory. KnownIssues 1.13 recorded that the
+    Deliberately not a golden trajectory. The
     then-current *rate* loop settled at an unrepeatable attitude, so asserting on
     it produced false regressions. The loop holds an angle now and the reasoning
     has not been re-derived for it - so these stay what is true of any correct
@@ -1138,7 +1138,7 @@ class _Checks:
             fails.append(f"{self.nan} NaN samples")
         if self.gps_nonfinite:
             fails.append(f"FDM position went non-finite on {self.gps_nonfinite} ticks "
-                         f"- the flight model diverged (see KnownIssues 1.14)")
+                         f"- the flight model diverged")
         if self.motor_pinned:
             fails.append(f"motor saturated at 1.000 on {self.motor_pinned} samples")
         if self.motor_max > 1.0 or self.motor_min < 0.0:
@@ -1623,7 +1623,7 @@ def main(argv=None):
         else:
             # Frozen at the initial condition until the FC arms. Otherwise the
             # model spends the ~20 s the attitude estimate needs to settle
-            # integrating ground contact, which KnownIssues records as a route
+            # integrating ground contact, which has been a route
             # to NaN. The FC still gets a valid level-and-still sample stream,
             # which is what lets the filter converge in the first place.
             held = not (fc_armed or not args.hold_until_armed)
@@ -1872,7 +1872,7 @@ def main(argv=None):
         sim_t = tick * dt
         if clock is not None:
             # Every part must have taken its sample before the step starts, or
-            # a sample can slip into the next step (LockstepResearch.md 5.1).
+            # a sample can slip into the next step.
             for s, n in acks_due.items():
                 if len(s.read(n)) != n:
                     raise SystemExit(f"lock-step: an emulated part did not acknowledge its "

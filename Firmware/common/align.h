@@ -10,7 +10,7 @@
  * other, and naming for the physical mounting means every reader has to invert
  * in their head before they can check a matrix against a bench reading. This
  * codebase has already been bitten twice by exactly that step: the Madgwick
- * Euler extraction shipped conjugated (KnownIssues 2.2), and the BMI323 remap
+ * Euler extraction shipped conjugated, and the BMI323 remap
  * enum acquired two swapped names when its comment block was rekeyed from
  * register values to names. So the convention that removes the inversion is
  * worth more than the one that reads more naturally off the PCB. Pick the entry

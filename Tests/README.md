@@ -35,8 +35,8 @@ the encoder there and the decoder here cannot drift apart.
   one-byte-at-a-time delivery), the coordinate and knots→m/s conversions, checksum rejection, and
   that a void RMC or a `fix_quality` 0 GGA is **not** reported as a fix. Golden sentences from
   `Scripts/sim/nmea.py`.
-- **`test_altitude.c`** — the ISA pressure conversion against an **analytic oracle** (SilResearch
-  §5.2), plus the vertical complementary filter: convergence to the measurement, acceleration
+- **`test_altitude.c`** — the ISA pressure conversion against an **analytic oracle**,
+  plus the vertical complementary filter: convergence to the measurement, acceleration
   integration in between, and bias absorption.
 - **`test_align.c`** — the board/sensor alignment composition.
 
@@ -99,5 +99,5 @@ N Tests M Failures 0 Ignored
 
 Neither suite covers the GNC loop end to end. That is the SIL's job — Renode plus JSBSim, driven
 by `board.py renode` and `board.py sim`. A flight plan run (`sim --plan …`) exits 0 or 1 on a set
-of physics invariants, which makes it usable as a coarse regression gate. See `SilResearch.md`
-and the `flapjack-sil-debugging` skill.
+of physics invariants, which makes it usable as a coarse regression gate. See the
+`flapjack-sil-debugging` skill.

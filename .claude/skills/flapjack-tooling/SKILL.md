@@ -67,17 +67,13 @@ virtual time is the only clock: a slow or busy host makes a run take longer but 
 what the FC sees. A Renode that prints `clock : localhost:3345` and then does nothing is waiting
 for the bridge, not hung. The two sides must agree. `--no-lockstep` on **both** gives the old
 wall-clock free-run, which `sim` against a real board always uses. `sim --realtime` caps a
-lock-step run at 1x, for someone watching the GUI or flying its sticks. Design and measurements
-are in `LockstepResearch.md`.
+lock-step run at 1x, for someone watching the GUI or flying its sticks.
 
 Requires a **`--single-core`** build (`renode` refuses a dual-core image, which would otherwise
 hang silently in `main()` waiting for the CM4). Renode itself lives in `Tools/renode/`; the
 platform overlay and machine script are in `Scripts/renode/`. Flags: `--port` (sim link, 4000),
 `--rc-port` (CRSF, 4001), `--monitor-port` (3456), `--ec-port` (lock-step clock, 3345),
 `--no-lockstep`, `--elf` to override, `--gui` for the Renode window.
-
-How the rig works, what it measures and where it lies to you: `SilResearch.md`; every firmware
-issue it found, and the open ones: `KnownIssues.md`.
 
 ### Where to fly: the SIL server first, local as the fallback
 

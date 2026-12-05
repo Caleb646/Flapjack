@@ -29,7 +29,7 @@ an address auto-increment and a data-ready bit to get wrong — so rather than
 inject decoded values at the driver, the bridge pushes physical quantities into
 emulated parts and the firmware reads them back through its real `bmi323`,
 `mmc5983` and `bmp390` drivers over emulated SPI. That put five firmware defects
-on the record for the IMU alone (KnownIssues §2.29–§2.33), and for the baro it
+on the record for the IMU alone, and for the baro it
 puts the 21-byte calibration decode and the compensation polynomial on the
 critical path.
 
@@ -188,8 +188,8 @@ not pinned at 1.000, servos inside ±π/2, FC actually armed — which hold of a
 correct flight whatever the plan. Per-plan criteria live in the plan itself; see
 **Phase-gated plans** below.
 
-> §1.13 records that the attitude a run settles at is not repeatable and is a
-> weak regression signal. That was a property of the **rate** loop it was
+> The attitude a run settles at used to be unrepeatable and a weak regression
+> signal. That was a property of the **rate** loop it was
 > measured on: centred sticks commanded zero rate, so the vehicle kept whatever
 > bank the transient left. `guidance.c` holds an **angle** now — centred means
 > level — so there is a commanded reference to track, which is what phase gates
@@ -255,8 +255,8 @@ express what it asserts.
 
 **The reference comes from the plan, not from the FC.** Comparing the firmware's
 own setpoint echo against its own estimate would pass a vehicle that is
-confidently wrong — the same argument `KnownIssues.md` §1.16 makes for gating on
-FDM truth rather than on `Telemetry.euler`.
+confidently wrong — the same argument as gating on FDM truth
+rather than on `Telemetry.euler`.
 
 **Failures are loud and early.** The first violation prints the instant it
 happens with its phase, plan time, expected and measured values, and the run
@@ -310,9 +310,8 @@ record the spread in a comment — the treatment `ATTITUDE_SETTLE_PKPK_DEG` in
   `fix_quality` 0 GGA is **not** reported as a fix.
 - **The sensor models come from JSBSim.** `SensorBaro.xml` and `SensorGps.xml` are
   vendored into `jsbsim/systems/` from the JSBSim distribution and included by
-  `tiltrotor.xml`. Their `<noise>`/`<bias>`/`<drift_rate>` terms are **on** — see
-  `KnownIssues.md` §3.13 for each value and why. Tune realism **there**, not in
-  `bridge.py`. There is still **no IMU noise model**: the gyro and accel the
+  `tiltrotor.xml`. Their `<noise>`/`<bias>`/`<drift_rate>` terms are **on**.
+  Tune realism **there**, not in `bridge.py`. There is still **no IMU noise model**: the gyro and accel the
   bridge synthesises are exact. `SensorImu.xml` is deliberately **not** used —
   its accelerometer reports the opposite Z sign to this project's convention, and
   its magnetometer disagrees with WMM in both sign and magnitude (32.2 µT against
@@ -320,15 +319,15 @@ record the spread in a comment — the treatment `ATTITUDE_SETTLE_PKPK_DEG` in
 - **The FDM is sized to the real airframe** (0.85 kg, 7 in props, 1000 KV assumed
   on 6S): hover at 50 % throttle, 2:1 thrust-to-weight, tilt verified against
   measured force directions. Thrust comes from `<external_reactions>` rather than
-  JSBSim's propeller model, which diverged — see `SilResearch.md` §6.
+  JSBSim's propeller model, which diverged.
   Inertias are still estimates, and `ROTOR_TMAX` (1.874 lbf per rotor) is the one
   number to replace with thrust-stand data.
 - **Forward flight is approximated** by a thrust-vs-airspeed table rather than
   blade-element physics. Fine for hover and low-speed control work; revisit before
   trusting cruise or transition results.
 - **The gains are provisional.** The stack flies closed-loop, but the tune is
-  fitted to an estimated rotor height and unmeasured servo dynamics — see
-  `KnownIssues.md` §1.9. `roll_pitch.yaml` still departs (§1.14); `hover`,
+  fitted to an estimated rotor height and unmeasured servo dynamics.
+  `roll_pitch.yaml` still departs; `hover`,
   `yaw_step` and `alt_hold` pass.
 
 ---
@@ -356,7 +355,7 @@ runs** rather than re-attaching the bridge: a gap in the sensor stream hands
 `Nav_Update` one enormous `dt`, which throws the attitude estimate and costs
 several seconds of recovery.
 
-Measured behaviour (see `SilResearch.md` §3):
+Measured behaviour:
 
 - Renode tracks wall clock **1.00x** under load, so the bridge's real-time pacing
   is correct as-is.
@@ -367,5 +366,5 @@ Measured behaviour (see `SilResearch.md` §3):
 The FC arms itself: `bridge.py` holds throttle low with the switch up after
 `--arm-delay` (2.0 s) and waits for `Telemetry.armed`. The interlock that decides
 when is in the firmware, not the bridge — the estimate must be converged and
-still for 3 s (`KnownIssues.md` §2.13) — so arming lands anywhere from ~3 s to
-~24 s in. Ground start and landing are fine; the gear no longer diverges (§3.4).
+still for 3 s — so arming lands anywhere from ~3 s to
+~24 s in. Ground start and landing are fine; the gear no longer diverges.

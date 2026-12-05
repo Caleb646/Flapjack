@@ -100,7 +100,7 @@ reference flight:
 The sim link now uses `Scripts/renode/SyncSocketTerminal.cs` instead of Renode's
 `ServerSocketTerminal`. The stock terminal sends from a writer thread that busy-polls for 60 ms
 after each byte. The FC transmits every step, so that thread never rested: it cost each flight
-a core, and under full load it fell behind and broke exact repeatability (LockstepResearch §9.1).
+a core, and under full load it fell behind and broke exact repeatability.
 With the sync terminal, flights repeat exactly at any load measured, and `CPUS_PER_RUN=1` gives
 ~1.4× the throughput of the default 2 (16 flights in 48 s, against 8 in ~34 s).
 

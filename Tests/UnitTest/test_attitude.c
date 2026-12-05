@@ -4,7 +4,7 @@
  * MadgwickFilter_t.accelTrust is how nav.c tells the filter that the
  * accelerometer may not be a gravity reference this iteration - it holds when
  * there is no GPS velocity to subtract the vehicle's own translation with
- * (KnownIssues 1.20, CFG_NAV_ACCEL_TRUST_UNAIDED).
+ * (CFG_NAV_ACCEL_TRUST_UNAIDED).
  *
  * It is pinned here rather than in the SIL for two reasons. The SIL cannot
  * reach the path at all - every settle-probe run has a GPS fix throughout, so

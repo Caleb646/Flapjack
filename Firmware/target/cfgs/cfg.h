@@ -71,8 +71,8 @@
  * reference implementation at typical in-flight error". Both halves are wrong.
  *
  *   The comparison. Kp 0.25 is 14.3 deg/s per unit sin(error), so Betaflight
- *   corrects at 0.25 deg/s at 1 deg but 2.9 deg/s at 11.5 deg - the error 1.20
- *   actually measures. At that error Betaflight is roughly TWICE as
+ *   corrects at 0.25 deg/s at 1 deg but 2.9 deg/s at 11.5 deg - the error
+ *   measured while translating. At that error Betaflight is roughly TWICE as
  *   accel-trusting as this filter, not less. The two curves cross near 5 deg,
  *   which is the only place the old claim held.
  *
@@ -80,7 +80,7 @@
  *   vertical; it does not choose where that vertical is. Both filters have the
  *   same fixed point - estimated up aligned with measured specific force - so
  *   in trim the estimate ends up there at ANY gain. That is why 5.0 -> 1.4
- *   slowed 1.20 without removing it, and why no further cut will.
+ *   slowed the translation error without removing it, and why no further cut will.
  *
  * Moving the fixed point is what CFG_NAV_TRANS_ACCEL_* below does. Beta is now
  * just a convergence-rate knob again, and with the reference corrected there is
@@ -102,7 +102,7 @@
  * is. Both this filter and Betaflight's Mahony have the same fixed point -
  * estimated up aligned with measured specific force - so in trim the estimate
  * ends up wherever the accel points, at any gain. That is why cutting beta
- * 5.0 -> 1.4 slowed KnownIssues 1.20 without removing it, and why no further
+ * 5.0 -> 1.4 slowed the error without removing it, and why no further
  * cut will. The fix has to move the fixed point: subtract the vehicle's own
  * translational acceleration so what is left really is gravity.
  *
@@ -119,8 +119,8 @@
  *
  * THE GAINS are the standard critically-damped pair for a time constant T:
  * kVel = 2/T, kBias = 1/T^2, with T = 2 s - long enough to average the
- * receiver's noise, short enough to track the seconds-scale transient 1.20
- * lives in. kPos only trims position and is deliberately slack; nothing flies
+ * receiver's noise, short enough to track the seconds-scale transient the
+ * error lives in. kPos only trims position and is deliberately slack; nothing flies
  * on position yet.
  *
  * MAX_BIAS is far larger than the vertical filter's 2.0, and for a different
@@ -154,7 +154,7 @@
 #define CFG_NAV_HORIZ_AID_MIN_SPEED_MPS      1.0F
 
 /*
- * The translational-acceleration correction for KnownIssues 1.20, differenced
+ * The translational-acceleration correction for that error, differenced
  * from the GPS velocity.
  *
  * WHY NOT THE HORIZONTAL FILTER'S BIAS, which is smoother and right there.
@@ -207,20 +207,22 @@
  * cannot be made into one. Without an independent velocity source there is no
  * signal on this vehicle that separates "the accelerometer is pointing at a
  * false vertical because we are translating" from "the accelerometer is right
- * and the estimate has drifted" - that is exactly what KnownIssues 1.16 says,
- * and it is why the residual monitor in nav.c is a monitor rather than a gate.
+ * and the estimate has drifted" - and that is
+ * why the residual monitor in nav.c is a monitor rather than a gate.
  * The two want opposite responses and the number below picks a point between
  * them for the whole flight:
  *
- *   toward 0   the estimate coasts on the gyro. 1.20 shrinks, and any real
- *              attitude error - bias, the 1.21 yaw scale error, a knock -
- *              persists longer because nothing is pulling it back.
- *   toward 1   the accelerometer keeps its authority, and so does 1.20.
+ *   toward 0   the estimate coasts on the gyro. The translation error
+ *              shrinks, and any real attitude error - bias, a yaw scale
+ *              error, a knock - persists longer because nothing is pulling
+ *              it back.
+ *   toward 1   the accelerometer keeps its authority, and so does the
+ *              translation error.
  *
  * Rejected on the way here: gating on the residual itself. It reads large in
  * both cases, so suppressing on it would freeze a genuinely wrong estimate
  * precisely when it most needs correcting. A gyro-rate term was rejected too -
- * it addresses 1.21's rotation-scale error, not this one.
+ * it addresses a rotation-scale error, not this one.
  *
  * 0.5 is a STARTING POINT, not a measured value. Halving beta halves the rate
  * the estimate is dragged at, which is the only thing it is claimed to do.
@@ -333,7 +335,6 @@
  * anything above 400 Hz has already aliased into the band by the time any
  * software sees it - no filter here or in imu.c can undo that. Fixing it means
  * raising the ODR above the loop rate, which is a sensor-layer change.
- * See ControlResearch.md 2.4.
  *
  * Measured on the host against the same JSBSim tiltrotor the gains were swept
  * on, with gyro noise injected at the READING (the FDM state stays clean, which
@@ -354,7 +355,7 @@
  *
  * Do NOT read that table as "lower is better". Settling barely moves across the
  * whole range because neither the FDM nor the host replica has any actuator
- * dynamics (KnownIssues 1.9), so neither can charge a filter for phase lag - and
+ * dynamics, so neither can charge a filter for phase lag - and
  * lag is what a low cutoff spends. A PT1 lags by atan(f/fc): 4.8 deg at 5 Hz
  * here, but 9.5 deg at 30 Hz and 14 deg at 20 Hz, and real servo lag adds to it.
  * 60 Hz takes most of the available noise rejection while leaving the phase

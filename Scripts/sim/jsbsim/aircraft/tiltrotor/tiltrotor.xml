@@ -177,7 +177,7 @@
       discontinuity at Nyquist, into a rotational plant of ixx = 0.012 kg*m^2.
       JSBSim's integrator answered that with angular accelerations 6-13x beyond
       anything the actuators can physically produce, and the model ran away to
-      NaN (KnownIssues 1.14). A real servo cannot do that, and now neither can
+      NaN. A real servo cannot do that, and now neither can
       this one.
 
       rate_limit is the dominant term and the one that matters: 10.5 rad/s is

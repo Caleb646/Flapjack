@@ -128,7 +128,7 @@ namespace Antmicro.Renode.Peripherals.Sensors
                         // just queued land at the start of the step it was pushed
                         // for. Without it, a slow receive thread lets a sample slip
                         // into the next step and share it with the next one, and the
-                        // FC loses a control iteration (LockstepResearch.md 5.1). A
+                        // FC loses a control iteration. A
                         // free-running bridge discards these.
                         stream.WriteByte(AckByte);
                     }

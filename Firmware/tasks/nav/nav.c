@@ -230,7 +230,7 @@ STATIC void Nav_HorizontalAccelNed (Vec4f const* pQuat, Vec3f const* pAccel, flo
  * Remove the vehicle's own translational acceleration from the specific force,
  * leaving what the accelerometer would read if it were only feeling gravity.
  *
- * THE FAULT THIS EXISTS FOR (KnownIssues 1.20). An accelerometer cannot
+ * THE FAULT THIS EXISTS FOR. An accelerometer cannot
  * separate gravity from acceleration. For a rotorcraft the specific force
  * points along the thrust axis whatever the attitude, so a translating vehicle
  * presents an apparent vertical rotated away from the real one - at very nearly
@@ -274,8 +274,8 @@ STATIC inline void Nav_RemoveTranslation (Vec4f const* pQuat, Vec3f* pAccel, flo
  * is, in degrees. Zero when the two agree.
  *
  * This is the estimator's own innovation, and on hardware it is the ONLY
- * cross-check on the attitude that exists. KnownIssues 1.16 is the standing
- * version of that problem: the SIL's est_* gates work only because they have
+ * cross-check on the attitude that exists. The SIL's est_* gates work only
+ * because they have
  * FDM truth to compare against, and a real vehicle has no truth signal, so an
  * estimator that is confidently wrong is undetectable in flight. This does not
  * make it detectable either - it cannot separate "the accel is lying" from
@@ -283,7 +283,7 @@ STATIC inline void Nav_RemoveTranslation (Vec4f const* pQuat, Vec3f* pAccel, flo
  * either of them happens.
  *
  * It is DIRECTIONAL, which MadgwickFilter_AccelUsable's magnitude band is not,
- * and that is the whole point: 1.20's error is a rotation of the apparent
+ * and that is the whole point: the translation error rotates the apparent
  * vertical at very nearly 1 g, so it passes the band untouched while showing
  * up here in full.
  *
@@ -318,8 +318,8 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
      * error 3.9e-3 deg, one sqrtf and three multiply-adds.
      *
      * That is a cost argument, not a measured one, and it cannot be measured in
-     * the SIL: the same binary there varies by 4.5x run to run under host load
-     * (KnownIssues 1.17). Bench it if it ever needs to be a number.
+     * the SIL: the same binary there varies by 4.5x run to run under host load.
+     * Bench it if it ever needs to be a number.
      */
     float xa     = fabsf (cosAngle);
     float approx = sqrtf (1.0F - xa) *

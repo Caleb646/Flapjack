@@ -4,8 +4,8 @@
 // Renode's ServerSocketTerminal queues every byte the UART transmits and sends
 // it from a writer thread, which busy-polls that queue for 60 ms after each wake
 // (SocketServerProvider.MaxReadThreadPoolingTimeMs). The FC transmits on USART1
-// every control step, so that thread never rests. Two consequences for the SIL
-// (LockstepResearch.md 9.1):
+// every control step, so that thread never rests. Two consequences for the
+// SIL:
 //
 //   - it costs every flight a host core, and at one core per flight the run
 //     slows ~25x while the emulation, the bridge and the spinner share it;

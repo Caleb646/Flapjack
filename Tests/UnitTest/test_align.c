@@ -12,7 +12,7 @@
  * det = +1 is the load-bearing assertion. A signed axis permutation with
  * det = -1 is a reflection, and a reflection inverts the sense of every rotation
  * about a mirrored axis - which corrupts the gyro while leaving the
- * accelerometer looking fine. That is the shape of KnownIssues 2.2, and it is
+ * accelerometer looking fine. That is the shape of a past attitude inversion, and it is
  * the failure this enum exists to make unrepresentable.
  */
 

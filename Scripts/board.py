@@ -721,7 +721,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
         # Without AdvanceImmediately Renode still holds virtual time at or below
         # wall-clock inside each RunFor (measured 0.94x), and time spent in WFI is
         # waited out rather than skipped - so the bridge would not be the only
-        # thing pacing the run. LockstepResearch.md 2.2.
+        # thing pacing the run.
         monitor_cmds += "; " + "; ".join([
             "emulation SetGlobalAdvanceImmediately true",
             f'emulation CreateExternalControlServer "sil" {args.ec_port}',

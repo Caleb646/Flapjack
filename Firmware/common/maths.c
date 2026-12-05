@@ -12,7 +12,7 @@ float clipf32 (float v, float lower, float upper) {
      * this target lands on 0. A 0 us pulse width is -1.5x full travel, i.e. a
      * servo commanded 135 deg past its own mechanical stop; that exact value
      * (-2.356 rad) is what showed up in the SIL when the flight model diverged
-     * and fed NaN back to the FC (KnownIssues 1.14).
+     * and fed NaN back to the FC.
      *
      * NaN clamps to `lower` because that is the cheapest way to restore the
      * range guarantee, NOT because full negative deflection is a good failsafe.

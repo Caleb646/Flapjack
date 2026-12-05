@@ -265,8 +265,8 @@ void Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint
          * clip is NOT the desaturation - it is the NaN guard. A NaN mix survives
          * both the max scan (every comparison against it is false) and the
          * multiply, and clipf32 is what keeps it from reaching the pulse-width
-         * cast; see the NaN note on clipf32 itself, and KnownIssues 1.14 and
-         * 2.25. Removing it as redundant restores that bug. */
+         * cast; see the NaN note on clipf32 itself. Removing it as redundant
+         * restores that bug. */
         float travel = clipf32 (mixedInputs[i] * scale, -pMixer->servoTravelLimit,
                                 pMixer->servoTravelLimit);
 

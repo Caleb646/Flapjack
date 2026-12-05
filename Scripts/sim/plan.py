@@ -108,8 +108,8 @@ CLIMB_STICK_DEADBAND = 0.05     # CFG_ALT_HOLD_STICK_DEADBAND, on the NORMALISED
 #     the drift checks, and they are the only reason a long phase is worth
 #     flying: nothing a 20 s hold does can express them.
 #   estimate   - the FC's OWN attitude estimate against FDM truth, per sample.
-#     Nothing else in the rig compares those two, which is what KnownIssues 1.16
-#     is about: every other attitude gate is on truth precisely because an
+#     Nothing else in the rig compares those two, and every other attitude gate
+#     is on truth precisely because an
 #     estimate checked against itself passes while the vehicle is somewhere else.
 #     These close that loop directly. On hardware there is no truth signal, so
 #     this class of fault is only ever visible here.
@@ -125,8 +125,8 @@ def commanded(channels) -> dict:
     This is the reference half of every `target: cmd` gate, and it is computed
     from the PLAN rather than read back from the FC on purpose: a reference
     derived from the thing under test cannot catch the thing under test being
-    wrong (KnownIssues 1.16 makes the same argument for gating on FDM truth
-    rather than on Telemetry.euler).
+    wrong (the same argument as gating on FDM truth rather than on
+    Telemetry.euler).
     """
     roll_n = (channels[CHANNELS["roll"]] - 1500.0) / 500.0
     pitch_n = (1500.0 - channels[CHANNELS["pitch"]]) / 500.0   # forward (high) = nose down

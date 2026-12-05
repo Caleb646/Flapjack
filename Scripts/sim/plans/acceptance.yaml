@@ -22,7 +22,7 @@
 # WHY THE BANKED PHASES ARE SHORT. There is no position loop, so a held bank is
 # a held lateral acceleration and speed builds for as long as the stick is over.
 # A 30 s bank would leave the vehicle fast enough to be flying the unvalidated
-# part of tiltrotor.xml's envelope (SilResearch 6), and a departure there is a
+# part of tiltrotor.xml's envelope, and a departure there is a
 # flight-model artifact, not a firmware regression - exactly the false failure
 # that teaches people to ignore red. 12 s holds, alternating direction, keep the
 # speed bounded. Duration comes from `long_trim_hold`, where the vehicle is
@@ -34,7 +34,7 @@
 #
 # THE est_* GATES ARE THE ONLY CALIBRATED ONES. They compare the FC's own
 # attitude estimate against FDM truth - the one comparison nothing else in the
-# rig makes, and the reason KnownIssues 1.16's failure class was invisible until
+# rig makes, and the reason a confidently wrong estimator was invisible until
 # now. 3.0 deg comes from five runs of the settle probe:
 #
 #   not translating   liftoff / hover      roll err 0.00 deg in 5 of 5 runs,
@@ -169,7 +169,7 @@ phases:
       est_yaw_deg:   {tol: 5.0}
 
   # Pitch gets looser tolerances than roll on purpose: CFG_ANGLE_PITCH_P is 2.0
-  # against roll's 4.0 because KnownIssues 1.9 measures pitch as the slow axis at
+  # against roll's 4.0 because pitch measured as the slow axis at
   # ~2.8x lower plant gain. Holding pitch to roll's tolerance would fail the tune
   # rather than a regression in it. Tighten these once the airframe is measured.
   - name: descend_in_pitch_down
@@ -239,7 +239,7 @@ phases:
   # The long-duration check. Sticks centred, nothing commanded, for 150 s - the
   # only phase whose gates a short plan structurally cannot express. Drift here
   # is the signature of a slow accumulation: a leaking integrator, a datum that
-  # walks, a filter fed the wrong dt (KnownIssues 1.18).
+  # walks, a filter fed the wrong dt.
   #
   # heading_drift_dps is deliberately present even though nothing holds heading:
   # yaw is a rate loop, so a centred yaw stick commands zero rate and a heading
@@ -258,7 +258,7 @@ phases:
       est_yaw_deg:   {tol: 5.0}
 
   # Ends airborne on purpose. Touchdown is gear interaction, which is the FDM's
-  # weakest area (KnownIssues 3.4) and says nothing about the control loop.
+  # weakest area and says nothing about the control loop.
   - name: descend
     set:    {throttle: 1200}                 # -0.6 m/s
     settle: 3.0
