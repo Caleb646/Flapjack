@@ -351,9 +351,13 @@ USART3 it needed no Renode work beyond a frequency pin — it is a real
 off and `Gps_Task` simply never sees a fix, and the GPS checks stay silent.
 
 `renode` takes the place of `flash`; it blocks until Ctrl-C. **Restart it between
-runs** rather than re-attaching the bridge: a gap in the sensor stream hands
-`Nav_Update` one enormous `dt`, which throws the attitude estimate and costs
-several seconds of recovery.
+runs** rather than re-attaching the bridge. A new bridge starts JSBSim from its
+initial condition, but the FC keeps everything from the last flight: its attitude
+estimate, the baro datum it took at boot and the GPS origin it took at its first
+fix. It would start the run believing it is wherever the last one ended. In a
+`--no-lockstep` run there is a second reason: Renode keeps running while no bridge
+is attached, so the gap in the sensor stream hands `Nav_Update` one enormous `dt`.
+A lock-stepped Renode stays paused instead.
 
 Timing is **lock-stepped** to Renode's virtual clock:
 
