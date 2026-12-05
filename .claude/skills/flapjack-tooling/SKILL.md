@@ -129,12 +129,11 @@ failed; 4 = it refused to wipe a non-mirror directory), so report it and do not 
 horizontal position error read about 1 m higher on the secondary server than on the laptop
 (3.6-4.0 m against 2.4-2.8 m), not because of jsbsim or the compiler. A before/after comparison
 belongs on one rig: pin it with `FLAPJACK_SIL_HOST=<host>` so failover cannot split it.
-On one rig, lock-stepped flights repeat exactly while the server has cores to spare: two or
-three at once produced identical logs. With every core in use (8 flights × 2 cores on the
-primary), 6 of 8 flights differed by about 1 cm of nav error, because Renode's UART writer
-thread falls behind (LockstepResearch §9). So a before/after pair is fair at `-j 3` or lower;
-at full load, treat differences under a few cm as noise. Leave `CPUS_PER_RUN` at 2: at 1 core
-a flight runs ~25× slower. Free-run (`--no-lockstep`) flights still need several runs per side.
+On one rig, lock-stepped flights repeat exactly, even with every core in use: 8 flights × 2
+cores and 16 × 1 core all produced logs identical to a reference flight. One flight on each side
+of a change is therefore a fair comparison, and any difference comes from the change.
+`CPUS_PER_RUN=1 bash Scripts/sil/remote.sh run ...` is the faster way to fly many plans (~1.4×
+the default's throughput). Free-run (`--no-lockstep`) flights still need several runs per side.
 
 **Debugging a GNC bug rather than running a command?** Use the **flapjack-sil-debugging** skill:
 getting observability out of a `-D sim` build, isolating firmware faults

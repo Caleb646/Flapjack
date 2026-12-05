@@ -299,8 +299,21 @@ step, so the thread spins without pause. This one thread explains both results:
   flushed a step's bytes when `RunFor` returns. The bridge then applies those actuator frames one
   tick late.
 
-**Fix, not built:** a terminal of our own for USART1, loaded with `include` like the sensor
-models. It would write each byte to the socket synchronously from the emulation thread, with no
-queue and no spinning thread. All of a step's output would then be sent before `RunFor` returns,
-and each flight would stop burning a core. It needs ~60–100 lines of C#. The bridge's shell
-commands (`--send-pid`) still have to reach the FC on the same connection.
+**Fix, built: `Scripts/renode/SyncSocketTerminal.cs`.** It's a `BackendTerminal` that writes
+each byte to the socket inside `WriteChar`, which the UART calls on the emulation thread. There's
+no queue and no writer thread. Inbound bytes (the bridge's shell commands) still go through
+`CallCharReceived`. `board.py renode` creates it for the sim link with
+`emulation CreateSyncSocketTerminal`. RC and GPS keep the stock terminal, because the FC transmits
+on them only in one-off bursts. Same server, same plan:
+
+| Sim-link terminal | Load | Wall per flight | Batch | Identical |
+|---|---|---|---|---|
+| stock | 8 × 2 cores | 22–29 s | 34 s | 2 of 8 |
+| stock | 16 × 1 core | 621–646 s | 652 s | 16 of 16 |
+| sync | 8 × 2 cores | 25–31 s | ~34 s | **8 of 8** |
+| sync | 16 × 1 core | 28–42 s | **48 s** | **16 of 16** |
+
+Flights now repeat exactly at full load, and one core per flight became the faster setting:
+~3 s of batch time per flight, against ~4.25 s at two cores. The cost is back-pressure. A
+client that stays connected but stops reading eventually stalls the emulation, where the stock
+terminal would have queued without bound.

@@ -87,23 +87,22 @@ takes longer and still runs at exactly 400 Hz. Each flight is pinned to `CPUS_PE
 its own (default 2), and `-j` defaults to `nproc / CPUS_PER_RUN`. `sil.sh` refuses a `-j` that
 would share cores. `remote.sh` forwards `CPUS_PER_RUN`.
 
-**Keep the default of 2.** Measured on the primary (16 vCPU), 23.6 s `hover`:
+Measured on the primary (16 vCPU), 23.6 s `hover`, every flight compared line by line against a
+reference flight:
 
-| `CPUS_PER_RUN` | Flights at once | Wall per flight | Batch wall | Identical to reference |
-|---|---|---|---|---|
-| 2 | 3 | ~18 s | — | 2 of 2 |
-| 2 | 8 (full) | 22–29 s | 34 s | 2 of 8 |
-| 1 | 16 (full) | 621–646 s | 652 s | 16 of 16 |
+| Sim-link terminal | `CPUS_PER_RUN` | Flights at once | Wall per flight | Batch wall | Identical |
+|---|---|---|---|---|---|
+| Renode's stock terminal | 2 | 8 (full) | 22–29 s | 34 s | 2 of 8 |
+| Renode's stock terminal | 1 | 16 (full) | 621–646 s | 652 s | 16 of 16 |
+| `SyncSocketTerminal` | 2 | 8 (full) | 25–31 s | ~34 s | **8 of 8** |
+| `SyncSocketTerminal` | 1 | 16 (full) | 28–42 s | **48 s** | **16 of 16** |
 
-One core per flight runs ~25× slower, so 16 flights take 19× longer than 8 on two cores. Renode's
-`ServerSocketTerminal` sends from a writer thread that busy-polls for 60 ms after each byte, and
-the FC transmits every step, so that thread is effectively always running. It needs a core of
-its own (LockstepResearch §9).
-
-**Full load costs exact repeatability, but not validity.** At 8 × 2 cores, 6 of 8 flights
-differed from the reference by 1 cm of nav error or 0.01 m/s of climb rate. The cause is the
-same writer thread falling behind: part of a step's output reaches the bridge a tick late. Every
-flight still ran at 400 Hz with 8002 actuator frames.
+The sim link now uses `Scripts/renode/SyncSocketTerminal.cs` instead of Renode's
+`ServerSocketTerminal`. The stock terminal sends from a writer thread that busy-polls for 60 ms
+after each byte. The FC transmits every step, so that thread never rested: it cost each flight
+a core, and under full load it fell behind and broke exact repeatability (LockstepResearch §9.1).
+With the sync terminal, flights repeat exactly at any load measured, and `CPUS_PER_RUN=1` gives
+~1.4× the throughput of the default 2 (16 flights in 48 s, against 8 in ~34 s).
 
 A `-- --no-lockstep` run free-runs against wall-clock as all runs used to. It needs those whole
 cores: measured on a 4-vCPU VM (i7-7700K host), two at once held 379-398 Hz against 400 nominal.

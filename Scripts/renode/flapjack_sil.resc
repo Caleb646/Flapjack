@@ -49,6 +49,10 @@ include $ORIGIN/SamplePushListener.cs
 include $ORIGIN/BMI323.cs
 include $ORIGIN/MMC5983.cs
 include $ORIGIN/BMP390.cs
+# Not a peripheral: the sim-link terminal, which callers create with
+# `emulation CreateSyncSocketTerminal`. See the file for why the stock
+# ServerSocketTerminal is not used for that UART.
+include $ORIGIN/SyncSocketTerminal.cs
 
 machine LoadPlatformDescription $ORIGIN/flapjack_h7_cm7.repl
 

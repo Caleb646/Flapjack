@@ -696,10 +696,21 @@ def cmd_renode(args: argparse.Namespace) -> None:
     # usart2 is the GPS UART, carrying real NMEA sentences to Gps_Task. The three
     # sensor sockets are not wired here - they belong to the emulated parts, and
     # flapjack_h7_cm7.repl opens them with their `port:` properties.
+    #
+    # The sim link gets SyncSocketTerminal (Scripts/renode/) rather than the
+    # stock terminal: it sends on the emulation thread, so every byte of a
+    # lock-step tick is out before the tick ends, and it burns no host core on a
+    # busy-polling writer thread. RC and GPS keep the stock terminal: the FC
+    # transmits on them only in one-off bursts (gps.c's UBX config, crsf.c's
+    # bind frame), so their writer threads spin for 60 ms now and then, not
+    # every tick.
+    #
+    # usart1 must match SERIAL_LINK_UART in the target header; moving it also
+    # needs that UART's `frequency:` pinned in flapjack_h7_cm7.repl.
     monitor_cmds = "; ".join([
         f"$bin=@{elf.resolve().as_posix()}",
         f"i @{RENODE_SCRIPT.resolve().as_posix()}",
-        f'emulation CreateServerSocketTerminal {args.port} "simlink" false',
+        f'emulation CreateSyncSocketTerminal {args.port} "simlink"',
         "connector Connect sysbus.usart1 simlink",
         f'emulation CreateServerSocketTerminal {args.rc_port} "rclink" false',
         "connector Connect sysbus.usart3 rclink",

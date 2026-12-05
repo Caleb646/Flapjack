@@ -542,10 +542,10 @@ thrust-stand data.
 - **Lock-step is implemented, and runs repeat exactly on one rig.** The bridge steps Renode
   over External Control (`Scripts/link/renode_ec.py`), and waits for each emulated part to ack
   its sample before every step. Two identical `hover` flights produced identical logs
-  (LockstepResearch §9). Under full server load they differ by about 1 cm, because Renode's
-  socket terminal writes USART1 from an asynchronous, busy-polling thread (§9.1).
-- **Golden trajectories are not implemented.** They need a synchronous USART1 terminal, or
-  flights kept below full load, and must be recorded per rig. KnownIssues §4.13.
+  (LockstepResearch §9). They still repeat exactly at full server load, because the sim link
+  now uses `SyncSocketTerminal`, which sends on the emulation thread (§9.1).
+- **Golden trajectories are not implemented, and nothing blocks them.** Record them per rig.
+  KnownIssues §4.13.
 - **No gyro or accel noise model** (§4). The highest-value addition to the rig.
 - **Native host SIL was evaluated and set aside.** Renode runs the real ARM binary against the
   ARM_CM7 port already vendored, so the FreeRTOS MSVC-MingW port is not needed. Reconsider only if

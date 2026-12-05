@@ -1545,15 +1545,12 @@ over External Control, so the bridge and the FC's `vTaskDelay` tasks share one c
 earlier "±1 RC frame of jitter" budget assumed a wall-clock bridge and no longer applies.
 An ack barrier on the sample sockets closed the last race (LockstepResearch §5.1).
 
-**Reproducibility: solved on one rig, as long as it isn't fully loaded.** Two or three
-lock-stepped `hover` flights on `flapjack-sil-primary` produce identical logs: same actuator
-frame count, same echo counts, same nav errors to the centimetre (LockstepResearch §9). With every
-core in use, 6 of 8 flights differed by about 1 cm. Renode's `ServerSocketTerminal` sends from an
-asynchronous writer thread, which then falls behind (LockstepResearch §9.1).
-
-A golden-trajectory gate needs two things first: a synchronous USART1 terminal, or flights run
-well below full load. It also needs recording per rig, because the laptop and the server are not
-known to agree with each other.
+**Reproducibility: solved on one rig, at full load.** With a synchronous sim-link terminal
+(`Scripts/renode/SyncSocketTerminal.cs`), every lock-stepped `hover` flown on
+`flapjack-sil-primary` produced the same log, at 8 × 2 cores and at 16 × 1 core: same actuator
+frame count, same echo counts, same nav errors to the centimetre (LockstepResearch §9.1). What's
+left for this entry is the golden-trajectory gate itself. Record it per rig, because the laptop
+and the server are not known to agree with each other.
 
 ### 4.14 Two timeout paths are unreachable in both test environments **SIL**
 
