@@ -122,3 +122,10 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+# Temporary research and handoff notes, kept local only
+/SilResearch.md
+/ControlResearch.md
+/LockstepResearch.md
+/KnownIssues.md
+/HANDOFF_V3_JLCPCB.md
+/Firmware/DATA_FLOW.md
