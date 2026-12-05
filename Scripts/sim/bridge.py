@@ -858,6 +858,9 @@ class _Checks:
         self.servo_min, self.servo_max = 1e9, -1e9
         self.alt_min, self.alt_max = 1e9, -1e9
         self.motor_pinned = 0
+        # Latest h-agl, from state(). None until the first tick, which counts as
+        # on the gear.
+        self.alt_agl_ft = None
         self.samples = 0
         # Truth attitude while ARMED, in degrees. The window holds the tail of the
         # run so report() can measure whether it ever stopped moving.
@@ -946,7 +949,13 @@ class _Checks:
                 continue
             self.motor_min = min(self.motor_min, v)
             self.motor_max = max(self.motor_max, v)
-            if v >= 0.999:
+            # Airborne only, as for attitude (ATTITUDE_AIRBORNE_FT). A climb
+            # demanded from the gear pins both motors for ~20 ms while the
+            # vehicle settles into it, and full thrust there costs no control
+            # authority. Acceptance's liftoff did exactly that, every run.
+            airborne = (self.alt_agl_ft is not None
+                        and self.alt_agl_ft >= ATTITUDE_AIRBORNE_FT)
+            if v >= 0.999 and airborne:
                 self.motor_pinned += 1
 
     def servos(self, values):
@@ -1101,6 +1110,7 @@ class _Checks:
 
     def state(self, alt, euler, armed=False, sim_t=0.0):
         self.samples += 1
+        self.alt_agl_ft = alt
         # Control only writes outputs while armed (Control_Task), so the rate
         # window opens at arming. Timing from tick 0 charged the boot and the
         # attitude settle to the loop: a lock-stepped hover at exactly 400 Hz read

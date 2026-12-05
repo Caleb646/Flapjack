@@ -184,7 +184,7 @@ is exact, where wall-clock pacing would move the sticks around under host load.
 
 When the plan ends the bridge prints a check summary and exits **0 (pass) or
 1 (fail)**. The checks are physics invariants — no NaN, motors inside [0,1] and
-not pinned at 1.000, servos inside ±π/2, FC actually armed — which hold of any
+not pinned at 1.000 once airborne, servos inside ±π/2, FC actually armed — which hold of any
 correct flight whatever the plan. Per-plan criteria live in the plan itself; see
 **Phase-gated plans** below.
 
