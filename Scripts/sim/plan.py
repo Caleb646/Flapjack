@@ -104,6 +104,9 @@ CLIMB_STICK_DEADBAND = 0.05     # CFG_ALT_HOLD_STICK_DEADBAND, on the NORMALISED
 #     holds on average but breaks briefly still fails. This is what makes
 #     "maintains the climb AND the roll" a real assertion rather than an
 #     end-state comparison.
+#     climb_mps is the exception in what it samples: a 1 s moving average of
+#     climb rate (CLIMB_GATE_AVG_S in bridge.py), because the raw value is
+#     dominated by zero-mean jitter.
 #   summary    - one number per phase, measured across the whole hold. These are
 #     the drift checks, and they are the only reason a long phase is worth
 #     flying: nothing a 20 s hold does can express them.

@@ -245,7 +245,7 @@ perfectly.
 |---|---|---|
 | `roll_deg`, `pitch_deg` | FDM truth euler | per-sample |
 | `yaw_rate_dps` | FDM truth body rate | per-sample |
-| `climb_mps` | FDM `h-dot` | per-sample |
+| `climb_mps` | FDM `h-dot`, 1 s moving average | per-sample |
 | `alt_drift_m` | altitude change across the hold | per-phase |
 | `heading_drift_dps` | heading change ÷ hold length | per-phase |
 

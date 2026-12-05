@@ -579,6 +579,16 @@ def rc_channels(throttle_norm: float, armed: bool) -> list:
     return ch
 
 
+# climb_mps is checked on a moving average of truth climb rate, not the raw
+# sample. The altitude loop chases baro noise through the estimate, so true
+# climb rate carries ~0.06 m/s sigma of zero-mean jitter in every hold. Raw, a
+# 0.20 limit sat at that noise's tail and passed or failed by luck (0.199-0.204
+# on one seed); widened past the tail it would pass a climb 30% slow. A 1 s
+# average keeps the gate on tracking. The window runs across the settle into
+# the hold, so it is full from the first hold sample.
+CLIMB_GATE_AVG_S = 1.0
+
+
 class _Gates:
     """Per-phase PASS/FAIL criteria, evaluated against FDM TRUTH as the run goes.
 
@@ -622,6 +632,8 @@ class _Gates:
         self.cur = None              # phase being flown
         self.entry = None            # (alt_m, heading_deg, plan_t) at hold entry
         self.last = None             # most recent truth sample within the hold
+        self.climb_buf = collections.deque()   # (plan_t, climb) in the last CLIMB_GATE_AVG_S
+        self.climb_sum = 0.0
         # phase name -> gate name -> accumulator
         self.acc = {}
         # Per-phase max of the FC's own innovation (Telemetry.nav_accel_residual_deg).
@@ -680,6 +692,13 @@ class _Gates:
         if ph is not self.cur:
             self._close()
             self.cur, self.entry, self.last = ph, None, None
+            self.climb_buf.clear()
+            self.climb_sum = 0.0
+
+        self.climb_buf.append((plan_t, truth["climb_mps"]))
+        self.climb_sum += truth["climb_mps"]
+        while self.climb_buf[0][0] <= plan_t - CLIMB_GATE_AVG_S:
+            self.climb_sum -= self.climb_buf.popleft()[1]
 
         if self.trace is not None and ph is not None:
             c = planlib.commanded(channels)
@@ -722,7 +741,10 @@ class _Gates:
                 err = abs(_wrap180(actual - target))
             else:
                 target = cmd[name] if gate.target == "cmd" else gate.target
-                actual = truth[name]
+                if name == "climb_mps":
+                    actual = self.climb_sum / len(self.climb_buf)
+                else:
+                    actual = truth[name]
                 err = abs(actual - target)
             self.acc[ph.name][name]["n"] += 1
             self._violate(ph.name, name, plan_t, target, actual, err, gate.tol)
@@ -1380,6 +1402,10 @@ def main(argv=None):
                          "holds only one assembled sentence, so a burst would lose "
                          "the first. 0 disables GPS entirely.")
     ap.add_argument("--model", default="tiltrotor", help="JSBSim aircraft model name")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="JSBSim sensor-noise seed. Lock-stepped runs otherwise "
+                         "repeat exactly, so this is the only way to get a spread "
+                         "when calibrating a gate")
     ap.add_argument("--root", default=str(Path(__file__).parent / "jsbsim"),
                     help="JSBSim root dir (contains aircraft/, engine/)")
     ap.add_argument("--hover-throttle", type=float, default=0.5)
@@ -1503,6 +1529,8 @@ def main(argv=None):
         fdm.set_dt(dt)
         if not fdm.load_model(args.model):
             raise SystemExit(f"failed to load JSBSim model '{args.model}' from {args.root}")
+        if args.seed is not None:
+            fdm["simulation/randomseed"] = args.seed
         # Start near the ground, engines running.
         fdm["ic/h-sl-ft"] = 1.0
         fdm.run_ic()

@@ -88,6 +88,16 @@
 # build, take the worst error each gate actually reaches, set the limit near 3x
 # that, and record the measured spread here. Guessed tolerances produce flaky
 # gates, and a flaky gate is worse than no gate.
+#
+# climb_mps IS CALIBRATED, and on a 1 s average rather than the raw sample
+# (CLIMB_GATE_AVG_S in bridge.py). Raw climb rate carries ~0.06 m/s sigma of
+# zero-mean jitter, the altitude loop answering baro noise, so its worst sample
+# is the noise tail: 0.113-0.247 over five seeds (--seed, default and 2-5), and
+# the old raw 0.20 failed two of them. Averaged, the worst in any phase of any
+# seed was 0.144 (0.071-0.144 over 35 phase-runs) while the mean error never
+# exceeded 0.016 - the vehicle tracks; only the jitter varies. 0.20 is ~1.4x the
+# worst rather than 3x, because 3x would be 0.43 and pass a climb at 30% of
+# command. A climb-rate scale error of 30% (0.18 at 0.6 commanded) fails it.
 name: acceptance
 
 phases:
