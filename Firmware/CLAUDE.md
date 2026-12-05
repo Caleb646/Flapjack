@@ -27,7 +27,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
-| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_sensors_imu_t` |
+| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_rate_gyro_t` (first), `umsg_sensors_imu_t` |
 | **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per NMEA sentence, 10 ms timeout | - | `umsg_sensors_gps_t` |
@@ -35,7 +35,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_state_t` |
 | **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_input_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_state_t` | `umsg_mission_state_t` |
 | **Guidance** | `tasks/guidance/guidance.c` | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_state_t` | `umsg_mission_state_t`, `umsg_rc_input_t` | `umsg_guidance_setpoints_t` |
-| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_sensors_imu_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_guidance_setpoints_t`, `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` | motors/servos (direct), `umsg_control_status_t` (every loop) |
+| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_guidance_setpoints_t`, `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` | motors/servos (direct), `umsg_control_status_t` (every loop) |
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_input_t`, `umsg_control_status_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
@@ -311,10 +311,11 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 
 | Header | Struct | Key fields |
 |---|---|---|
-| `umsg_sensors.h` | `umsg_sensors_imu_t` | `gyro[3]` (deg/s), `accel[3]` (m/s²), `temperature` |
-| `umsg_sensors.h` | `umsg_sensors_mag_t` | `field[3]` (normalised) |
-| `umsg_sensors.h` | `umsg_sensors_baro_t` | `pressure`, `temperature` |
-| `umsg_sensors.h` | `umsg_sensors_gps_t` | `lat`, `lon` (double, degrees), `alt`, `speed`, `course`, `fix_type`, `sats` |
+| `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, rate-loop filtered; pass-through today) |
+| `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s, unfiltered), `accel[3]` (m/s²), `temperature` |
+| `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (normalised) |
+| `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
+| `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt`, `speed`, `course`, `fix_type`, `sats` |
 | `umsg_rc.h` | `umsg_rc_input_t` | `channels[16]` (µs, 1000–2000), `rssi` (always 0 — needs CRSF 0x14), `link_quality` (100 or 0, from `link_up`) |
 | `umsg_nav.h` | `umsg_nav_state_t` | `quat[4]`, `euler[3]` (deg), `gyro[3]` (deg/s), `pos_ned[3]`, `vel_ned[3]`, `alt`, `valid` |
 | `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed` |
@@ -323,7 +324,9 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 
 ### Unit conventions
 
-- **Gyro rates in `umsg_sensors_imu_t` and `umsg_nav_state_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
+- **Gyro rates in `umsg_rate_gyro_t`, `umsg_sensors_imu_t` and `umsg_nav_state_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
+- **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (sentence end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
+- **Two gyro topics, on purpose**: `rate.gyro` is what the rate loop closes on and is where rate-loop filtering belongs; `sensors.imu` stays wideband for Nav.
 - **Guidance `w[]`**: radians/second — `control.c` converts to deg/s via `RAD2DEG()` before the rate PID.
 - **Guidance `climb_rate`**: metres/second, up positive, and it is a **contract, not telemetry**. It
   must always equal `d(vel_b[2])/dt` — the rate the altitude target is actually walking at, zero

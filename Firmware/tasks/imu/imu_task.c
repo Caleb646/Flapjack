@@ -4,6 +4,7 @@
 
 #include "drivers/device.h"
 
+#include "umsg_rate.h"
 #include "umsg_sensors.h"
 
 #include "FreeRTOS.h"
@@ -39,8 +40,14 @@ STATIC_ASSERT (IMU_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIO
 
 static Imu_t s_imu;
 
+/* Taken at the data-ready edge rather than after the SPI read, so neither the
+ * task's wake latency nor the read itself lands in the sample time. */
+static uint32_t volatile s_usDataReady;
+
 /* ISR context. Signal only - the SPI read happens back in the task. */
 static void Imu_DataReady (void* ctx) {
+
+    s_usDataReady = GetMicroseconds ();
 
     BaseType_t higherPriorityTaskWoken = pdFALSE;
     vTaskNotifyGiveFromISR ((TaskHandle_t)ctx, &higherPriorityTaskWoken);
@@ -81,13 +88,27 @@ void Imu_Task (void* args) {
 
     while (true) {
 
-        (void)ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (IMU_DRDY_TIMEOUT_MS));
+        bool const woken = ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (IMU_DRDY_TIMEOUT_MS)) != 0U;
 
         if (STATUS_OK (Imu_Update (&s_imu))) {
+            /* The timeout path has no edge to point at, so it stamps the read. */
+            uint32_t const usSample = woken ? s_usDataReady : s_imu.usLastUpdate;
+
+            /* Rate loop first: Control sits above this task, so it runs the
+             * moment this publish lands, before Nav's copy goes out. */
+            umsg_rate_gyro_t rate = {
+                .timestamp_us = usSample,
+                .xyz_dps      = { s_imu.gyroFiltered.x, s_imu.gyroFiltered.y, s_imu.gyroFiltered.z },
+            };
+            umsg_rate_gyro_publish (&rate);
+
+            /* Unfiltered on purpose: Madgwick wants the wideband signal, and the
+             * rate-loop filtering belongs to rate.gyro alone. */
             umsg_sensors_imu_t msg = {
-                .gyro        = { s_imu.gyroFiltered.x,  s_imu.gyroFiltered.y,  s_imu.gyroFiltered.z },
-                .accel       = { s_imu.accelFiltered.x, s_imu.accelFiltered.y, s_imu.accelFiltered.z },
-                .temperature = 0.0f,
+                .timestamp_us = usSample,
+                .gyro         = { s_imu.data.gyro.x,  s_imu.data.gyro.y,  s_imu.data.gyro.z },
+                .accel        = { s_imu.data.accel.x, s_imu.data.accel.y, s_imu.data.accel.z },
+                .temperature  = 0.0f,
             };
             umsg_sensors_imu_publish (&msg);
 

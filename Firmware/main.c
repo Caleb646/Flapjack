@@ -68,7 +68,15 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  * file; main() registers them per core below.
  */
 
-#define TASK_PRIORITY_SENSOR_IMU 2U
+/*
+ * The gyro -> rate loop chain sits above everything else, Control highest, so
+ * the time from a gyro sample to its motor command is two context switches
+ * and nothing else's work. Imu_Task publishes rate.gyro first; Control preempts
+ * it, steps and blocks again, and only then does Nav's copy go out. Both block
+ * on hardware-paced inputs (drdy, a 4 ms timeout), so neither can starve the
+ * tasks below them.
+ */
+#define TASK_PRIORITY_SENSOR_IMU 7U
 #define TASK_PRIORITY_SENSOR_MAG 1U
 /* Baro sits with mag at the bottom of the sensor group: it is a ~50 Hz part and
  * nothing consumes it on the flight path yet, so it must never preempt the
@@ -81,7 +89,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define TASK_PRIORITY_SENSOR_RC  3U
 #define TASK_PRIORITY_NAV        5U
 #define TASK_PRIORITY_GUIDANCE   4U
-#define TASK_PRIORITY_CONTROL    5U
+#define TASK_PRIORITY_CONTROL    8U
 #define TASK_PRIORITY_MISSION    3U
 
 #define TASK_PRIORITY_SERIAL_RX 6U

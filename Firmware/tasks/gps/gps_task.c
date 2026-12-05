@@ -46,9 +46,15 @@ STATIC_ASSERT (GPS_RX_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORI
 
 static Gps_t s_Gps;
 
+/* End of the latest assembled sentence. The driver holds one sentence and this
+ * one stamp, and both are replaced by the next sentence together. */
+static uint32_t volatile s_usSentenceEnd;
+
 /* ISR context, once per assembled sentence. Signal only - the parse happens
  * back in the task. */
 static void Gps_DataReady (void* ctx) {
+
+    s_usSentenceEnd = GetMicroseconds ();
 
     BaseType_t higherPriorityTaskWoken = pdFALSE;
     vTaskNotifyGiveFromISR ((TaskHandle_t)ctx, &higherPriorityTaskWoken);
@@ -102,13 +108,14 @@ void Gps_Task (void* args) {
          */
         if (STATUS_OK (Gps_Update (&s_Gps))) {
             umsg_sensors_gps_t msg = {
-                .lat      = s_Gps.data.latitude,
-                .lon      = s_Gps.data.longitude,
-                .alt      = s_Gps.data.altitude,
-                .speed    = s_Gps.data.speed,
-                .course   = s_Gps.data.course,
-                .fix_type = s_Gps.data.fixType,
-                .sats     = s_Gps.data.satellitesInUse,
+                .timestamp_us = s_usSentenceEnd,
+                .lat          = s_Gps.data.latitude,
+                .lon          = s_Gps.data.longitude,
+                .alt          = s_Gps.data.altitude,
+                .speed        = s_Gps.data.speed,
+                .course       = s_Gps.data.course,
+                .fix_type     = s_Gps.data.fixType,
+                .sats         = s_Gps.data.satellitesInUse,
             };
             umsg_sensors_gps_publish (&msg);
             hadFix = true;
@@ -125,13 +132,14 @@ void Gps_Task (void* args) {
              * cleared, which is what marks the rest as not-current.
              */
             umsg_sensors_gps_t msg = {
-                .lat      = s_Gps.data.latitude,
-                .lon      = s_Gps.data.longitude,
-                .alt      = s_Gps.data.altitude,
-                .speed    = s_Gps.data.speed,
-                .course   = s_Gps.data.course,
-                .fix_type = 0U,
-                .sats     = 0U,
+                .timestamp_us = GetMicroseconds (),
+                .lat          = s_Gps.data.latitude,
+                .lon          = s_Gps.data.longitude,
+                .alt          = s_Gps.data.altitude,
+                .speed        = s_Gps.data.speed,
+                .course       = s_Gps.data.course,
+                .fix_type     = 0U,
+                .sats         = 0U,
             };
             umsg_sensors_gps_publish (&msg);
             hadFix = false;

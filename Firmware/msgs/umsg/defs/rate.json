@@ -1,0 +1,11 @@
+{
+  "msgs": [
+    {
+      "name": "gyro",
+      "fields": [
+        {"name": "timestamp_us", "type": "uint32"},
+        {"name": "xyz_dps",      "type": "float", "length": 3}
+      ]
+    }
+  ]
+}

@@ -161,8 +161,10 @@ STATIC inline bool Nav_HorizAidValid (uint32_t usNow) {
     if (!s_Nav.haveFix) {
         return false;
     }
-    /* Unsigned subtraction, same wrap argument as Gps_HasFix(). */
-    if ((usNow - s_Nav.usLastFixTime) > (CFG_NAV_HORIZ_AID_MAX_AGE_MS * 1000U)) {
+    /* Signed: the fix is stamped at its sentence end and the IMU sample at its
+     * drdy edge, so a fix can be newer than an IMU sample still draining from
+     * the queue, and an unsigned difference would read that as ancient. */
+    if ((int32_t)(usNow - s_Nav.usLastFixTime) > (int32_t)(CFG_NAV_HORIZ_AID_MAX_AGE_MS * 1000U)) {
         return false;
     }
 
@@ -334,7 +336,7 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
  * 1 s time constant into an oscillation. Re-using a measurement does not
  * average it; it just amplifies it.
  */
-STATIC void Nav_UpdateBaro (uint32_t usNow) {
+STATIC void Nav_UpdateBaro (void) {
 
     umsg_sensors_baro_t baro;
     if (!umsg_sensors_baro_receive (s_Nav.baro_sub, &baro, 0)) {
@@ -351,15 +353,15 @@ STATIC void Nav_UpdateBaro (uint32_t usNow) {
         s_Nav.refPressurePa  = s_Nav.datumSumPa / (float)s_Nav.datumSamples;
         s_Nav.refTempC       = s_Nav.datumSumTempC / (float)s_Nav.datumSamples;
         s_Nav.haveDatum      = true;
-        s_Nav.usLastBaroTime = usNow;
+        s_Nav.usLastBaroTime = baro.timestamp_us;
         LOG_INFO ("NAV baro datum %u Pa at %d C", (unsigned)s_Nav.refPressurePa,
                   (int)s_Nav.refTempC);
         return;
     }
 
     /* Unsigned subtraction, deliberately - same wrap argument as Gps_HasFix(). */
-    float dtBaro         = (float)(usNow - s_Nav.usLastBaroTime) / 1000000.0F;
-    s_Nav.usLastBaroTime = usNow;
+    float dtBaro         = (float)(baro.timestamp_us - s_Nav.usLastBaroTime) / 1000000.0F;
+    s_Nav.usLastBaroTime = baro.timestamp_us;
 
     /* The DATUM temperature, not the current sample's: it scales height above
      * the datum, so it has to be the temperature of the air column's base. */
@@ -374,7 +376,7 @@ STATIC void Nav_UpdateBaro (uint32_t usNow) {
  * loop will want the smooth version, and building it is a separate job from
  * wiring the fix in.
  */
-STATIC void Nav_UpdateGps (uint32_t usNow) {
+STATIC void Nav_UpdateGps (void) {
 
     umsg_sensors_gps_t gps;
     if (!umsg_sensors_gps_receive (s_Nav.gps_sub, &gps, 0)) {
@@ -430,7 +432,7 @@ STATIC void Nav_UpdateGps (uint32_t usNow) {
      * dt is the interval between FIXES for exactly that reason, not the nav
      * period. */
     if (s_Nav.haveFix) {
-        float dtFix = (float)(usNow - s_Nav.usLastFixTime) / 1000000.0F;
+        float dtFix = (float)(gps.timestamp_us - s_Nav.usLastFixTime) / 1000000.0F;
         if (dtFix > 0.0F) {
             HorizontalFilter_Correct (&s_Nav.horizFilter, s_Nav.gpsPosNed, s_Nav.gpsVelNed, dtFix);
         }
@@ -459,7 +461,7 @@ STATIC void Nav_UpdateGps (uint32_t usNow) {
     bool velMoved = (s_Nav.gpsVelNed[0] != s_Nav.lastVelNorth) ||
                     (s_Nav.gpsVelNed[1] != s_Nav.lastVelEast);
     if (s_Nav.haveVelRate && velMoved) {
-        float dtVel = (float)(usNow - s_Nav.usLastVelTime) / 1000000.0F;
+        float dtVel = (float)(gps.timestamp_us - s_Nav.usLastVelTime) / 1000000.0F;
         if (dtVel > 0.0F) {
             s_Nav.transAccelNorth = LowPassFilter_Update (
             &s_Nav.transAccelFiltN, (s_Nav.gpsVelNed[0] - s_Nav.lastVelNorth) / dtVel, dtVel);
@@ -470,11 +472,11 @@ STATIC void Nav_UpdateGps (uint32_t usNow) {
     if (velMoved || !s_Nav.haveVelRate) {
         s_Nav.lastVelNorth  = s_Nav.gpsVelNed[0];
         s_Nav.lastVelEast   = s_Nav.gpsVelNed[1];
-        s_Nav.usLastVelTime = usNow;
+        s_Nav.usLastVelTime = gps.timestamp_us;
         s_Nav.haveVelRate   = true;
     }
 
-    s_Nav.usLastFixTime = usNow;
+    s_Nav.usLastFixTime = gps.timestamp_us;
     s_Nav.haveFix       = true;
 
 }
@@ -526,7 +528,9 @@ eSTATUS_t Nav_Update(void) {
         return eSTATUS_FAILURE;
     }
 
-    uint32_t usNow = GetMicroseconds();
+    /* The sample's own time, not the time it was received: this queue is 4
+     * deep, and a drained backlog would otherwise integrate as near-zero dts. */
+    uint32_t usNow = imu_msg.timestamp_us;
     float dt = (float)(usNow - s_Nav.usLastUpdateTime) / 1000000.0f;
     s_Nav.usLastUpdateTime = usNow;
 
@@ -611,14 +615,14 @@ eSTATUS_t Nav_Update(void) {
     if (s_Nav.haveDatum) {
         AltitudeFilter_Predict(&s_Nav.altFilter, accelUp, dt);
     }
-    Nav_UpdateBaro(usNow);
+    Nav_UpdateBaro();
 
     /* Predict-then-correct, and unconditional unlike the vertical channel's:
      * the horizontal states are all RELATIVE to an origin, so integrating
      * before there is a fix costs only that the origin has not been named yet.
      * The altitude channel gates its predict because its datum defines zero. */
     HorizontalFilter_Predict (&s_Nav.horizFilter, accelNed, dt);
-    Nav_UpdateGps(usNow);
+    Nav_UpdateGps();
 
     umsg_nav_state_t msg;
     msg.quat[0]    = s_Nav.filter.qEst.q1;

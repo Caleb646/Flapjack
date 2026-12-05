@@ -36,8 +36,14 @@ STATIC_ASSERT (BARO_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRI
 
 static Baro_t s_baro;
 
+/* Taken at the data-ready edge: the read waits on the SPI5 mutex the mag also
+ * holds, so the time after it says when the bus came free, not when the sample did. */
+static uint32_t volatile s_usDataReady;
+
 /* ISR context. Signal only - the SPI read happens back in the task. */
 static void Baro_DataReady (void* ctx) {
+
+    s_usDataReady = GetMicroseconds ();
 
     BaseType_t higherPriorityTaskWoken = pdFALSE;
     vTaskNotifyGiveFromISR ((TaskHandle_t)ctx, &higherPriorityTaskWoken);
@@ -74,12 +80,13 @@ void Baro_Task (void* args) {
 
     while (true) {
 
-        (void)ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (BARO_POLL_PERIOD_MS));
+        bool const woken = ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (BARO_POLL_PERIOD_MS)) != 0U;
 
         if (STATUS_OK (Baro_Update (&s_baro))) {
             umsg_sensors_baro_t msg = {
-                .pressure    = s_baro.data.pressurePa,
-                .temperature = s_baro.data.temperatureC,
+                .timestamp_us = woken ? s_usDataReady : s_baro.usLastUpdate,
+                .pressure     = s_baro.data.pressurePa,
+                .temperature  = s_baro.data.temperatureC,
             };
             umsg_sensors_baro_publish (&msg);
         }

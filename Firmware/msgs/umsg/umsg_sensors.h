@@ -10,6 +10,7 @@ extern "C" {
 // msg structure typedefs
 typedef struct
 {
+    uint32_t timestamp_us;
     float gyro[3];
     float accel[3];
     float temperature;
@@ -22,17 +23,20 @@ typedef struct
 
 typedef struct
 {
+    uint32_t timestamp_us;
     float field[3];
 } umsg_sensors_mag_t;
 
 typedef struct
 {
+    uint32_t timestamp_us;
     float pressure;
     float temperature;
 } umsg_sensors_baro_t;
 
 typedef struct
 {
+    uint32_t timestamp_us;
     double lat;
     double lon;
     float alt;

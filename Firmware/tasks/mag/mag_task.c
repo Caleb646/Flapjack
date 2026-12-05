@@ -38,8 +38,14 @@ STATIC_ASSERT (MAG_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIO
 
 static Mag_t s_mag;
 
+/* Taken at the data-ready edge: the read waits on the SPI5 mutex the baro also
+ * holds, so the time after it says when the bus came free, not when the sample did. */
+static uint32_t volatile s_usDataReady;
+
 /* ISR context. Signal only - the SPI read happens back in the task. */
 static void Mag_DataReady (void* ctx) {
+
+    s_usDataReady = GetMicroseconds ();
 
     BaseType_t higherPriorityTaskWoken = pdFALSE;
     vTaskNotifyGiveFromISR ((TaskHandle_t)ctx, &higherPriorityTaskWoken);
@@ -76,11 +82,12 @@ void Mag_Task (void* args) {
 
     while (true) {
 
-        (void)ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (MAG_POLL_PERIOD_MS));
+        bool const woken = ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (MAG_POLL_PERIOD_MS)) != 0U;
 
         if (STATUS_OK (Mag_Update (&s_mag))) {
             umsg_sensors_mag_t msg = {
-                .field = { s_mag.fieldFiltered.x, s_mag.fieldFiltered.y, s_mag.fieldFiltered.z },
+                .timestamp_us = woken ? s_usDataReady : s_mag.usLastUpdate,
+                .field        = { s_mag.fieldFiltered.x, s_mag.fieldFiltered.y, s_mag.fieldFiltered.z },
             };
             umsg_sensors_mag_publish (&msg);
         }

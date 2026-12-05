@@ -11,7 +11,7 @@
 #include "umsg_guidance.h"
 #include "umsg_mission.h"
 #include "umsg_nav.h"
-#include "umsg_sensors.h"
+#include "umsg_rate.h"
 #include "umsg_tune.h"
 
 #include "FreeRTOS.h"
@@ -19,8 +19,8 @@
 #include <string.h>
 
 /*
- * The loop is clocked by the IMU directly - one iteration per gyro sample,
- * 800 Hz - and the rate PID closes on that sample's gyro rather than on nav's
+ * The loop is clocked by the IMU directly - one iteration per rate.gyro
+ * sample, 800 Hz - and the rate PID closes on that sample rather than on nav's
  * copy of it.
  *
  * Not through nav or guidance: blocking on either made their publish rate this
@@ -51,13 +51,13 @@
 #define CONTROL_DT_MAX_S 0.02f
 
 typedef struct {
-    umsg_sub_handle_t    imu_sub;
+    umsg_sub_handle_t    gyro_sub;
     umsg_sub_handle_t    guidance_sub;
     umsg_sub_handle_t    nav_sub;
     umsg_sub_handle_t    mission_sub;
     umsg_sub_handle_t    tune_sub;
     uint32_t             usLastUpdateTime;
-    umsg_sensors_imu_t   imu;
+    umsg_rate_gyro_t     gyro;
     umsg_nav_state_t     nav;
     umsg_mission_state_t mission;
     umsg_guidance_setpoints_t sp;
@@ -108,7 +108,7 @@ static eSTATUS_t Control_WriteOutputs(void) {
 
 eSTATUS_t Control_Init(void) {
 
-    s_Control.imu_sub           = umsg_sensors_imu_subscribe(1, 1);
+    s_Control.gyro_sub          = umsg_rate_gyro_subscribe(1, 1);
     s_Control.guidance_sub      = umsg_guidance_setpoints_subscribe(1, 1);
     s_Control.nav_sub           = umsg_nav_state_subscribe(1, 1);
     s_Control.mission_sub       = umsg_mission_state_subscribe(1, 1);
@@ -149,8 +149,8 @@ eSTATUS_t Control_Init(void) {
 
 eSTATUS_t Control_Update(void) {
 
-    bool freshImu = umsg_sensors_imu_receive(s_Control.imu_sub, &s_Control.imu,
-                                             pdMS_TO_TICKS(CONTROL_IMU_TIMEOUT_MS)) != 0U;
+    bool freshImu = umsg_rate_gyro_receive(s_Control.gyro_sub, &s_Control.gyro,
+                                           pdMS_TO_TICKS(CONTROL_IMU_TIMEOUT_MS)) != 0U;
 
     /* Latest-value caches, all three: the queues are length 1 (overwrite) and
      * receive() consumes, so keep the last value for iterations with no new
@@ -200,14 +200,15 @@ eSTATUS_t Control_Update(void) {
                                                           : eSTATUS_SUCCESS;
     }
 
-    uint32_t usNow = GetMicroseconds();
+    /* The sample's own time, so the scheduling jitter between the IMU publish
+     * and this wake-up stays out of the integral and derivative. */
+    uint32_t usNow = s_Control.gyro.timestamp_us;
     float dt = (float)(usNow - s_Control.usLastUpdateTime) / 1000000.0f;
     s_Control.usLastUpdateTime = usNow;
 
-    // The loop is paced by queued IMU samples, so a drained burst can put two
-    // iterations in the same microsecond (dt == 0) and a stall can produce an
-    // arbitrarily long one. Neither is a real control interval; bound dt rather
-    // than let it scale the integral and derivative terms.
+    // A stall produces an arbitrarily long interval, and the first sample is
+    // measured against Control_Init. Neither is a real control interval; bound
+    // dt rather than let it scale the integral and derivative terms.
     dt = clipf32(dt, CONTROL_DT_MIN_S, CONTROL_DT_MAX_S);
 
     /*
@@ -245,7 +246,7 @@ eSTATUS_t Control_Update(void) {
         return eSTATUS_SUCCESS;
     }
 
-    // Rate PID: guidance w[] is in rad/s, imu gyro[] is in deg/s.
+    // Rate PID: guidance w[] is in rad/s, rate.gyro xyz_dps[] is in deg/s.
     // Convert targets to deg/s to match the sensor units.
     float pid_data[AXIS_IDX_COUNT];
     float targets[3] = {
@@ -260,7 +261,7 @@ eSTATUS_t Control_Update(void) {
     // axis at 2.8% of actuator travel.
     Pid_t* pPid = &s_pid;
     for (uint32_t i = 0; i < 3U; ++i) {
-        pid_data[i] = Pid_UpdateAxis(&pPid->axes[i], s_Control.imu.gyro[i], targets[i], dt);
+        pid_data[i] = Pid_UpdateAxis(&pPid->axes[i], s_Control.gyro.xyz_dps[i], targets[i], dt);
     }
     /*
      * Throttle. In MANUAL, vel_b[2] is the normalised collective the mixer

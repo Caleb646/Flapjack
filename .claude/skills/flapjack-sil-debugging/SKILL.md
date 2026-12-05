@@ -111,6 +111,10 @@ Useful plant numbers for this airframe: full differential thrust is ~9900 °/s²
 
 ## Running the SIL cleanly
 
+- **Fly on the SIL server by default** (`bash Scripts/sil/remote.sh run <plans>`), and fall back
+  to a local run only when it exits 3. The flapjack-tooling skill has both paths. The server runs
+  each flight in a fresh container, which covers the restart and stale-process points below for
+  you.
 - **Restart Renode between runs.** A still-running emulator carries diverged filter state into the
   next run. An early measurement was contaminated exactly this way — the estimate had already
   blown up in a previous run and never recovered.

@@ -59,8 +59,8 @@ flowchart LR
     GPSR --> GPS_T
     CRSFR --> RC_T
 
-    IMU_T -->|"umsg_sensors_imu_t"| NAV
-    IMU_T -->|"umsg_sensors_imu_t (clock + gyro)"| CTL
+    IMU_T -->|"umsg_sensors_imu_t (raw)"| NAV
+    IMU_T -->|"umsg_rate_gyro_t (clock + rate-loop gyro)"| CTL
     MAG_T -->|"umsg_sensors_mag_t"| NAV
     BARO_T -->|"umsg_sensors_baro_t"| NAV
     GPS_T -->|"umsg_sensors_gps_t"| NAV
@@ -82,7 +82,11 @@ flowchart LR
     MIX -->|"servoOutputs in µs"| SRV
 ```
 
-**How tasks are paced.** Each consumer blocks on one input, and that input sets its rate: IMU drives Nav, and Nav drives Guidance. Every other input is a length-1 queue that the task reads without blocking and caches. Control blocks on its own IMU subscription with a 4 ms timeout, so it runs once per gyro sample at 800 Hz. It uses the latest cached setpoint, nav state and mission state.
+**How tasks are paced.** Each consumer blocks on one input, and that input sets its rate: IMU drives Nav, and Nav drives Guidance. Every other input is a length-1 queue that the task reads without blocking and caches. Control blocks on `umsg_rate_gyro_t` with a 4 ms timeout, so it runs once per gyro sample at 800 Hz. It uses the latest cached setpoint, nav state and mission state.
+
+**Priorities follow the gyro.** Control (8) sits above Imu_Task (7), and both sit above everything else. Imu_Task publishes `rate.gyro` first, Control preempts it and steps, and only then does `sensors.imu` go out to Nav (5).
+
+**Every sensor message carries `timestamp_us`**, the `GetMicroseconds()` time of the sample. It is taken in the data-ready ISR, or at the end of the sentence for GPS. On the timeout path it is the read time. Nav and Control take every `dt` from these stamps, never from when they happened to receive the message.
 
 ---
 
@@ -98,7 +102,8 @@ flowchart TD
     SCALE --> NEG["Negate accel, whole vector (imu.c)<br/>the part reports a − g, the project convention is g − a<br/>so level and still reads (0, 0, +9.81)<br/>accel only: a reflection must never reach the gyro"]
     NEG --> ALIGN["Align_Apply: die frame to body FRD<br/>R = Align_Compose(IMU_ALIGN, CFG_BOARD_ALIGN)<br/>flapjack_v1: FLIP_CW0, nucleo: CW0<br/>same R applied to accel and gyro"]
     ALIGN --> LPF["Low-pass stage: TODO, currently pass-through<br/>accelFiltered = accel, gyroFiltered = gyro"]
-    LPF --> PUB[/"umsg_sensors_imu_t<br/>gyro[3] °/s, accel[3] m/s², FRD"/]
+    LPF --> RPUB[/"umsg_rate_gyro_t, published first<br/>xyz_dps[3] from gyroFiltered, FRD"/]
+    RPUB --> PUB[/"umsg_sensors_imu_t<br/>gyro[3] °/s, accel[3] m/s², FRD, unfiltered"/]
 ```
 
 ### 2.2 Magnetometer: `drivers/mag/mmc5983.c` → `devices/mag.c` → `tasks/mag/mag_task.c`
@@ -194,7 +199,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    IMU[/"umsg_sensors_imu_t, blocking"/] --> DT["dt = now − last<br/>the first sample only seeds the timestamp"]
+    IMU[/"umsg_sensors_imu_t, blocking"/] --> DT["dt = timestamp_us − last<br/>the first sample only seeds the timestamp"]
     IMU --> ACC["accel, raw, FRD"]
     IMU --> GYR["gyro °/s"]
 
@@ -280,7 +285,7 @@ flowchart LR
     FIX --> B2["NAV_VALID_VELOCITY<br/>vel_ned[0..1]"]
 ```
 
-The rate loop reads `gyro[]` straight from its own `umsg_sensors_imu_t` subscription, in °/s, not from nav, so the rate PIDs see the aligned gyro with no filtering and no bias removal. The Madgwick bias estimate is not applied to it.
+The rate loop reads `xyz_dps[]` from its own `umsg_rate_gyro_t` subscription, in °/s, not from nav. Today that is the aligned gyro with no filtering and no bias removal, because the IMU low-pass is still a pass-through. The Madgwick bias estimate is not applied to it.
 
 ---
 
@@ -348,11 +353,12 @@ flowchart TD
 
 ## 7. Control: `tasks/control/control.c`
 
-Control blocks on `umsg_sensors_imu_t` (4 ms timeout), so it runs at 800 Hz. The PIDs and mixer step only on a fresh sample. A timeout, which means the IMU has stalled, resends the last motor and servo command so the ESC keeps getting frames, and `dt` is not taken, so the next fresh sample covers the whole gap. `dt` is measured and clipped to the range 0.5 to 20 ms.
+Control blocks on `umsg_rate_gyro_t` (4 ms timeout), so it runs at 800 Hz. The PIDs and mixer step only on a fresh sample. A timeout, which means the IMU has stalled, resends the last motor and servo command so the ESC keeps getting frames, and `dt` is not taken, so the next fresh sample covers the whole gap. `dt` comes from the sample's `timestamp_us` and is clipped to the range 0.5 to 20 ms.
 
 ```mermaid
 flowchart TD
     SP[/"guidance setpoints, cached"/]
+    GYRO[/"umsg_rate_gyro_t, blocking"/]
     NAV[/"nav state, cached"/]
     MIS[/"mission state, cached"/]
     TUNE[/"umsg_tune_pid_t"/] -.->|"live gain edits, applied even when disarmed"| PIDS
@@ -364,10 +370,10 @@ flowchart TD
     AG -->|yes| PIDS
 
     subgraph PIDS["Rate loop, 3 axes"]
-        TGT["target = RAD2DEG(sp.w[i]) in °/s"] --> RPID["Pid_UpdateAxis(current = imu.gyro[i], target)<br/>roll: P 1.11e-3, I 1.67e-3, D 2.78e-5<br/>pitch: same as roll<br/>yaw: P 1.67e-3, I 2.78e-4, D 8.3e-7"]
+        TGT["target = RAD2DEG(sp.w[i]) in °/s"] --> RPID["Pid_UpdateAxis(current = gyro.xyz_dps[i], target)<br/>roll: P 1.11e-3, I 1.67e-3, D 2.78e-5<br/>pitch: same as roll<br/>yaw: P 1.67e-3, I 2.78e-4, D 8.3e-7"]
     end
     SP --> TGT
-    NAV -->|"gyro °/s"| RPID
+    GYRO -->|"xyz_dps °/s"| RPID
     RPID --> PD_RPY["pid_data roll, pitch, yaw<br/>each in −1..+1"]
 
     NAV --> AHC{"NAV_VALID_BARO_ALT?"}
@@ -463,7 +469,8 @@ In the SIL build, `drivers/servo/sim.c` and `drivers/motor/sim.c` replace the PW
 
 | Hop | Rate | Signal | Units and frame |
 |---|---|---|---|
-| BMI323 → `umsg_sensors_imu_t` | 800 Hz (drdy) | accel, gyro | m/s² (g − a convention), °/s, body FRD |
+| BMI323 → `umsg_rate_gyro_t` | 800 Hz (drdy) | xyz_dps | °/s, body FRD, rate-loop filtered (pass-through today) |
+| BMI323 → `umsg_sensors_imu_t` | 800 Hz (drdy) | accel, gyro | m/s² (g − a convention), °/s, body FRD, unfiltered |
 | MMC5983 → `umsg_sensors_mag_t` | 100 Hz (drdy) | field | normalised to ±1, body FRD |
 | BMP390 → `umsg_sensors_baro_t` | 50 Hz (drdy) | pressure, temperature | Pa, °C |
 | GPS → `umsg_sensors_gps_t` | ~10 Hz (RMC and GGA at 5 Hz each) | lat, lon, alt, speed, course | degrees (double), m MSL, m/s, ° true |
@@ -482,7 +489,7 @@ In the SIL build, `drivers/servo/sim.c` and `drivers/motor/sim.c` replace the PW
 These came up while tracing the code. They describe what the code does now, not decisions about what it should do.
 
 - **No sensor low-pass filtering yet.** `Imu_Update` and `Mag_Update` both carry a `TODO` and pass the samples through unfiltered. The only filters in the rate path are the 60 Hz PT1 on each PID's D-term measurement and whatever the BMI323 does on-chip.
-- **The rate loop uses the raw gyro.** Control reads the IMU gyro unchanged. The gyro bias that Madgwick learns in its 9DOF update corrects the attitude estimate only. The rate PIDs never see it.
+- **The rate loop uses the raw gyro.** Control reads `rate.gyro`, which is the IMU gyro unchanged until the low-pass stage exists. The gyro bias that Madgwick learns in its 9DOF update corrects the attitude estimate only. The rate PIDs never see it.
 - **The 9DOF accel gate disagrees with its comment.** The comment in `MadgwickFilter_Update_6DOF_` says the 9DOF path "drops just the accel rows". In fact `MadgwickFilter_Update_9DOF_` sets `beta = 0` when the accel magnitude is outside 0.9..1.1 g, which also drops the mag correction for that step. The gyro bias still updates through ζ. `common/filter.c:232`.
 - **`CLAUDE.md` is out of date on horizontal estimation.** It says `pos_ned[0..1]` and `vel_ned[0..1]` come straight from GPS with no accel aiding. `nav.c` now runs `HorizontalFilter_Predict` and `HorizontalFilter_Correct`, and feeds GPS-derived translational acceleration back into the attitude filter.
 - **The pitch lift term does nothing on the active profile.** `Mixer_MixMotors` adds `pitch_i·abs(P)` to collective, but every pitch weight in `g_TiltMotorMix` is 0.
