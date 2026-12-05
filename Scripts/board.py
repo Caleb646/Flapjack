@@ -105,9 +105,12 @@ MSYS_EXE_FNAME      = "msys2-x86_64-20250830.exe"
 MSYS_EXE_URL        = f"https://repo.msys2.org/distrib/x86_64/{MSYS_EXE_FNAME}"
 UCRT64_BIN          = MSYS_DIR / "ucrt64" / "bin"
 
-# Windows — Renode (portable)
-RENODE_ZIP          = "renode-latest.windows-portable.zip"
-RENODE_URL          = f"https://builds.renode.io/{RENODE_ZIP}"
+# Windows — Renode (portable). Pinned to the version Scripts/sil/Dockerfile
+# installs on Linux, so a local run and a server run use the same emulator;
+# bump both together. flapjack_h7_cm7.repl needs 1.17.1 or later.
+RENODE_VERSION      = "1.17.1"
+RENODE_ZIP          = f"renode-{RENODE_VERSION}.windows-portable.zip"
+RENODE_URL          = f"https://github.com/renode/renode/releases/download/v{RENODE_VERSION}/{RENODE_ZIP}"
 
 # Linux — ARM GNU (xPack)
 ARM_GNU_VERSION = "15.2.1-1.1"
@@ -702,8 +705,18 @@ def cmd_renode(args: argparse.Namespace) -> None:
         "connector Connect sysbus.usart3 rclink",
         f'emulation CreateServerSocketTerminal {args.gps_port} "gpslink" false',
         "connector Connect sysbus.usart2 gpslink",
-        "start",
     ])
+    if args.lockstep:
+        # Without AdvanceImmediately Renode still holds virtual time at or below
+        # wall-clock inside each RunFor (measured 0.94x), and time spent in WFI is
+        # waited out rather than skipped - so the bridge would not be the only
+        # thing pacing the run. LockstepResearch.md 2.2.
+        monitor_cmds += "; " + "; ".join([
+            "emulation SetGlobalAdvanceImmediately true",
+            f'emulation CreateExternalControlServer "sil" {args.ec_port}',
+        ])
+    else:
+        monitor_cmds += "; start"
 
     # -P (monitor on a socket) rather than --console: with stdin not a TTY the
     # console monitor reads EOF and Renode quits immediately.
@@ -717,18 +730,28 @@ def cmd_renode(args: argparse.Namespace) -> None:
     print(f"  rc link  : socket://localhost:{args.rc_port}")
     print(f"  gps link : socket://localhost:{args.gps_port}")
     print(f"  monitor  : localhost:{args.monitor_port}")
+    if args.lockstep:
+        print(f"  clock    : localhost:{args.ec_port}  (lock-step: paused until `board.py sim` steps it)")
+    else:
+        print("  clock    : free-running against wall-clock (bridge needs --no-lockstep)")
     print(f"  imu      : socket://localhost:{IMU_SAMPLE_PORT}  (emulated BMI323,  Scripts/renode/BMI323.cs)")
     print(f"  mag      : socket://localhost:{MAG_SAMPLE_PORT}  (emulated MMC5983, Scripts/renode/MMC5983.cs)")
     print(f"  baro     : socket://localhost:{BARO_SAMPLE_PORT}  (emulated BMP390,  Scripts/renode/BMP390.cs)")
     # bridge.py defaults every one of these six wires, so the usual invocation
     # names none of them. Spell them out only when this run is NOT on the
     # defaults, or the printed command would target the wrong ports.
+    if not args.lockstep:
+        clock_flags = " --no-lockstep"
+    elif args.ec_port != 3345:
+        clock_flags = f" --ec-port {args.ec_port}"
+    else:
+        clock_flags = ""
     if (args.port, args.rc_port, args.gps_port) == (4000, 4001, 4002):
-        print("  bridge   : python Scripts/board.py sim")
+        print(f"  bridge   : python Scripts/board.py sim{clock_flags}")
     else:
         print(f"  bridge   : python Scripts/board.py sim --port socket://localhost:{args.port} "
               f"--rc-port socket://localhost:{args.rc_port} "
-              f"--gps-port socket://localhost:{args.gps_port}")
+              f"--gps-port socket://localhost:{args.gps_port}{clock_flags}")
     print("  Ctrl-C to stop.\n")
     try:
         subprocess.run(cmd, cwd=PROJECT_ROOT, check=False)
@@ -819,6 +842,13 @@ def main() -> None:
                           help="TCP port exposing USART2 as the NMEA GPS link")
     p_renode.add_argument("--monitor-port", type=int, default=3456,
                           help="TCP port for the Renode monitor")
+    p_renode.add_argument("--lockstep", action=argparse.BooleanOptionalAction, default=True,
+                          help="leave the emulation paused for `board.py sim` to step one "
+                               "sensor tick at a time over External Control, so a slow host "
+                               "stretches a run instead of corrupting it. --no-lockstep "
+                               "free-runs against wall-clock, which a real-time bridge needs")
+    p_renode.add_argument("--ec-port", type=int, default=3345,
+                          help="TCP port for the External Control server lock-step uses")
     p_renode.add_argument("--elf", default=None,
                           help="Override the ELF path (skips the SINGLE_CORE check)")
     p_renode.add_argument("--gui", action="store_true",

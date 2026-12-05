@@ -11,9 +11,11 @@
 // resynchronised on every frame, so a client that connects mid-stream lands on
 // a frame boundary instead of decoding garbage.
 //
-// The push is one-way and never blocks the emulation thread: the receive thread
-// only ever swaps a reference and Latest only ever reads one, so an SPI
-// transaction costs the same whether the socket is busy or idle.
+// The push never blocks the emulation thread: the receive thread only ever swaps
+// a reference and Latest only ever reads one, so an SPI transaction costs the
+// same whether the socket is busy or idle. Each frame is answered with one ack
+// byte (0x06), which a lock-stepped bridge waits for and a free-running one
+// throws away.
 //
 // Load with `include @Scripts/renode/SamplePushListener.cs` BEFORE the models
 // that use it - Renode loads each ad-hoc assembly as it compiles it, so a later
@@ -121,6 +123,14 @@ namespace Antmicro.Renode.Peripherals.Sensors
                         ReadExactly(stream, payload, 0, payloadLength);
                         Volatile.Write(ref latest, new PushedSample((byte[])payload.Clone(), ++pushed));
                         onSample?.Invoke();
+                        // Lock-step barrier: the bridge waits for this before it
+                        // resumes the emulation, so the sample and the edge onSample
+                        // just queued land at the start of the step it was pushed
+                        // for. Without it, a slow receive thread lets a sample slip
+                        // into the next step and share it with the next one, and the
+                        // FC loses a control iteration (LockstepResearch.md 5.1). A
+                        // free-running bridge discards these.
+                        stream.WriteByte(AckByte);
                     }
                 }
                 catch(Exception e) when(e is IOException || e is SocketException || e is ObjectDisposedException)
@@ -183,5 +193,6 @@ namespace Antmicro.Renode.Peripherals.Sensors
 
         private const byte FrameMagic0 = 0xAA;
         private const byte FrameMagic1 = 0x55;
+        private const byte AckByte = 0x06;
     }
 }

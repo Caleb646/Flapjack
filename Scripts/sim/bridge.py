@@ -9,9 +9,12 @@ applies the servo/motor commands the FC sends back to a JSBSim tilt-rotor model.
 No sensor value is handed to the firmware pre-decoded any more: the debug UART
 carries only the FC's own output (actuators, telemetry, logs, shell).
 
-Timing is free-running real-time: sensors are streamed at a fixed rate and the
-FDM is stepped to wall-clock; the FC consumes the latest sample and replies
-asynchronously.
+Timing, on a SIL run, is lock-stepped to Renode's virtual clock: each tick the
+bridge pushes that tick's inputs, has Renode run exactly one dt over External
+Control, reads what the FC sent during it, and steps the FDM by the same dt. A
+slow host makes a run take longer, never different (LockstepResearch.md).
+Against a real board, or with --no-lockstep, it free-runs instead: inputs are
+streamed against wall-clock and the FC replies asynchronously.
 
 Wire format (matches Firmware/drivers/serial/serial_link.c):
     [0xAA][0x55][msg_id][len][payload(protobuf)][crc8]
@@ -38,6 +41,7 @@ from pathlib import Path
 
 from proto import flapjack_pb2, sim_pb2
 from link.framing import frame, FrameParser
+from link.renode_ec import RenodeClock
 from link.serial_io import open_port
 from sim import crsf
 from sim import nmea
@@ -70,6 +74,11 @@ SIL_BARO_PORT = 4012
 # appears, a board with no fix), and defaulting them on would have quietly
 # removed them.
 PORT_OFF = {"none", "off", "no", "false", "-", ""}
+
+# How long a lock-stepped bridge waits for an emulated part to acknowledge a
+# sample (SamplePushListener.cs) before deciding Renode has gone. An ack normally
+# takes tens of microseconds; this only has to outlast a host stall.
+SAMPLE_ACK_TIMEOUT_S = 10.0
 
 
 def sil_url(port: int) -> str:
@@ -839,9 +848,12 @@ class _Checks:
     pinned at 1.000, servo commands 20x out of range).
     """
 
-    def __init__(self, nominal_rate_hz=0.0):
+    def __init__(self, nominal_rate_hz=0.0, lockstep=False):
         # Nominal tick rate, for the CONTROL_RATE_FLOOR check. 0 disables it.
         self.nominal_rate_hz = nominal_rate_hz
+        # Whose fault a CONTROL_RATE_FLOOR miss is: lock-step measures the rate
+        # in Renode's own time, where the host's speed cannot reach it.
+        self.lockstep = lockstep
         self.nan = 0
         self.motor_min, self.motor_max = 1e9, -1e9
         self.servo_min, self.servo_max = 1e9, -1e9
@@ -1083,9 +1095,14 @@ class _Checks:
 
     def state(self, alt, euler, armed=False, sim_t=0.0):
         self.samples += 1
-        if self.t_first is None:
-            self.t_first = sim_t
-        self.t_last = sim_t
+        # Control only writes outputs while armed (Control_Task), so the rate
+        # window opens at arming. Timing from tick 0 charged the boot and the
+        # attitude settle to the loop: a lock-stepped hover at exactly 400 Hz read
+        # 339 Hz, because lock-step counts the boot the bridge used to start after.
+        if armed:
+            if self.t_first is None:
+                self.t_first = sim_t
+            self.t_last = sim_t
         if alt != alt or any(e != e for e in euler):
             self.nan += 1
             return
@@ -1224,7 +1241,13 @@ class _Checks:
                   f"{self.t_last - self.t_first:.1f}s sim = "
                   f"{achieved:.0f} Hz")
             floor = CONTROL_RATE_FLOOR * self.nominal_rate_hz
-            if self.nominal_rate_hz and achieved < floor:
+            if self.nominal_rate_hz and achieved < floor and self.lockstep:
+                fails.append(
+                    f"control loop ran at {achieved:.0f} Hz of virtual time against "
+                    f"{self.nominal_rate_hz:.0f} nominal ({achieved / self.nominal_rate_hz:.0%}, "
+                    f"floor {CONTROL_RATE_FLOOR:.0%}). Lock-step takes the host out of "
+                    f"this, so the firmware is missing its rate on a 64 MIPS core")
+            elif self.nominal_rate_hz and achieved < floor:
                 # Deliberately worded as "measured nothing", not as a firmware
                 # fault: every other FAIL here is a claim about the build, and
                 # this one is a claim about the host it ran on.
@@ -1276,9 +1299,22 @@ def main(argv=None):
     ap.add_argument("--rate", type=float, default=400.0,
                     help="IMU stream rate (Hz). The emulated BMI323 raises drdy per push, "
                          "so this is the FC's IMU rate and therefore its control-loop rate. "
-                         "400, not the 800 Hz ODR devices/imu.c programs: at 800 Renode "
-                         "falls to ~0.7x real time, the run fails CONTROL_RATE_FLOOR and "
-                         "the GPS loopback, and the FC sees the FDM sped up ~1.4x")
+                         "It is also the lock-step tick. 400, not the 800 Hz ODR "
+                         "devices/imu.c programs: at 800 a free-running Renode falls to "
+                         "~0.7x real time and the FC sees the FDM sped up ~1.4x; in "
+                         "lock-step 800 is correct but takes longer")
+    ap.add_argument("--lockstep", action=argparse.BooleanOptionalAction, default=None,
+                    help="step Renode one tick at a time over External Control instead of "
+                         "streaming against wall-clock, so host speed cannot change what "
+                         "the FC sees. On by default when --port is a socket (a SIL run); "
+                         "must match `board.py renode`, which is lock-step unless given "
+                         "--no-lockstep. Impossible against a real board.")
+    ap.add_argument("--ec-port", type=int, default=3345,
+                    help="Renode's External Control port (`board.py renode --ec-port`)")
+    ap.add_argument("--realtime", action="store_true",
+                    help="in lock-step, never run faster than wall-clock. For someone "
+                         "watching the GUI or flying its sticks; a scripted plan wants "
+                         "the default, which runs as fast as the host allows")
     ap.add_argument("--imu-port", default=None,
                     help=f"port carrying samples to the emulated BMI323. Defaults to "
                          f"{sil_url(SIL_IMU_PORT)} on a SIL run. Under Renode every "
@@ -1366,6 +1402,8 @@ def main(argv=None):
                     help="seconds to wait before sending --send-pid")
     args = ap.parse_args(argv)
     resolve_ports(args)
+    if args.lockstep is None:
+        args.lockstep = args.port.startswith("socket://")
 
     flight_plan = planlib.load(args.plan) if args.plan else None
     # A phases plan is a flight test, and --dry-run has no flight model to test
@@ -1399,9 +1437,13 @@ def main(argv=None):
     # chip-select timing instead of stepping over all three. Mag and baro share
     # SPI5 behind a multiplexer, so this also exercises bus arbitration between
     # two devices on separate chip selects.
-    imu_ser = open_port(args.imu_port, args.baud, timeout=0) if args.imu_port else None
-    mag_ser = open_port(args.mag_port, args.baud, timeout=0) if args.mag_port else None
-    baro_ser = open_port(args.baro_port, args.baud, timeout=0) if args.baro_port else None
+    # Each part answers every sample with an ack byte, and those are the only
+    # reads on these sockets: lock-step blocks on them, free-run drains them.
+    sample_timeout = SAMPLE_ACK_TIMEOUT_S if args.lockstep else 0
+    imu_ser = open_port(args.imu_port, args.baud, timeout=sample_timeout) if args.imu_port else None
+    mag_ser = open_port(args.mag_port, args.baud, timeout=sample_timeout) if args.mag_port else None
+    baro_ser = open_port(args.baro_port, args.baud, timeout=sample_timeout) if args.baro_port else None
+    acks_due = collections.Counter()
 
     baro_period = 1.0 / args.baro_rate if args.baro_rate > 0 else 0.0
     mag_period = 1.0 / args.mag_rate if args.mag_rate > 0 else 0.0
@@ -1415,13 +1457,23 @@ def main(argv=None):
     next_gps = 0.0
     gps_send_rmc = False   # alternate GGA / RMC, half a period apart
 
+    clock = None
+    if args.lockstep:
+        try:
+            clock = RenodeClock(args.ec_port)
+        except OSError as e:
+            raise SystemExit(f"lock-step: no Renode External Control server on port "
+                             f"{args.ec_port} ({e}). Start Renode with `board.py renode`, "
+                             f"or free-run both sides with --no-lockstep.")
+
     # Simulation time: the FDM advances exactly one dt per tick, so this is an
-    # exact clock. Wall time only paces the sleep - pacing the plan off it would
-    # let host load move where the sticks land.
+    # exact clock, and every input is scheduled off it. In lock-step it is also
+    # Renode's virtual time to the nanosecond. Wall time only paces the sleep -
+    # scheduling off it would let host load move where samples and sticks land.
     tick = 0
     sim_t = 0.0
     arm_sim_t = None          # sim time at which the FC armed; plan t=0
-    checks = _Checks(nominal_rate_hz=args.rate)
+    checks = _Checks(nominal_rate_hz=args.rate, lockstep=args.lockstep)
     gates = _Gates(flight_plan, keep_going=args.keep_going,
                    report_path=args.gate_report, trace_path=args.gate_trace)
 
@@ -1462,6 +1514,11 @@ def main(argv=None):
     last_print = t0
 
     print(f"[bridge] {'DRY-RUN' if args.dry_run else 'JSBSim'} on {args.port}@{args.baud}, {args.rate:.0f} Hz")
+    if clock is not None:
+        print(f"[bridge] lock-step with Renode on port {args.ec_port}, "
+              f"{'capped at real time' if args.realtime else 'as fast as the host allows'}")
+    else:
+        print("[bridge] free-running against wall-clock")
     if imu_ser is not None:
         print(f"[bridge] IMU samples on {args.imu_port}, {args.rate:.0f} Hz")
     else:
@@ -1487,8 +1544,21 @@ def main(argv=None):
     while True:
         now = time.perf_counter()
 
+        # Schedules below fire on the tick nearest their due time and advance by
+        # whole periods. sim_t is a float multiple of dt, so `sim_t >= sim_t_prev
+        # + period` can round a 10 ms period onto every 5th tick instead of every
+        # 4th, and the part then runs at 80 Hz instead of 100.
+        due_t = sim_t + dt / 2
+
         # --- read FC -> PC frames (and the log text interleaved with them) ---
         data = ser.read(256)
+        if clock is not None:
+            # All of the last step's output is already in the socket when
+            # run_for returns, and whatever is left unread would be applied a
+            # tick late - so a fixed one-tick actuator delay would become a
+            # varying one.
+            while more := ser.read(4096):
+                data += more
         if data:
             for msg_id, payload in parser.feed(data):
                 if msg_id == MSG_SERVO:
@@ -1536,7 +1606,7 @@ def main(argv=None):
                     print(line)
 
         # --- shell command over the same link, once the FC is up ---
-        if pending_pid and now - t0 > args.pid_delay:
+        if pending_pid and sim_t > args.pid_delay:
             axis, gain, value = pending_pid
             cmd = flapjack_pb2.Command()
             cmd.set_pid.axis = axis
@@ -1599,28 +1669,31 @@ def main(argv=None):
             checks.imu_nonfinite += 1
         elif imu_ser is not None:
             imu_ser.write(make_imu_push(accel, gyro))
+            acks_due[imu_ser] += 1
         # Mag rides the sensor tick, but the part is what paces Mag_Task: it only
         # raises MEAS_M_DONE for a sample the driver has not already read, and
         # Mag_Task polls at 100 Hz, so pushing at 400 Hz costs the FC nothing.
-        if mag_ser is not None and mag_period and now >= next_mag and packs_as_f32(mag):
-            next_mag = now + mag_period
+        if mag_ser is not None and mag_period and due_t >= next_mag and packs_as_f32(mag):
+            next_mag += mag_period
             mag_ser.write(make_mag_push(mag))
+            acks_due[mag_ser] += 1
 
         # --- barometer, at its own rate ---
         # Under --dry-run the pressure is swept rather than held: a constant
         # would satisfy the loopback check even if the FC latched one sample and
         # stopped updating, so a moving value is what makes the bring-up test
         # actually prove the chain is live. +/-200 Pa is about +/-17 m.
-        if baro_period and now >= next_baro:
-            next_baro = now + baro_period
+        if baro_period and due_t >= next_baro:
+            next_baro += baro_period
             if args.dry_run:
-                baro_pa = 101325.0 - 200.0 * math.sin(2.0 * math.pi * (now - t0) / 10.0)
+                baro_pa = 101325.0 - 200.0 * math.sin(2.0 * math.pi * sim_t / 10.0)
                 baro_temp_c = 15.0
             else:
                 baro_pa = fdm[PROP_BARO_PA]
                 baro_temp_c = fdm[PROP_BARO_TEMP_C]
             if baro_ser is not None:
                 baro_ser.write(make_baro_push(baro_pa, baro_temp_c))
+                acks_due[baro_ser] += 1
                 checks.baro_tx(baro_pa)
 
         # --- GPS: real NMEA on its own wire ---
@@ -1628,8 +1701,8 @@ def main(argv=None):
         # drivers/gps/gps.c holds exactly one assembled sentence, and Renode does
         # not pace bytes at the baud rate, so a burst of two would land together
         # and the second would overwrite the first before Gps_Task polled.
-        if gps_ser is not None and gps_period and now >= next_gps:
-            next_gps = now + gps_period / 2.0
+        if gps_ser is not None and gps_period and due_t >= next_gps:
+            next_gps += gps_period / 2.0
             if args.dry_run:
                 # Fixed position; the sweep that makes the baro check meaningful
                 # is not needed here because the fix carries a satellite count
@@ -1690,7 +1763,7 @@ def main(argv=None):
             # Pre-arm hold. The plan clock has not started - arming is a barrier,
             # not a timestamp, because the FC's attitude-settle gate takes an
             # amount of time that is not fixed run to run.
-            if now - t0 < args.arm_delay:
+            if sim_t < args.arm_delay:
                 channels = rc_channels(0.0, armed=False)        # settle, disarmed
             else:
                 if not armed_sent:
@@ -1749,19 +1822,19 @@ def main(argv=None):
         # Paced to a realistic link rate rather than the sensor rate: one whole
         # frame per write, never split, so the FC's length-driven deframer sees
         # exactly what a receiver would put on the wire.
-        if args.rc_stop is not None and rc_ser is not None and now - t0 >= args.rc_stop:
-            print(f"[bridge] cutting CRSF at t={now - t0:.1f}s - receiver failsafe")
+        if args.rc_stop is not None and rc_ser is not None and sim_t >= args.rc_stop:
+            print(f"[bridge] cutting CRSF at t={sim_t:.1f}s - receiver failsafe")
             rc_ser.close()
             rc_ser = None
 
-        if args.gps_stop is not None and gps_ser is not None and now - t0 >= args.gps_stop:
-            print(f"[bridge] cutting NMEA at t={now - t0:.1f}s - dead receiver")
+        if args.gps_stop is not None and gps_ser is not None and sim_t >= args.gps_stop:
+            print(f"[bridge] cutting NMEA at t={sim_t:.1f}s - dead receiver")
             gps_ser.close()
             gps_ser = None
             checks.gps_stopped = True
 
-        if rc_ser is not None and now >= next_rc:
-            next_rc = now + rc_period
+        if rc_ser is not None and due_t >= next_rc:
+            next_rc += rc_period
             rc_ser.write(crsf.rc_frame(channels))
 
         if fdm is not None:
@@ -1792,9 +1865,29 @@ def main(argv=None):
             except OSError:
                 pass
 
-        # --- pace to real time ---
+        # --- advance the clock ---
+        # In lock-step this is where the FC runs: everything above was this
+        # tick's input, and the next pass reads what it did with it.
         tick += 1
         sim_t = tick * dt
+        if clock is not None:
+            # Every part must have taken its sample before the step starts, or
+            # a sample can slip into the next step (LockstepResearch.md 5.1).
+            for s, n in acks_due.items():
+                if len(s.read(n)) != n:
+                    raise SystemExit(f"lock-step: an emulated part did not acknowledge its "
+                                     f"sample within {SAMPLE_ACK_TIMEOUT_S:.0f} s - is Renode "
+                                     f"still running?")
+            acks_due.clear()
+            clock.run_for(dt)
+            if not args.realtime:
+                continue
+        else:
+            # Unread acks would fill the socket until the part's receive
+            # thread blocked writing the next one and stopped taking samples.
+            for s in acks_due:
+                s.read(4096)
+            acks_due.clear()
         next_tick += dt
         sleep = next_tick - time.perf_counter()
         if sleep > 0:

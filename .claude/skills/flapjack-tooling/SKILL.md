@@ -1,6 +1,6 @@
 ---
 name: flapjack-tooling
-description: How and when to build, flash, and test the Flapjack STM32H745 firmware, run the JSBSim hardware-in-the-loop (HIL) sim bridge, launch the flight GUI, and regenerate protobuf/umsg code — all through the single `Scripts/board.py` CLI. Use for any task that compiles/flashes this firmware, touches the sim link (SIM_HIL / bridge.py), the PyQt GUI, or (re)generates message stubs.
+description: How and when to build, flash, and test the Flapjack STM32H745 firmware, run the JSBSim hardware-in-the-loop (HIL) sim bridge, launch the flight GUI, and regenerate protobuf/umsg code — all through the single `Scripts/board.py` CLI — and run Renode SIL flights, in parallel on the Linux SIL server (`Scripts/sil/`) or locally when it is unreachable. Use for any task that compiles/flashes this firmware, runs a SIL flight or flight plan, touches the sim link (SIM_HIL / bridge.py), the PyQt GUI, or (re)generates message stubs.
 ---
 
 # Flapjack tooling (`Scripts/board.py`)
@@ -61,14 +61,80 @@ Run the two in separate terminals - `renode` blocks until Ctrl-C, and you often 
 a gap in the sensor stream gives `Nav_Update` one enormous `dt`, which throws the attitude estimate
 and costs several seconds of beta-limited recovery.
 
+**The SIL is lock-stepped by default.** `renode` loads the machine and then waits, paused, with an
+External Control server on 3345. `sim` steps it one sensor tick (2.5 ms) at a time, so Renode's
+virtual time is the only clock: a slow or busy host makes a run take longer but cannot change
+what the FC sees. A Renode that prints `clock : localhost:3345` and then does nothing is waiting
+for the bridge, not hung. The two sides must agree. `--no-lockstep` on **both** gives the old
+wall-clock free-run, which `sim` against a real board always uses. `sim --realtime` caps a
+lock-step run at 1x, for someone watching the GUI or flying its sticks. Design and measurements
+are in `LockstepResearch.md`.
+
 Requires a **`--single-core`** build (`renode` refuses a dual-core image, which would otherwise
 hang silently in `main()` waiting for the CM4). Renode itself lives in `Tools/renode/`; the
 platform overlay and machine script are in `Scripts/renode/`. Flags: `--port` (sim link, 4000),
-`--rc-port` (CRSF, 4001), `--monitor-port` (3456), `--elf` to override, `--gui` for the Renode
-window.
+`--rc-port` (CRSF, 4001), `--monitor-port` (3456), `--ec-port` (lock-step clock, 3345),
+`--no-lockstep`, `--elf` to override, `--gui` for the Renode window.
 
 How the rig works, what it measures and where it lies to you: `SilResearch.md`; every firmware
 issue it found, and the open ones: `KnownIssues.md`.
+
+### Where to fly: the SIL server first, local as the fallback
+
+**Default to the SIL servers**: Linux VMs running one Docker container per flight, so flights run
+in parallel without port clashes or stale processes (`Scripts/sil/README.md`). From this Windows
+checkout, in Git Bash:
+
+```
+bash Scripts/sil/remote.sh run hover yaw_step roll_pitch  # sync, build, one container per plan
+bash Scripts/sil/remote.sh build --log-level warn         # only for non-default build flags
+FLAPJACK_SIL_HOST=<host it printed> bash Scripts/sil/remote.sh stop   # kill every flight there
+```
+
+- There are two servers, the ssh aliases `flapjack-sil-primary` and `flapjack-sil-secondary` in
+  `~/.ssh/config`. `remote.sh` takes the first that is reachable and not busy with another caller,
+  waits if both are busy, and prints `remote: using <host>`. Use that host for logs and `stop`.
+- Every call mirrors the working tree, uncommitted edits included, and `run` rebuilds the
+  firmware before flying (incremental, seconds when nothing changed), so there is no separate
+  build step to forget. `run --elf PATH` skips the rebuild.
+- It prints one line per flight (verdict and achieved control rate) and exits 0 only if all of
+  them pass. Logs stay on that server:
+  `ssh <host> 'cat ~/flapjack-sil/Build/sil-runs/<stamp>/<nn>-<plan>/bridge.log'`.
+- Parallel is safe there: each flight is pinned to cores of its own, and a per-server lock keeps
+  two callers (another Claude session included) from syncing over each other's flights. Flights
+  are lock-stepped, so the control-rate column is the firmware's own rate in virtual time. A
+  rate below the floor is a firmware failure, not a starved host. `rig underdelivered` only
+  appears for a `-- --no-lockstep` run; repeat that one with `run -j 1` rather than reading its
+  gates.
+- The aliases point at IPs on purpose: the LAN's local DNS names need Pi-hole, and the router no
+  longer hands it out.
+
+**Fall back to a local run only when `remote.sh` exits 3** (`remote: no SIL server reachable`;
+both VMs are off or this machine is off the LAN). Tell the user the flight ran locally and why,
+then run it the classic way: **one flight at a time, in the foreground**. The ports are fixed, so
+two local flights collide. A loaded laptop now only makes a lock-stepped flight slower:
+
+```
+python Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core
+python Scripts/board.py renode -b flapjack-v1                      # background
+python Scripts/board.py sim --plan Scripts/sim/plans/hover.yaml    # foreground
+```
+
+Before a local run, check that 3345/3456/4000-4002/4010-4012 are free and that no `renode` or
+`board.py` process survives. Afterwards, kill Renode by PID (PowerShell `Get-Process renode |
+Stop-Process -Force`). Any other non-zero exit from `remote.sh` is a real result (1 = a flight
+failed; 4 = it refused to wipe a non-mirror directory), so report it and do not fall back.
+
+**Compare like with like.** Numbers from different rigs are not interchangeable. On `hover`, nav
+horizontal position error read about 1 m higher on the secondary server than on the laptop
+(3.6-4.0 m against 2.4-2.8 m), not because of jsbsim or the compiler. A before/after comparison
+belongs on one rig: pin it with `FLAPJACK_SIL_HOST=<host>` so failover cannot split it.
+On one rig, lock-stepped flights repeat exactly while the server has cores to spare: two or
+three at once produced identical logs. With every core in use (8 flights × 2 cores on the
+primary), 6 of 8 flights differed by about 1 cm of nav error, because Renode's UART writer
+thread falls behind (LockstepResearch §9). So a before/after pair is fair at `-j 3` or lower;
+at full load, treat differences under a few cm as noise. Leave `CPUS_PER_RUN` at 2: at 1 core
+a flight runs ~25× slower. Free-run (`--no-lockstep`) flights still need several runs per side.
 
 **Debugging a GNC bug rather than running a command?** Use the **flapjack-sil-debugging** skill:
 getting observability out of a `-D sim` build, isolating firmware faults
@@ -143,6 +209,11 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
   Careful: `debug` also gates `LOG_DATA`, which is what the GUI plots, so a build at `info` or
   below silently stops those plots. Changing the level forces a clean rebuild, because a `-D`
   change alone does not reliably invalidate objects under MinGW Make.
+- **Renode must be 1.17.1 or later**, locally and on the server (`board.py install` and
+  `Scripts/sil/Dockerfile` pin the same version). An older one stops after `System bus created`
+  and looks hung. The real error (`Variable 'dwt' is never declared`, or `stm32h747.repl does
+  not exist`) goes only to the monitor on 3456. To upgrade locally, delete `Tools/renode/` and
+  rerun `board.py install`.
 - **SIL needs `--single-core`.** `SINGLE_CORE` also makes CM7 the primary logger; without it
   nothing drains the log ring buffer and the board is silent.
 - **The FC owns the arming interlock, not the bridge.** `tasks/mission/mission.c` refuses to
