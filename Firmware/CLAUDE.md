@@ -135,6 +135,15 @@ Referencing the sea-level ISA formula to a datum that is not at sea level leaves
 error of about **+0.23 % of height per 1000 m of datum elevation** (zero at sea level). Accepted,
 because every consumer is relative; `Tests/UnitTest/test_altitude.c` pins the size.
 
+**Baro offset (GPS altitude).** Baro drifts over minutes with weather and temperature, and a
+baro-only estimate follows it. `BaroOffset_t` (`common/filter.c`) estimates that offset as a
+100 s low-pass of the filter's altitude against GPS altitude, and nav subtracts it from every baro
+sample before `Correct`. GPS altitude is MSL, so its value at the boot datum is averaged over the
+first 10 s of altitude fixes before any offset is estimated. A single fix would carry the full
+~3 m of GGA noise into the reference. Only GGA carries altitude, and an RMC republishes the last
+GGA's value, so nav uses only fixes with `alt_fresh` set. Tuning is `CFG_BARO_OFFSET_*` in
+`cfg.h`: `tau` trades GPS noise (~0.07 m in the SIL) against lag on drift (rate x tau).
+
 **Horizontal (GPS).** Flat-earth projection of lat/lon onto NED about an origin captured at the
 first usable fix, with velocity resolved from the reported speed and course. No accel aiding, so
 these step at the receiver's ~10 Hz and hold in between, while the vertical channel next door runs
@@ -319,7 +328,7 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 | `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s, unfiltered), `accel[3]` (m/s²), `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (normalised) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
-| `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt`, `speed`, `course`, `fix_type`, `sats` |
+| `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt`, `speed`, `course`, `fix_type`, `sats`, `alt_fresh` (this sentence carried `alt`: GGA only) |
 | `umsg_rc.h` | `umsg_rc_input_t` | `channels[16]` (µs, 1000–2000), `rssi` (always 0 — needs CRSF 0x14), `link_quality` (100 or 0, from `link_up`) |
 | `umsg_nav.h` | `umsg_nav_state_t` | `quat[4]`, `euler[3]` (deg), `gyro[3]` (deg/s), `pos_ned[3]`, `vel_ned[3]`, `alt`, `valid` |
 | `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed` |
@@ -406,10 +415,9 @@ sensor failures, not modes.
   accelerometer between fixes, the way the vertical channel already is. The vertical filter is the
   template; the missing piece is that the horizontal channels need the full body→NED rotation
   rather than just its bottom row
-- **GPS altitude is not used at all** — the vertical estimate is baro-only. GPS altitude is
-  decoded, published and echoed, but nothing blends it in, so there is no absolute MSL reference
-  and no cross-check on a failed baro. Deciding how the two blend when they disagree by metres at
-  different rates is still open
+- **GPS altitude only trims the baro** - it bounds the baro's slow drift through `BaroOffset_t`,
+  but is not a vertical measurement in its own right, so a failed baro still has no cross-check.
+  A GPS dropout freezes the offset at its last value
 - **Autonomous guidance modes** — `guidance.c` implements the single altitude-hold/attitude mode only; `POSITION_HOLD`, `WAYPOINT` and `RTL` are enumerated but unwired
 - **PID gain tuning** — gains come from `CFG_PID_*` macros in the target config; the rate loop is wired but untested
 

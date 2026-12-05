@@ -42,6 +42,10 @@ typedef struct {
     uint32_t usLastFix;
     uint8_t fixType; // 0 = no fix, 1 = dead reckoning, 2 = 2D fix, 3 = 3D fix
     uint8_t satellitesInUse;
+    /* True only when the LATEST sentence carried altitude (a GGA). The struct
+     * persists across sentences, so an RMC leaves the previous GGA's altitude
+     * in place, and altitude alone cannot say whether it is new. */
+    bool altFresh;
 } GpsData_t;
 
 

@@ -40,7 +40,8 @@
         {"name": "speed",        "type": "float"},
         {"name": "course",       "type": "float"},
         {"name": "fix_type",     "type": "uint8"},
-        {"name": "sats",         "type": "uint8"}
+        {"name": "sats",         "type": "uint8"},
+        {"name": "alt_fresh",    "type": "uint8"}
       ]
     }
   ]

@@ -251,6 +251,20 @@
 #define CFG_ALT_FILTER_MAX_BIAS_MPS2         2.0F
 
 /*
+ * Baro offset against GPS altitude (BaroOffset_t, common/filter.h).
+ *
+ * tau trades GPS noise against lag on baro drift. At 100 s the SIL's 3 m GGA
+ * noise leaves ~0.07 m on the offset, and its 0.05 Pa/s baro drift (~4 mm/s)
+ * is tracked ~0.4 m behind. Real GPS altitude error is correlated over
+ * minutes rather than white, so hardware may want it longer.
+ *
+ * The datum window averages that noise out of the GPS altitude of the boot
+ * datum: 10 s is 50 fixes from the BN-880 at 5 Hz, ~0.4 m on white 3 m noise.
+ */
+#define CFG_BARO_OFFSET_TAU_S                100.0F
+#define CFG_BARO_OFFSET_DATUM_S              10.0F
+
+/*
  * Rate-loop PID.
  *
  * The output IS the normalised mixer command: -1.0 .. +1.0 spans full actuator

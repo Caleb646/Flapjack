@@ -48,14 +48,16 @@
 #define NAV_ACCEL_MIN_MPS2 0.1F
 
 /*
- * A 2D fix is enough. Altitude comes from the baro, not from GPS, so the third
- * dimension the receiver would add is one this estimator does not consume.
+ * A 2D fix is enough. Altitude comes from the baro; GPS altitude only trims
+ * the baro's slow offset, and is taken solely from sentences that carry one
+ * (alt_fresh), whatever fix type they report.
  */
 #define NAV_GPS_MIN_FIX_TYPE 2U
 
 typedef struct {
     MadgwickFilter_t filter;
     AltitudeFilter_t altFilter;
+    BaroOffset_t baroOffset;
     HorizontalFilter_t horizFilter;
 
     umsg_sub_handle_t imu_sub;
@@ -91,6 +93,8 @@ typedef struct {
     float gpsPosNed[HORIZ_AXES];
     float gpsVelNed[HORIZ_AXES];
     uint32_t usLastFixTime;
+    uint32_t usLastAltFixTime;
+    bool haveAltFix;
 
     /* Translational acceleration differenced from the GPS velocity, and the
      * state that recovers it. Deliberately NOT taken from horizFilter - see
@@ -365,7 +369,8 @@ STATIC void Nav_UpdateBaro (void) {
 
     /* The DATUM temperature, not the current sample's: it scales height above
      * the datum, so it has to be the temperature of the air column's base. */
-    AltitudeFilter_Correct (&s_Nav.altFilter, Baro_PressureToAltitude (baro.pressure, s_Nav.refPressurePa, s_Nav.refTempC), dtBaro);
+    float baroAlt = Baro_PressureToAltitude (baro.pressure, s_Nav.refPressurePa, s_Nav.refTempC);
+    AltitudeFilter_Correct (&s_Nav.altFilter, baroAlt - s_Nav.baroOffset.offset, dtBaro);
 }
 
 /*
@@ -399,7 +404,19 @@ STATIC void Nav_UpdateGps (void) {
          * otherwise be differenced against a velocity from before it, over a
          * dt spanning the whole outage. */
         s_Nav.haveVelRate = false;
+        s_Nav.haveAltFix  = false;
         return;
+    }
+
+    /* Needs the baro datum first: before it, the filter's altitude is not yet
+     * height above anything, and the GPS datum is measured against it. */
+    if (gps.alt_fresh && s_Nav.haveDatum) {
+        float dtAlt = s_Nav.haveAltFix
+                          ? (float)(gps.timestamp_us - s_Nav.usLastAltFixTime) / 1000000.0F
+                          : 0.0F;
+        s_Nav.usLastAltFixTime = gps.timestamp_us;
+        s_Nav.haveAltFix       = true;
+        BaroOffset_Update (&s_Nav.baroOffset, gps.alt, s_Nav.altFilter.alt, dtAlt);
     }
 
     if (!s_Nav.haveOrigin) {
@@ -524,6 +541,13 @@ eSTATUS_t Nav_Init(void) {
     s_Nav.altFilter.cfg.maxBias = CFG_ALT_FILTER_MAX_BIAS_MPS2;
 
     eSTATUS_t status = AltitudeFilter_Init(&s_Nav.altFilter);
+    if (STATUS_FAIL(status)) {
+        return status;
+    }
+
+    s_Nav.baroOffset.cfg.tauS   = CFG_BARO_OFFSET_TAU_S;
+    s_Nav.baroOffset.cfg.datumS = CFG_BARO_OFFSET_DATUM_S;
+    status = BaroOffset_Init(&s_Nav.baroOffset);
     if (STATUS_FAIL(status)) {
         return status;
     }

@@ -116,6 +116,7 @@ void Gps_Task (void* args) {
                 .course       = s_Gps.data.course,
                 .fix_type     = s_Gps.data.fixType,
                 .sats         = s_Gps.data.satellitesInUse,
+                .alt_fresh    = s_Gps.data.altFresh,
             };
             umsg_sensors_gps_publish (&msg);
             hadFix = true;

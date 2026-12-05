@@ -66,6 +66,38 @@ typedef struct {
 } AltitudeFilter_t;
 
 /*
+ * The baro's slow offset, estimated against GPS altitude, for nav to subtract
+ * before AltitudeFilter_Correct. Baro is precise over seconds but drifts over
+ * minutes with weather and temperature; GPS altitude does not drift, but is
+ * metres noisy. A low-pass of their difference with a long time constant keeps
+ * the GPS's accuracy without letting its noise through: in the SIL, 3 m of
+ * GGA noise becomes ~0.07 m of offset noise at tau = 100 s. The cost is lag on
+ * drift: a steady drift is tracked rate * tau behind.
+ *
+ * GPS reports MSL and nav reports height above the boot baro datum, so the
+ * GPS altitude of that datum comes first, averaged over the datum window. One
+ * fix carries the receiver's full altitude noise, and the offset would then
+ * walk nav's altitude by that much. No offset is estimated until it is set.
+ *
+ * navAlt is the filter's own altitude, which already has this offset taken
+ * out. The update therefore integrates the remaining error (navAlt against
+ * GPS), which is a first-order low-pass because the altitude filter settles in
+ * well under a second, far faster than tau.
+ */
+typedef struct {
+    struct {
+        float tauS;    // time constant of the offset estimate   [s]
+        float datumS;  // GPS datum averaging window            [s]
+    } cfg;
+    float datumSum;      // sum of (gpsAlt - navAlt) in the window [m]
+    uint32_t datumCount;
+    float datumElapsed;  // [s]
+    float gpsDatum;      // GPS altitude of nav's alt = 0           [m MSL]
+    bool haveDatum;
+    float offset;        // baro altitude minus true height         [m]
+} BaroOffset_t;
+
+/*
  * Horizontal estimator: the same third-order complementary filter as
  * AltitudeFilter, one axis each for North and East, fusing GPS with the
  * horizontal acceleration recovered from the IMU.
@@ -158,6 +190,9 @@ float LowPassFilter_Update (LowPassFilter_t* pFilter, float input, float dt);
 eSTATUS_t AltitudeFilter_Init (AltitudeFilter_t* pFilter);
 eSTATUS_t AltitudeFilter_Predict (AltitudeFilter_t* pFilter, float accelUp, float dt);
 eSTATUS_t AltitudeFilter_Correct (AltitudeFilter_t* pFilter, float baroAlt, float dt);
+
+eSTATUS_t BaroOffset_Init (BaroOffset_t* pOffset);
+eSTATUS_t BaroOffset_Update (BaroOffset_t* pOffset, float gpsAlt, float navAlt, float dt);
 
 eSTATUS_t HorizontalFilter_Init (HorizontalFilter_t* pFilter);
 eSTATUS_t HorizontalFilter_Predict (HorizontalFilter_t* pFilter, float const* accelNed, float dt);

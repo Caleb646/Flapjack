@@ -175,6 +175,20 @@ static void test_Rmc_PopulatesSpeedAndCourse (void) {
     TEST_ASSERT_FLOAT_WITHIN (0.01f, 42.5f, out.course);
 }
 
+/* GpsData_t persists across sentences, so after a GGA an RMC still carries
+ * its altitude. Nav must not re-apply that as a new measurement. */
+static void test_AltFresh_OnlyForGga (void) {
+    GpsData_t out = { 0 };
+    Feed (GOLDEN_GGA);
+    TEST_ASSERT_EQUAL (eSTATUS_SUCCESS, Gps_Read (NULL, false, &out));
+    TEST_ASSERT_TRUE (out.altFresh);
+
+    Feed (GOLDEN_RMC);
+    TEST_ASSERT_EQUAL (eSTATUS_SUCCESS, Gps_Read (NULL, false, &out));
+    TEST_ASSERT_FALSE (out.altFresh);
+    TEST_ASSERT_FLOAT_WITHIN (0.05f, 100.0f, out.altitude);
+}
+
 static void test_Rmc_EmptyCourse_KeepsLastCourse (void) {
     GpsData_t out = { 0 };
     Feed (GOLDEN_RMC);
@@ -406,6 +420,7 @@ int main (void) {
     RUN_TEST (test_ByteAtATime_MatchesBulkDelivery);
     RUN_TEST (test_Gga_PopulatesOutData);
     RUN_TEST (test_Rmc_PopulatesSpeedAndCourse);
+    RUN_TEST (test_AltFresh_OnlyForGga);
     RUN_TEST (test_Rmc_EmptyCourse_KeepsLastCourse);
     RUN_TEST (test_Rmc_EmptySpeed_KeepsLastSpeed);
     RUN_TEST (test_NextSentenceArriving_DoesNotCorruptLatest);

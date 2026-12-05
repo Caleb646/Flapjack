@@ -592,3 +592,52 @@ eSTATUS_t AltitudeFilter_Correct (AltitudeFilter_t* pFilter, float baroAlt, floa
     }
     return eSTATUS_SUCCESS;
 }
+
+eSTATUS_t BaroOffset_Init (BaroOffset_t* pOffset) {
+
+    if (!pOffset || pOffset->cfg.tauS <= 0.0F || pOffset->cfg.datumS < 0.0F) {
+        return eSTATUS_FAILURE;
+    }
+    pOffset->datumSum     = 0.0F;
+    pOffset->datumCount   = 0U;
+    pOffset->datumElapsed = 0.0F;
+    pOffset->gpsDatum     = 0.0F;
+    pOffset->haveDatum    = false;
+    pOffset->offset       = 0.0F;
+    return eSTATUS_SUCCESS;
+}
+
+/*
+ * Call once per FRESH GPS altitude, never on a repeated one: the same argument
+ * as AltitudeFilter_Correct. dt is the interval since the previous fresh
+ * altitude, and 0 for the first one after boot or a dropout, which then counts
+ * towards the datum but moves no offset.
+ */
+eSTATUS_t BaroOffset_Update (BaroOffset_t* pOffset, float gpsAlt, float navAlt, float dt) {
+
+    /* GGA sends an empty altitude field when it has none, and minmea reads
+     * empty as NaN. One would stick in the offset until reboot. */
+    if (!pOffset || dt < 0.0F || !isfinite (gpsAlt) || !isfinite (navAlt)) {
+        return eSTATUS_FAILURE;
+    }
+
+    if (!pOffset->haveDatum) {
+        pOffset->datumSum += gpsAlt - navAlt;
+        pOffset->datumCount++;
+        pOffset->datumElapsed += dt;
+        if (pOffset->datumElapsed >= pOffset->cfg.datumS) {
+            pOffset->gpsDatum  = pOffset->datumSum / (float)pOffset->datumCount;
+            pOffset->haveDatum = true;
+        }
+        return eSTATUS_SUCCESS;
+    }
+
+    /* Clamped so a long gap between fixes lands as one full step at most,
+     * rather than overshooting past the measurement. */
+    float weight = dt / pOffset->cfg.tauS;
+    if (weight > 1.0F) {
+        weight = 1.0F;
+    }
+    pOffset->offset += (navAlt - (gpsAlt - pOffset->gpsDatum)) * weight;
+    return eSTATUS_SUCCESS;
+}

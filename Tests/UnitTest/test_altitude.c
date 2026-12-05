@@ -303,6 +303,122 @@ void test_AltitudeFilter_TracksSteadyClimb (void) {
     TEST_ASSERT_FLOAT_WITHIN (0.5F, trueAlt, filter.alt);
 }
 
+static void ConfigureOffset (BaroOffset_t* pOffset) {
+    // CFG_BARO_OFFSET_*, restated for the same reason as ConfigureFilter.
+    pOffset->cfg.tauS   = 100.0F;
+    pOffset->cfg.datumS = 10.0F;
+    TEST_ASSERT_EQUAL (eSTATUS_SUCCESS, BaroOffset_Init (pOffset));
+}
+
+#define GPS_MSL_M 120.0F
+
+/*
+ * Hover at true height 0 at the rates Nav_Update sees: 400 Hz predict, 50 Hz
+ * baro with the offset subtracted as nav does, 10 Hz GGA. The baro reads
+ * (step + drift * t) above truth; GPS reads GPS_MSL_M with alternating +-3 m,
+ * the SIL's GGA sigma, as white zero-mean noise.
+ */
+static void RunFused (AltitudeFilter_t* pFilter, BaroOffset_t* pOffset, float* pT,
+                      float seconds, float step, float drift) {
+    const float dtImu = 1.0F / 400.0F;
+    const int ticks   = (int)((seconds * 400.0F) + 0.5F);
+    for (int i = 0; i < ticks; ++i) {
+        *pT += dtImu;
+        AltitudeFilter_Predict (pFilter, 0.0F, dtImu);
+        if ((i % 8) == 7) {
+            float baroAlt = step + (drift * *pT);
+            AltitudeFilter_Correct (pFilter, baroAlt - pOffset->offset, 1.0F / 50.0F);
+        }
+        if ((i % 40) == 39) {
+            float noise = (((i / 40) % 2) != 0) ? 3.0F : -3.0F;
+            BaroOffset_Update (pOffset, GPS_MSL_M + noise, pFilter->alt, 0.1F);
+        }
+    }
+}
+
+void test_BaroOffset_InitRejectsBadConfig (void) {
+    BaroOffset_t offset = { 0 };
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Init (NULL));
+    offset.cfg.tauS   = 0.0F;
+    offset.cfg.datumS = 10.0F;
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Init (&offset));
+    offset.cfg.tauS   = 100.0F;
+    offset.cfg.datumS = -1.0F;
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Init (&offset));
+}
+
+/* An empty GGA altitude field arrives as NaN, and one would stick forever. */
+void test_BaroOffset_RejectsBadInput (void) {
+    BaroOffset_t offset = { 0 };
+    ConfigureOffset (&offset);
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Update (NULL, GPS_MSL_M, 0.0F, 0.1F));
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Update (&offset, NAN, 0.0F, 0.1F));
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Update (&offset, GPS_MSL_M, NAN, 0.1F));
+    TEST_ASSERT_EQUAL (eSTATUS_FAILURE, BaroOffset_Update (&offset, GPS_MSL_M, 0.0F, -0.1F));
+    TEST_ASSERT_EQUAL_UINT32 (0U, offset.datumCount);
+}
+
+/*
+ * The datum is an average, not the first fix, and nothing moves the offset
+ * until it is set: a 3 m first-fix error would otherwise become a 3 m walk in
+ * nav's altitude.
+ */
+void test_BaroOffset_AveragesDatumBeforeEstimating (void) {
+    BaroOffset_t offset = { 0 };
+    ConfigureOffset (&offset);
+
+    for (int i = 0; i < 50; ++i) {   // 5 s, half the window
+        float noise = ((i % 2) != 0) ? 3.0F : -3.0F;
+        BaroOffset_Update (&offset, GPS_MSL_M + noise, 1.0F, 0.1F);
+    }
+    TEST_ASSERT_FALSE (offset.haveDatum);
+    TEST_ASSERT_EQUAL_FLOAT (0.0F, offset.offset);
+
+    for (int i = 50; i < 120; ++i) {
+        float noise = ((i % 2) != 0) ? 3.0F : -3.0F;
+        BaroOffset_Update (&offset, GPS_MSL_M + noise, 1.0F, 0.1F);
+    }
+    TEST_ASSERT_TRUE (offset.haveDatum);
+    // GPS altitude of nav's zero: 1 m below where nav says it is.
+    TEST_ASSERT_FLOAT_WITHIN (0.1F, GPS_MSL_M - 1.0F, offset.gpsDatum);
+}
+
+/* A baro that steps 2 m high after the datum is pulled back onto GPS. */
+void test_BaroOffset_RemovesBaroStep (void) {
+    AltitudeFilter_t filter = { 0 };
+    BaroOffset_t offset     = { 0 };
+    ConfigureFilter (&filter);
+    ConfigureOffset (&offset);
+    float t = 0.0F;
+
+    RunFused (&filter, &offset, &t, 15.0F, 0.0F, 0.0F);
+    TEST_ASSERT_TRUE (offset.haveDatum);
+    RunFused (&filter, &offset, &t, 600.0F, 2.0F, 0.0F);
+
+    TEST_ASSERT_FLOAT_WITHIN (0.1F, 2.0F, offset.offset);
+    TEST_ASSERT_FLOAT_WITHIN (0.1F, 0.0F, filter.alt);
+}
+
+/*
+ * The SIL's drift: 0.05 Pa/s, ~4.2 mm/s of altitude. Baro alone is 1.5 m off
+ * after 6 minutes. Fused, the error settles at the first-order lag, rate * tau,
+ * which is the number CFG_BARO_OFFSET_TAU_S is chosen against.
+ */
+void test_BaroOffset_TracksDriftWithFirstOrderLag (void) {
+    AltitudeFilter_t filter = { 0 };
+    BaroOffset_t offset     = { 0 };
+    ConfigureFilter (&filter);
+    ConfigureOffset (&offset);
+    float t = 0.0F;
+
+    const float drift = 0.0042F;
+    RunFused (&filter, &offset, &t, 360.0F, 0.0F, drift);
+
+    float lagSteady = drift * offset.cfg.tauS * (1.0F - expf (-3.5F));
+    TEST_ASSERT_FLOAT_WITHIN (0.1F, lagSteady, filter.alt);
+    TEST_ASSERT_TRUE (filter.alt < 0.5F * drift * t);
+}
+
 int main (void) {
     UNITY_BEGIN ();
     RUN_TEST (test_PressureToAltitude_MatchesIsaTable);
@@ -318,5 +434,10 @@ int main (void) {
     RUN_TEST (test_AltitudeFilter_AbsorbsConstantAccelBias);
     RUN_TEST (test_AltitudeFilter_ClampsRunawayBias);
     RUN_TEST (test_AltitudeFilter_TracksSteadyClimb);
+    RUN_TEST (test_BaroOffset_InitRejectsBadConfig);
+    RUN_TEST (test_BaroOffset_RejectsBadInput);
+    RUN_TEST (test_BaroOffset_AveragesDatumBeforeEstimating);
+    RUN_TEST (test_BaroOffset_RemovesBaroStep);
+    RUN_TEST (test_BaroOffset_TracksDriftWithFirstOrderLag);
     return UNITY_END ();
 }

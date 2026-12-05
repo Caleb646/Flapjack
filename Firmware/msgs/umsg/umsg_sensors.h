@@ -44,6 +44,7 @@ typedef struct
     float course;
     uint8_t fix_type;
     uint8_t sats;
+    uint8_t alt_fresh;
 } umsg_sensors_gps_t;
 
 // api function headers

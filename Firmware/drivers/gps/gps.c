@@ -215,6 +215,7 @@ STATIC eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData) {
             pOutData->course = course;
         }
         pOutData->usLastFix = GetMicroseconds ();
+        pOutData->altFresh  = false;
         if (pOutData->fixType == 0U) {
             pOutData->fixType = 2U;   // RMC alone cannot distinguish 2D from 3D
         }
@@ -236,6 +237,7 @@ STATIC eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData) {
         pOutData->satellitesInUse = (uint8_t)gga.satellites_tracked;
         pOutData->fixType         = 3U;   // GGA carries altitude, so treat as 3D
         pOutData->usLastFix       = GetMicroseconds ();
+        pOutData->altFresh        = true;
         break;
     }
     /*
