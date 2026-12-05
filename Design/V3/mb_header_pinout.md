@@ -1,6 +1,9 @@
 # Flapjack V3 MB1/MB2 Header Pinout, Reordered
 
-**Status: draft, 2026-11-27.** This file replaces the MB1 and MB2 tables in
+**Status: superseded 2026-12-04.** The MB1 and MB2 tables in [pinmap.md](pinmap.md) are authoritative;
+this file is kept only for its history. It was written for the LQFP208 draft. Do not use it.
+
+**Original status: draft, 2026-11-27.** This file replaces the MB1 and MB2 tables in
 [pinmap.md](pinmap.md) and the `Connector` column of its MCU pin map tables. Everything else in
 pinmap.md still applies.
 
