@@ -341,7 +341,7 @@ talks to sockets instead of COM ports — USART1 (sim link) on 4000 and USART3
 protobuf messages, same `bridge.py`.
 
 ```bash
-python Scripts/board.py build -b flapjack-v1 -D sim --single-core
+python Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core
 python Scripts/board.py renode -b flapjack-v1                          # terminal 1
 python Scripts/board.py sim                                            # terminal 2
 ```

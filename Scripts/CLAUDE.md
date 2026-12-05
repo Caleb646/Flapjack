@@ -38,7 +38,7 @@ python3 Scripts/board.py sim --port /dev/ttyUSB0 --dry-run
 # sees a fix), and 4010/4011/4012 carry samples into the emulated IMU, mag and
 # baro, which the FC reads through its real drivers over emulated SPI.
 # All six wires default to the SIL sockets, so the bridge needs no flags at all.
-python3 Scripts/board.py build -b flapjack-v1 -D sim --single-core
+python3 Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core
 python3 Scripts/board.py renode -b flapjack-v1
 python3 Scripts/board.py sim
 
