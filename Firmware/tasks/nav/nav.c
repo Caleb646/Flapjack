@@ -410,6 +410,14 @@ STATIC void Nav_UpdateGps (void) {
         LOG_INFO ("NAV origin set from first fix");
     }
 
+    /* Every fix rather than once: umsg keeps no last value, so a subscriber
+     * that came up after the first fix would otherwise never learn it. */
+    umsg_nav_origin_t origin = {
+        .lat = s_Nav.originLatDeg,
+        .lon = s_Nav.originLonDeg,
+    };
+    umsg_nav_origin_publish (&origin);
+
     /* The doubles exist so the ABSOLUTE coordinate keeps its precision; the
      * difference from the origin is small enough that float carries it. */
     float dLatDeg = (float)(gps.lat - s_Nav.originLatDeg);

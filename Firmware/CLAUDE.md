@@ -170,8 +170,12 @@ FDM's own truth and fails the run if altitude, climb rate or horizontal position
 `NAV_*_EPS` in `bridge.py`, or if a sensor was streamed and its validity bit never appeared.
 Measured against the hover plan the estimate tracks truth to 0.01 m and 0.05 m/s.
 
-Adding those fields took `Telemetry_size` to 107 bytes, which is what raised
-`SERIAL_LINK_MAX_PAYLOAD` from 96 to 128.
+Horizontal position also needs `nav_origin_lat` / `nav_origin_lon` (`umsg_nav_origin_t`, which nav
+republishes with every fix). Nav takes its origin from whichever fix it consumes first, so the
+bridge cannot work it out from what it sent, and without it truth cannot be put in the FC's frame.
+
+`Telemetry_size` is 132 bytes with the origin. `SERIAL_LINK_MAX_PAYLOAD` is 160, and `sim_link.c`
+static-asserts that Telemetry fits.
 
 ### Reading the heartbeat
 

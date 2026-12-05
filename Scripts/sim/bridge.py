@@ -301,10 +301,9 @@ NAV_ALT_EPS_M = 1.5
 # measured error.
 NAV_VZ_EPS_MPS = 1.0
 
-# Horizontal position is unfiltered, straight off the fix, so the only error is
-# NMEA quantisation (~2 cm) plus the flat-earth projection (sub-cm at these
-# ranges). Worth knowing about this gate: it is only as strong as the
-# trajectory. A plan that barely translates cannot catch north and east being
+# Horizontal position is the filtered estimate against truth, from arming on;
+# it reads 1.1 m on every current plan. Worth knowing about this gate: it is
+# only as strong as the trajectory. A plan that barely translates cannot catch north and east being
 # swapped, because both are near zero - that needs a plan that actually flies
 # somewhere, which none of the current three really do.
 NAV_POS_EPS_M = 3.0
@@ -910,10 +909,9 @@ class _Checks:
         # counts FC-side NaN.
         self.gps_nonfinite = 0
         self.imu_nonfinite = 0
-        # First (echoed fix, reported position) pair seen with NAV_VALID_POSITION
-        # set. The projection gate is differential against this, so the FC's own
-        # origin cancels instead of having to be reconstructed.
-        self.nav_pos_ref = None
+        # Frames with NAV_VALID_POSITION set but no origin in them, i.e. an FC
+        # that never filled nav_origin_*: the position gate cannot run on those.
+        self.nav_pos_no_origin = 0
         self.nav_pos_prev = []
 
         # --- estimator gates (see the nav_* comment in sim.proto) ------------
@@ -1058,27 +1056,35 @@ class _Checks:
             # beside lat_rad precisely so the corrupted value can be sent and
             # the estimate asserted against the clean one.
             #
-            # Still DIFFERENTIAL, against the first sample rather than an
-            # absolute origin, so the FC's own choice of origin cancels instead
-            # of having to be guessed at from outside.
+            # Projected from the FC's OWN origin, as telemetry reports it, so
+            # this is the FC's absolute position against truth. It used to be
+            # differential against the first nav sample, but that sample is the
+            # first raw fix adopted as-is, so its receiver noise became a
+            # standing offset: the estimate converged on truth and the gate read
+            # the first fix's error. The origin cannot be recovered from the
+            # echoed fixes either, because nav adopts whichever fix it happens
+            # to consume first. Same projection and radius as Nav_UpdateGps.
+            #
+            # Armed samples only. Nav adopts its first fix as-is, receiver noise
+            # and all (3.9 m on the fixed JSBSim seed), and the filter pulls it
+            # onto truth over the ~3 s before arming: 3.9 m at the first sample,
+            # 1.0 m at arming, 1.1 m worst once armed. Counting the pre-arm
+            # samples gated on one noise draw, not on the estimate.
             lat_true = fdm[PROP_GPS_LAT_TRUE] * RAD2DEG
             lon_true = fdm[PROP_GPS_LON_TRUE] * RAD2DEG
-            if math.isfinite(lat_true) and math.isfinite(lon_true):
-                if self.nav_pos_ref is None:
-                    self.nav_pos_ref = (lat_true, lon_true,
-                                        telemetry.nav_pos_ned[0], telemetry.nav_pos_ned[1])
-                lat0, lon0, n0, e0 = self.nav_pos_ref
-
+            lat0, lon0 = telemetry.nav_origin_lat, telemetry.nav_origin_lon
+            if lat0 == 0.0 and lon0 == 0.0:
+                self.nav_pos_no_origin += 1
+            elif telemetry.armed and math.isfinite(lat_true) and math.isfinite(lon_true):
                 expect_dn = math.radians(lat_true - lat0) * 6371000.0
                 expect_de = (math.radians(lon_true - lon0) * 6371000.0
                              * math.cos(math.radians(lat0)))
-                actual_dn = telemetry.nav_pos_ned[0] - n0
-                actual_de = telemetry.nav_pos_ned[1] - e0
 
                 self.nav_pos_samples += 1
                 self.nav_pos_err_max = max(
                     self.nav_pos_err_max,
-                    math.hypot(actual_dn - expect_dn, actual_de - expect_de))
+                    math.hypot(telemetry.nav_pos_ned[0] - expect_dn,
+                               telemetry.nav_pos_ned[1] - expect_de))
 
         # Horizontal velocity, which only became an estimate worth gating when
         # the same filter started producing it. Truth again, and no differential
@@ -1199,6 +1205,9 @@ class _Checks:
             if not (self.nav_valid_seen & NAV_VALID_POSITION):
                 fails.append("nav: GPS streamed but NAV_VALID_POSITION never set - "
                              "the fix reached the topic but not the estimate")
+            elif self.nav_pos_no_origin:
+                fails.append(f"nav: {self.nav_pos_no_origin} frames had a valid position "
+                             f"but no nav_origin, so position could not be checked")
             elif self.nav_pos_err_max > NAV_POS_EPS_M:
                 fails.append(f"nav horizontal position off truth by "
                              f"{self.nav_pos_err_max:.2f} m (limit {NAV_POS_EPS_M:.1f})")
@@ -1496,6 +1505,7 @@ def main(argv=None):
         gui_sock.setblocking(False)
     gui_period = 1.0 / GUI_RATE
     next_gui = 0.0
+    fdm_suspended = False
     # Latest FC output, held between publishes: the FC replies asynchronously,
     # so a frame type that did not arrive this tick is stale, not absent.
     last_servo = []
@@ -1627,8 +1637,20 @@ def main(argv=None):
             # to NaN. The FC still gets a valid level-and-still sample stream,
             # which is what lets the filter converge in the first place.
             held = not (fc_armed or not args.hold_until_armed)
-            if not held:
-                fdm.run()
+            # Still run() while held, with integration suspended (dt = 0): the
+            # state stays at the IC, but the sensor models execute, so GPS and
+            # baro noise is drawn fresh each frame as a parked vehicle sees it.
+            # Not stepping at all froze one noise sample for the whole hold -
+            # every pre-arm fix was the same 3.4 m-off reading, and the FC
+            # armed believing it. Toggled on the edge only: JSBSim saves dt when
+            # suspending, so suspending twice would save 0 and never resume.
+            if held != fdm_suspended:
+                if held:
+                    fdm.suspend_integration()
+                else:
+                    fdm.resume_integration()
+                fdm_suspended = held
+            fdm.run()
             phi = fdm[PROP_PHI]; theta = fdm[PROP_THETA]; psi = fdm[PROP_PSI]
             p = fdm[PROP_P]; q = fdm[PROP_Q]; r = fdm[PROP_R]
             if held:
@@ -1701,7 +1723,19 @@ def main(argv=None):
         # drivers/gps/gps.c holds exactly one assembled sentence, and Renode does
         # not pace bytes at the baud rate, so a burst of two would land together
         # and the second would overwrite the first before Gps_Task polled.
-        if gps_ser is not None and gps_period and due_t >= next_gps:
+        #
+        # Nothing goes out before the FC's first telemetry frame. At sim t=0 the
+        # FC has only just left reset and its GPS UART is not receiving yet (it
+        # comes up ~18 ms in), so the first GGA was dropped on the floor and the
+        # FC's first fix was an RMC, which carries no satellite count. A real
+        # receiver never starts talking at the FC's reset instant. Telemetry
+        # rather than a fixed delay: it only flows once the scheduler runs, and
+        # Gps_Task outranks the telemetry task, so Gps_Init has the UART up by
+        # then however long boot takes. Holding next_gps at now rather than
+        # skipping keeps the backlog from bursting out one sentence per tick.
+        if gps_ser is not None and last_tm is None:
+            next_gps = due_t
+        if gps_ser is not None and gps_period and due_t >= next_gps and last_tm is not None:
             next_gps += gps_period / 2.0
             if args.dry_run:
                 # Fixed position; the sweep that makes the baro check meaningful

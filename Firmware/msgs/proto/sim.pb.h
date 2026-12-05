@@ -80,6 +80,13 @@ typedef struct _Telemetry {
  computed entirely on board. Gating it here is what calibrates it for
  use there. */
     float nav_accel_residual_deg;
+    /* The NED origin nav_pos_ned is measured from, degrees (umsg_nav_origin_t).
+ Nav takes it from whichever fix it happens to consume first, which is
+ not reliably the first one sent, so without it the bridge cannot turn
+ truth into the FC's frame and the position gate measures the origin
+ guess instead of the estimate. 0 until nav has an origin. */
+    double nav_origin_lat;
+    double nav_origin_lon;
 } Telemetry;
 
 
@@ -90,10 +97,10 @@ extern "C" {
 /* Initializer values for message structs */
 #define ServoCmd_init_default                    {0, {0, 0, 0, 0, 0, 0, 0, 0}}
 #define MotorCmd_init_default                    {0, {0, 0, 0, 0, 0, 0, 0, 0}}
-#define Telemetry_init_default                   {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0}
+#define Telemetry_init_default                   {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0}
 #define ServoCmd_init_zero                       {0, {0, 0, 0, 0, 0, 0, 0, 0}}
 #define MotorCmd_init_zero                       {0, {0, 0, 0, 0, 0, 0, 0, 0}}
-#define Telemetry_init_zero                      {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0}
+#define Telemetry_init_zero                      {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define ServoCmd_angle_tag                       1
@@ -113,6 +120,8 @@ extern "C" {
 #define Telemetry_nav_vel_ned_tag                13
 #define Telemetry_nav_valid_tag                  14
 #define Telemetry_nav_accel_residual_deg_tag     15
+#define Telemetry_nav_origin_lat_tag             16
+#define Telemetry_nav_origin_lon_tag             17
 
 /* Struct field encoding specification for nanopb */
 #define ServoCmd_FIELDLIST(X, a) \
@@ -140,7 +149,9 @@ X(a, STATIC,   SINGULAR, UINT32,   gps_count,        11) \
 X(a, STATIC,   FIXARRAY, FLOAT,    nav_pos_ned,      12) \
 X(a, STATIC,   FIXARRAY, FLOAT,    nav_vel_ned,      13) \
 X(a, STATIC,   SINGULAR, UINT32,   nav_valid,        14) \
-X(a, STATIC,   SINGULAR, FLOAT,    nav_accel_residual_deg,  15)
+X(a, STATIC,   SINGULAR, FLOAT,    nav_accel_residual_deg,  15) \
+X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lat,   16) \
+X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lon,   17)
 #define Telemetry_CALLBACK NULL
 #define Telemetry_DEFAULT NULL
 
@@ -157,7 +168,7 @@ extern const pb_msgdesc_t Telemetry_msg;
 #define MotorCmd_size                            40
 #define SIM_PB_H_MAX_SIZE                        Telemetry_size
 #define ServoCmd_size                            40
-#define Telemetry_size                           112
+#define Telemetry_size                           132
 
 #ifdef __cplusplus
 } /* extern "C" */

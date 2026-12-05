@@ -42,21 +42,17 @@
 #define SERIAL_MSG_SHELL_CMD     6U
 #define SERIAL_LINK_MAX_MSG_ID   8U
 
-/* Comfortably above every message on the wire. Telemetry is now the largest at
- * Telemetry_size (107) - it outgrew SensorData (45) when the nav estimator's
- * pos/vel/valid output was added to it, which is what took this constant from
- * 96 to 128.
+/* Above every message on the wire. Telemetry is the largest, at Telemetry_size
+ * (132) since nav's origin joined it; sim_link.c static-asserts the fit, so the
+ * next field that outgrows this fails the build instead of every frame.
  *
  * The wire format does not care: the length field is one byte, so anything up
  * to 255 frames correctly. The cost is memory - one static s_rxPayload plus two
- * stack buffers in serial_link.c - so 32 bytes of .bss and 32 more on the stack
- * of any task that sends a frame. Every one of those tasks has at least 700
- * bytes of measured headroom (see main.c), so this is affordable rather than
- * merely convenient.
- *
- * nanopb emits Telemetry_size as a compile-time constant; static_assert it
- * against this if the two ever look like converging again. */
-#define SERIAL_LINK_MAX_PAYLOAD  128U
+ * stack buffers in serial_link.c - so each 32 bytes here is 32 of .bss and 32
+ * more on the stack of any task that sends a frame. Every one of those tasks had
+ * at least 700 bytes of measured headroom (see main.c) at 128, so 160 is
+ * affordable rather than merely convenient. */
+#define SERIAL_LINK_MAX_PAYLOAD  160U
 #define SERIAL_LINK_MAX_FRAME    (5U + SERIAL_LINK_MAX_PAYLOAD)
 
 typedef void (*SerialLink_Handler_t) (uint8_t const* pPayload, uint8_t len);

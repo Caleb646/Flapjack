@@ -89,6 +89,8 @@ typedef struct {
     float    velNed[3];   // metres/second
     uint32_t navValid;    // NAV_VALID_* bitmask
     float    accelResidualDeg;  // estimator innovation, deg (Nav_AccelResidualDeg)
+    double   originLat;   // degrees, the NED origin posNed is measured from
+    double   originLon;
 } SimLinkTelemetry_t;
 
 eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry);

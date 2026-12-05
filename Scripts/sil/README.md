@@ -117,7 +117,9 @@ cores: measured on a 4-vCPU VM (i7-7700K host), two at once held 379-398 Hz agai
   `renode.log` when Renode never opens its ports.
 - **Do not probe a Renode UART port by connecting to it.** Each socket takes one client, so a
   probe takes the bridge's slot. `run-one.sh` counts listeners with `ss` instead.
-- **Rigs do not read identically.** On commit `8f5c48d` the 4-vCPU server
+- **Rigs may not read identically.** On commit `8f5c48d` the 4-vCPU server
   measured nav horizontal position error at 3.6-4.0 m on `hover` (7 runs), against 2.4-2.8 m on
-  a Windows laptop. The cause is not the jsbsim version or the compiler (both were swapped in
-  and ruled out). Treat a gate that is within about 1 m of its limit as unresolved on either rig.
+  a Windows laptop. That gate measured the noise of whichever fix nav adopted first
+  (`KnownIssues.md` §3.16), so the gap may have been timing rather than the rig. It has not been
+  re-measured on the laptop since the fix. Treat a gate within about 1 m of its limit as
+  unresolved on either rig.

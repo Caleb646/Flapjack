@@ -13,6 +13,8 @@
 
 #define SIM_MAX_PAYLOAD SERIAL_LINK_MAX_PAYLOAD
 
+STATIC_ASSERT (Telemetry_size <= SIM_MAX_PAYLOAD, "Telemetry outgrew the serial link payload");
+
 eSTATUS_t SimLink_Init (void) {
 
     /* Nothing to register: every PC->FC frame is retired, and the FC->PC ids
@@ -73,5 +75,7 @@ eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry) {
     memcpy (msg.nav_vel_ned, pTelemetry->velNed, sizeof (msg.nav_vel_ned));
     msg.nav_valid   = pTelemetry->navValid;
     msg.nav_accel_residual_deg = pTelemetry->accelResidualDeg;
+    msg.nav_origin_lat = pTelemetry->originLat;
+    msg.nav_origin_lon = pTelemetry->originLon;
     return SimLink_SendFrame (SIM_MSG_TELEMETRY, Telemetry_fields, &msg);
 }

@@ -122,8 +122,9 @@ Stop-Process -Force`). Any other non-zero exit from `remote.sh` is a real result
 failed; 4 = it refused to wipe a non-mirror directory), so report it and do not fall back.
 
 **Compare like with like.** Numbers from different rigs are not interchangeable. On `hover`, nav
-horizontal position error read about 1 m higher on the secondary server than on the laptop
-(3.6-4.0 m against 2.4-2.8 m), not because of jsbsim or the compiler. A before/after comparison
+horizontal position error once read about 1 m higher on the secondary server than on the laptop
+(3.6-4.0 m against 2.4-2.8 m). That gate has since been fixed (`KnownIssues.md` §3.16) and the
+gap has not been re-measured. A before/after comparison
 belongs on one rig: pin it with `FLAPJACK_SIL_HOST=<host>` so failover cannot split it.
 On one rig, lock-stepped flights repeat exactly, even with every core in use: 8 flights × 2
 cores and 16 × 1 core all produced logs identical to a reference flight. One flight on each side

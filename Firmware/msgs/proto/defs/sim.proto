@@ -105,4 +105,14 @@ message Telemetry {
      * use there.
      */
     float nav_accel_residual_deg = 15;
+
+    /*
+     * The NED origin nav_pos_ned is measured from, degrees (umsg_nav_origin_t).
+     * Nav takes it from whichever fix it happens to consume first, which is
+     * not reliably the first one sent, so without it the bridge cannot turn
+     * truth into the FC's frame and the position gate measures the origin
+     * guess instead of the estimate. 0 until nav has an origin.
+     */
+    double nav_origin_lat = 16;
+    double nav_origin_lon = 17;
 }
