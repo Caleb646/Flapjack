@@ -355,13 +355,23 @@ runs** rather than re-attaching the bridge: a gap in the sensor stream hands
 `Nav_Update` one enormous `dt`, which throws the attitude estimate and costs
 several seconds of recovery.
 
-Measured behaviour:
+Timing is **lock-stepped** to Renode's virtual clock:
 
-- Renode tracks wall clock **1.00x** under load, so the bridge's real-time pacing
-  is correct as-is.
-- **400 Hz sustains with 0.0 % dropped `SensorData`**; the ceiling is ~740/s,
-  beyond which throughput collapses.
-- `Telemetry.imu_count` vs frames sent is the health metric — it should track 1:1.
+- Renode starts paused with an External Control server on 3345, and the bridge
+  advances it one tick (2.5 ms at 400 Hz) at a time: push that tick's sensor
+  samples, wait for each emulated part to acknowledge its sample, run Renode for
+  exactly one dt, read what the FC sent, then step JSBSim by the same dt. The FC's
+  actuator commands therefore reach the FDM one tick late, a fixed delay.
+- A slow host makes a run take longer, never different: the same binary flying
+  the same plan reproduces its log exactly, measured with the 16-vCPU SIL server
+  fully loaded. The control rate the bridge reports is the firmware's own, in
+  virtual time, so a rate below 85 % of nominal is a firmware failure.
+- `Telemetry.imu_count` against samples pushed is still the health metric — it
+  should track 1:1.
+- `sim --realtime` caps a lock-step run at 1x, for watching the GUI or flying its
+  sticks. `--no-lockstep` on both `renode` and `sim` free-runs against wall clock
+  instead, as every run used to; that needs a host that keeps Renode at 1x, and a
+  run it starves is reported as `rig underdelivered` rather than as a verdict.
 
 The FC arms itself: `bridge.py` holds throttle low with the switch up after
 `--arm-delay` (2.0 s) and waits for `Telemetry.armed`. The interlock that decides
