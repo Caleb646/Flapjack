@@ -67,6 +67,8 @@ void Pid_ResetAxis (PidAxis_t* pAxis) {
     }
     pAxis->prevIntegral       = 0.0F;
     pAxis->hasPrevMeasurement = false;
+    pAxis->limitHigh          = false;
+    pAxis->limitLow           = false;
     /* The D filter carries state too, and a stale one is the same false-spike
      * problem hasPrevMeasurement guards against - it just arrives spread over a
      * time constant instead of in one frame. Init clears state and leaves the
@@ -125,10 +127,13 @@ float Pid_UpdateAxis (PidAxis_t* pAxis, float current, float target, float dt) {
      * error would push it further out. Errors that would bring it back toward
      * the linear region are always integrated, so the term recovers immediately
      * rather than waiting out the accumulated excess.
+     *
+     * "Saturated" includes limitHigh/limitLow: the mixer can run out of travel
+     * well inside +/-1, by scaling a differential the band cannot hold.
      */
     float provisional = (pAxis->p * error) + (pAxis->i * pAxis->prevIntegral);
-    bool blockedHigh  = (provisional >= CFG_PID_MAX_VALUE) && (error > 0.0F);
-    bool blockedLow   = (provisional <= CFG_PID_MIN_VALUE) && (error < 0.0F);
+    bool blockedHigh  = ((provisional >= CFG_PID_MAX_VALUE) || pAxis->limitHigh) && (error > 0.0F);
+    bool blockedLow   = ((provisional <= CFG_PID_MIN_VALUE) || pAxis->limitLow) && (error < 0.0F);
 
     float integral = (blockedHigh || blockedLow) ? pAxis->prevIntegral
                                                  : pAxis->prevIntegral + (error * dt);

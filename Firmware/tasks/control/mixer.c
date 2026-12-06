@@ -92,7 +92,25 @@ FJ_DEFINE_SHARED (Mixer_t, g_Mixer) = {
     }
 };
 
-void Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], float motorOutputs[BRD_MOTOR_COUNT]) {
+/* The direction bit for every axis in `axes` (MIXER_SAT_HIGH bits), by the sign
+ * of its command. A zero command has no direction to block. */
+static uint32_t Mixer_SatDirections (uint32_t axes, float const pidData[AXIS_IDX_COUNT]) {
+
+    uint32_t mask = 0U;
+    for (uint32_t a = 0; a < AXIS_IDX_COUNT; ++a) {
+        if ((axes & MIXER_SAT_HIGH (a)) == 0U) {
+            continue;
+        }
+        if (pidData[a] > 0.0F) {
+            mask |= MIXER_SAT_HIGH (a);
+        } else if (pidData[a] < 0.0F) {
+            mask |= MIXER_SAT_LOW (a);
+        }
+    }
+    return mask;
+}
+
+uint32_t Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], float motorOutputs[BRD_MOTOR_COUNT]) {
 
     MixerProfile_t const* pProfile = pMixer->pCurrentProfile;
     MotorMix_t const* pMix         = pProfile->pMotorMix;
@@ -121,8 +139,15 @@ void Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], floa
     float differential[BRD_MOTOR_COUNT];
     float diffMin = 0.0F;
     float diffMax = 0.0F;
+    uint32_t diffAxes = 0U;
 
     for (uint32_t i = 0; i < motorCount; ++i) {
+        if (ABS_F32 (pMix[i].roll) > 0.0F) {
+            diffAxes |= MIXER_SAT_HIGH (AXIS_IDX_ROLL);
+        }
+        if (ABS_F32 (pMix[i].yaw) > 0.0F) {
+            diffAxes |= MIXER_SAT_HIGH (AXIS_IDX_YAW);
+        }
         collective[i] = (pMix[i].throttle * pidData[AXIS_IDX_THROTTLE]) +
                         (pMix[i].pitch * ABS_F32 (pidData[AXIS_IDX_PITCH]));
         differential[i] = (pMix[i].roll * pidData[AXIS_IDX_ROLL]) +
@@ -175,15 +200,19 @@ void Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], floa
     for (uint32_t i = 0; i < motorCount; ++i) {
         motorOutputs[i] = clipf32 (mixed[i] + offset, pMixer->motorsMinThrottle, pMixer->motorsMaxThrottle);
     }
+
+    /* Only the scale costs the rate axes anything; the offset spends collective. */
+    return (scale < 1.0F) ? Mixer_SatDirections (diffAxes, pidData) : 0U;
 }
 
-void Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint16_t servoOutputs[BRD_SERVO_COUNT]) {
+uint32_t Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint16_t servoOutputs[BRD_SERVO_COUNT]) {
 
     MixerProfile_t const* pProfile = pMixer->pCurrentProfile;
     ServoMix_t const* pServoMix    = pProfile->pServoMix;
     // TODO: Some servos will need access to Rc channel data for flight mode switching
 
     float mixedInputs[BRD_SERVO_COUNT] = { 0.0F };
+    uint32_t servoAxes = 0U;
     for (uint32_t mixIdx = 0; mixIdx < pProfile->servoMixCount; ++mixIdx) {
         /* A profile may name servo IDs this board does not fit - the airplane
          * profile goes up to ID 6 while BRD_SERVO_COUNT is 2 - so drop those
@@ -196,9 +225,9 @@ void Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint
 
         float mixedInput = 0.0F;
         switch (pServoMix[mixIdx].inputIndex) {
-        case eSERVO_MIX_INPUT_PID_ROLL: mixedInput = pidData[AXIS_IDX_ROLL]; break;
-        case eSERVO_MIX_INPUT_PID_PITCH: mixedInput = pidData[AXIS_IDX_PITCH]; break;
-        case eSERVO_MIX_INPUT_PID_YAW: mixedInput = pidData[AXIS_IDX_YAW]; break;
+        case eSERVO_MIX_INPUT_PID_ROLL: mixedInput = pidData[AXIS_IDX_ROLL]; servoAxes |= MIXER_SAT_HIGH (AXIS_IDX_ROLL); break;
+        case eSERVO_MIX_INPUT_PID_PITCH: mixedInput = pidData[AXIS_IDX_PITCH]; servoAxes |= MIXER_SAT_HIGH (AXIS_IDX_PITCH); break;
+        case eSERVO_MIX_INPUT_PID_YAW: mixedInput = pidData[AXIS_IDX_YAW]; servoAxes |= MIXER_SAT_HIGH (AXIS_IDX_YAW); break;
         case eSERVO_MIX_INPUT_PID_THROTTLE: mixedInput = pidData[AXIS_IDX_THROTTLE]; break;
         default: break;
         }
@@ -274,6 +303,8 @@ void Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint
                    (travel * (float)(SERVO_RIGHT_US_DC - SERVO_CENTER_US_DC));
         servoOutputs[i] = (uint16_t)clipf32 (us, (float)SERVO_LEFT_US_DC, (float)SERVO_RIGHT_US_DC);
     }
+
+    return (scale < 1.0F) ? Mixer_SatDirections (servoAxes, pidData) : 0U;
 }
 
 eSTATUS_t Mixer_Init_ (eMIXER_PROFILE_ID_t profileId, Mixer_t* pOutMixer) {

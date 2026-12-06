@@ -341,6 +341,11 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 - **Gyro rates in `umsg_rate_gyro_t`, `umsg_sensors_imu_t` and `umsg_nav_state_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
 - **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (sentence end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
 - **Two gyro topics, on purpose**: `rate.gyro` is what the rate loop closes on and is where rate-loop filtering belongs; `sensors.imu` stays wideband for Nav.
+- **Mixer saturation reaches the rate PIDs a sample late.** `Mixer_MixMotors` / `Mixer_MixServos`
+  return a `MIXER_SAT_HIGH/LOW` mask of the axes they scaled back, by the sign of each command, and
+  Control sets `PidAxis_t.limitHigh/limitLow` from it before the next update, so an axis stops
+  integrating into a limit the mixer, not its own +/-1 clip, imposed. The collective offset is not
+  reported: it spends thrust, and the altitude loop does not hear about it.
 - **`rate.setpoint.xyz_rads[]`**: radians/second — `control.c` converts to deg/s via `RAD2DEG()` before the rate PID.
 - **Thrust** in `attitude.setpoint` and `rate.setpoint` is a normalised 0..1 collective with the
   altitude loop already closed (or the raw stick without `NAV_VALID_BARO_ALT`). Control does not

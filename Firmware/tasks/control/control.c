@@ -81,6 +81,9 @@ static bool     s_prevArmed = false;
 /* g_Mixer holds a command computed since the motors last went live. Without it
  * a timeout straight after arming would resend the previous flight's outputs. */
 static bool     s_outputsLive = false;
+/* Last mix's MIXER_SAT_* mask, applied to the next sample's PIDs: the mixer
+ * runs after them, so a sample late is the soonest it can be known. */
+static uint32_t s_mixerSat    = 0U;
 
 static eSTATUS_t Control_WriteOutputs(void) {
 
@@ -234,6 +237,7 @@ eSTATUS_t Control_Update(void) {
             Pid_ResetAxis (&s_pid.axes[i]);
         }
         s_outputsLive = false;
+        s_mixerSat    = 0U;
         return eSTATUS_SUCCESS;
     }
 
@@ -252,6 +256,8 @@ eSTATUS_t Control_Update(void) {
     // axis at 2.8% of actuator travel.
     Pid_t* pPid = &s_pid;
     for (uint32_t i = 0; i < 3U; ++i) {
+        pPid->axes[i].limitHigh = (s_mixerSat & MIXER_SAT_HIGH(i)) != 0U;
+        pPid->axes[i].limitLow  = (s_mixerSat & MIXER_SAT_LOW(i)) != 0U;
         pid_data[i] = Pid_UpdateAxis(&pPid->axes[i], s_Control.gyro.xyz_dps[i], targets[i], dt);
     }
     /* Thrust comes down the cascade already closed: the altitude controller in
@@ -259,9 +265,9 @@ eSTATUS_t Control_Update(void) {
      * here and only the rate axes close on the gyro. */
     pid_data[AXIS_IDX_THROTTLE] = s_Control.sp.thrust;
 
-    Mixer_MixMotors(&g_Mixer, pid_data, g_Mixer.motorOutputs);
+    s_mixerSat = Mixer_MixMotors(&g_Mixer, pid_data, g_Mixer.motorOutputs);
     memset(g_Mixer.servoOutputs, 0, sizeof(g_Mixer.servoOutputs));
-    Mixer_MixServos(&g_Mixer, pid_data, g_Mixer.servoOutputs);
+    s_mixerSat |= Mixer_MixServos(&g_Mixer, pid_data, g_Mixer.servoOutputs);
     s_outputsLive = true;
 
     return Control_WriteOutputs();

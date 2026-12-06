@@ -119,9 +119,18 @@ FJ_DECLARE_SHARED (ServoMix_t, g_AirplaneServoMix[]);
 
 FJ_DECLARE_SHARED (Mixer_t, g_Mixer);
 
+/*
+ * Saturation masks returned by the mix functions: which axes the mixer had to
+ * scale back, and in which direction - the sign of that axis's command, since
+ * asking for more of it in that direction is what cannot be delivered. Rate
+ * PIDs feed these back as PidAxis_t.limitHigh/limitLow.
+ */
+#define MIXER_SAT_HIGH(AXIS) (1U << (2U * (AXIS)))
+#define MIXER_SAT_LOW(AXIS)  (1U << ((2U * (AXIS)) + 1U))
+
 eSTATUS_t Mixer_Init (void);
-void Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], float motorOutputs[BRD_MOTOR_COUNT]);
-void Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint16_t servoOutputs[BRD_SERVO_COUNT]);
+uint32_t Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], float motorOutputs[BRD_MOTOR_COUNT]);
+uint32_t Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], uint16_t servoOutputs[BRD_SERVO_COUNT]);
 
 
 #endif // MC_MIXER_H

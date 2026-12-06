@@ -28,6 +28,11 @@ typedef struct {
     float prevMeasurement;
     float prevIntegral;
     bool  hasPrevMeasurement;
+    /* Set by the caller when something downstream of this axis (the mixer) could
+     * not deliver more of its output in that direction. The PID's own +/-1 clip
+     * is checked separately; these cover limits it cannot see. */
+    bool  limitHigh;
+    bool  limitLow;
     /* D path only. P and I deliberately close on the raw measurement: this
      * filter buys noise rejection with phase lag, and the D term is the only
      * one whose noise gain rises with frequency, so it is the only one worth

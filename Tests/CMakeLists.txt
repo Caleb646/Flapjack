@@ -97,6 +97,14 @@ add_library(drone_filter_obj OBJECT
     ${COMMON_SRC_DIR}/common/filter.c
 )
 
+# pid.c + mixer.c, for the saturation feedback between them. mixer.c's only
+# reach into the drivers is through headers for constants, so neither motors.c
+# nor servos.c is needed. The host is the nucleo board: one motor, one servo.
+add_library(drone_control_obj OBJECT
+    ${COMMON_SRC_DIR}/common/pid.c
+    ${COMMON_SRC_DIR}/tasks/control/mixer.c
+)
+
 foreach(lib
     drone_common_obj
     drone_peripherals_obj
@@ -105,6 +113,7 @@ foreach(lib
     drone_filter_obj
     drone_align_obj
     drone_baro_obj
+    drone_control_obj
 )
     target_include_directories(${lib} PRIVATE
         ${COMMON_INC_DIR}
@@ -140,3 +149,4 @@ add_test_exe(test_attitude OBJECTS drone_common_obj drone_filter_obj)
 add_test_exe(test_horizontal OBJECTS drone_common_obj drone_filter_obj)
 add_test_exe(test_align OBJECTS drone_common_obj drone_align_obj)
 add_test_exe(test_format OBJECTS drone_common_obj)
+add_test_exe(test_saturation OBJECTS drone_common_obj drone_filter_obj drone_control_obj)
