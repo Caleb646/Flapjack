@@ -49,11 +49,11 @@ typedef struct _Telemetry {
     bool rc_link_up; /* CRSF frames still arriving (Rx_IsLinkUp) */
     float baro_pa; /* last pressure the baro driver compensated, Pa */
     uint32_t baro_count; /* samples consumed by the baro driver */
-    double gps_lat; /* last fix decoded from NMEA, degrees */
+    double gps_lat; /* last fix decoded from NAV-PVT, degrees */
     double gps_lon;
     float gps_alt; /* metres MSL */
     uint32_t gps_sats;
-    uint32_t gps_count; /* GPS publishes consumed (NMEA sentences decoded) */
+    uint32_t gps_count; /* GPS publishes consumed (NAV-PVT fixes decoded) */
     /* The nav_* fields are the ESTIMATOR OUTPUT, and are the opposite of a
  loopback: nothing here was sent by the bridge. They are what the FC
  worked out from the baro and GPS it was fed, so the bridge can compare
@@ -91,6 +91,12 @@ typedef struct _Telemetry {
  actuator.outputs since the previous Telemetry, so a saturation shorter
  than the 20 ms between frames still shows. */
     uint32_t mixer_sat;
+    /* attitude.setpoint as ZYX Euler, degrees [roll, pitch, yaw], the same
+ form as `euler` so attitude tracking error is a subtraction. Euler
+ rather than the quaternion because the four floats and thrust do not
+ fit SERIAL_LINK_MAX_PAYLOAD; the setpoint is built from Euler angles
+ (stick roll/pitch, held heading), so nothing is lost. */
+    float att_sp_euler[3];
 } Telemetry;
 
 
@@ -101,10 +107,10 @@ extern "C" {
 /* Initializer values for message structs */
 #define ServoCmd_init_default                    {0, {0, 0, 0, 0, 0, 0, 0, 0}}
 #define MotorCmd_init_default                    {0, {0, 0, 0, 0, 0, 0, 0, 0}}
-#define Telemetry_init_default                   {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0, 0}
+#define Telemetry_init_default                   {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0, 0, {0, 0, 0}}
 #define ServoCmd_init_zero                       {0, {0, 0, 0, 0, 0, 0, 0, 0}}
 #define MotorCmd_init_zero                       {0, {0, 0, 0, 0, 0, 0, 0, 0}}
-#define Telemetry_init_zero                      {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0, 0}
+#define Telemetry_init_zero                      {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0, 0, {0, 0, 0}}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define ServoCmd_angle_tag                       1
@@ -127,6 +133,7 @@ extern "C" {
 #define Telemetry_nav_origin_lat_tag             16
 #define Telemetry_nav_origin_lon_tag             17
 #define Telemetry_mixer_sat_tag                  18
+#define Telemetry_att_sp_euler_tag               19
 
 /* Struct field encoding specification for nanopb */
 #define ServoCmd_FIELDLIST(X, a) \
@@ -157,7 +164,8 @@ X(a, STATIC,   SINGULAR, UINT32,   nav_valid,        14) \
 X(a, STATIC,   SINGULAR, FLOAT,    nav_accel_residual_deg,  15) \
 X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lat,   16) \
 X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lon,   17) \
-X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,        18)
+X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,        18) \
+X(a, STATIC,   FIXARRAY, FLOAT,    att_sp_euler,     19)
 #define Telemetry_CALLBACK NULL
 #define Telemetry_DEFAULT NULL
 
@@ -174,7 +182,7 @@ extern const pb_msgdesc_t Telemetry_msg;
 #define MotorCmd_size                            40
 #define SIM_PB_H_MAX_SIZE                        Telemetry_size
 #define ServoCmd_size                            40
-#define Telemetry_size                           139
+#define Telemetry_size                           157
 
 #ifdef __cplusplus
 } /* extern "C" */

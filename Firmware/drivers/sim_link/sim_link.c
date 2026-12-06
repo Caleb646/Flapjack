@@ -78,5 +78,6 @@ eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry) {
     msg.nav_origin_lat = pTelemetry->originLat;
     msg.nav_origin_lon = pTelemetry->originLon;
     msg.mixer_sat      = pTelemetry->mixerSat;
+    memcpy (msg.att_sp_euler, pTelemetry->spEulerDeg, sizeof (msg.att_sp_euler));
     return SimLink_SendFrame (SIM_MSG_TELEMETRY, Telemetry_fields, &msg);
 }

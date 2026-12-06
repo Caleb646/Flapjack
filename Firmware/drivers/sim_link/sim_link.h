@@ -92,6 +92,7 @@ typedef struct {
     double   originLat;   // degrees, the NED origin posNed is measured from
     double   originLon;
     uint32_t mixerSat;    // MIXER_SAT_* bits ORed since the last frame
+    float    spEulerDeg[3];   // attitude.setpoint, deg [roll, pitch, yaw]
 } SimLinkTelemetry_t;
 
 eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry);

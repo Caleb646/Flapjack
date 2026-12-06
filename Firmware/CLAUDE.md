@@ -74,7 +74,7 @@ CRSF spec exactly — `TICKS_TO_US(x) = (x - 992) * 5 / 8 + 1500`, so ticks 192/
 the sticks centred, which is what `CRSF_CHANNEL_MIN/MAX` being wrong used to do.
 
 The SIL-only `SimTelemetry_Task` (`tasks/sim/sim_telemetry.c`) subscribes to `umsg_nav_attitude_t`,
-`umsg_nav_position_t`, `umsg_mission_state_t` and `umsg_actuator_outputs_t` the same way; it
+`umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_actuator_outputs_t` and `umsg_attitude_setpoint_t` the same way; it
 blocks on nothing and runs off `vTaskDelay()` at 50 Hz. It also subscribes to `umsg_sensors_baro_t` and `umsg_sensors_gps_t` and echoes them back to the
 bridge, which asserts that what it sent is what the firmware decoded — see "The sensor loopback".
 
@@ -212,8 +212,13 @@ republishes with every fix). It also carries `mixer_sat`, the OR of every `actua
 saturation mask since the last frame; the bridge reports how many airborne frames had any set. Nav takes its origin from whichever fix it consumes first, so the
 bridge cannot work it out from what it sent, and without it truth cannot be put in the FC's frame.
 
-`Telemetry_size` is 132 bytes with the origin. `SERIAL_LINK_MAX_PAYLOAD` is 160, and `sim_link.c`
-static-asserts that Telemetry fits.
+`att_sp_euler` is `attitude.setpoint` as Euler degrees, in the same form as `euler`. The bridge
+prints it as `sp=` and writes it to the `--gate-trace` CSV as `sp_roll,sp_pitch,sp_yaw`, so
+attitude tracking (estimate against setpoint) can be plotted apart from the stick shaping.
+
+`Telemetry_size` is 157 bytes. `SERIAL_LINK_MAX_PAYLOAD` is 160, and `sim_link.c` static-asserts
+that Telemetry fits, so the next field needs a bigger payload. That is why the setpoint travels as
+three Euler angles rather than the quaternion.
 
 ### Reading the heartbeat
 

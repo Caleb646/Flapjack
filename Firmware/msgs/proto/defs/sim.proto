@@ -68,11 +68,11 @@ message Telemetry {
     float  baro_pa       = 5;       // last pressure the baro driver compensated, Pa
     uint32 baro_count    = 6;       // samples consumed by the baro driver
 
-    double gps_lat       = 7;       // last fix decoded from NMEA, degrees
+    double gps_lat       = 7;       // last fix decoded from NAV-PVT, degrees
     double gps_lon       = 8;
     float  gps_alt       = 9;       // metres MSL
     uint32 gps_sats      = 10;
-    uint32 gps_count     = 11;      // GPS publishes consumed (NMEA sentences decoded)
+    uint32 gps_count     = 11;      // GPS publishes consumed (NAV-PVT fixes decoded)
 
     /*
      * The nav_* fields are the ESTIMATOR OUTPUT, and are the opposite of a
@@ -120,4 +120,11 @@ message Telemetry {
      * actuator.outputs since the previous Telemetry, so a saturation shorter
      * than the 20 ms between frames still shows. */
     uint32 mixer_sat = 18;
+
+    /* attitude.setpoint as ZYX Euler, degrees [roll, pitch, yaw], the same
+     * form as `euler` so attitude tracking error is a subtraction. Euler
+     * rather than the quaternion because the four floats and thrust do not
+     * fit SERIAL_LINK_MAX_PAYLOAD; the setpoint is built from Euler angles
+     * (stick roll/pitch, held heading), so nothing is lost. */
+    repeated float att_sp_euler = 19;
 }

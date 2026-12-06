@@ -686,7 +686,8 @@ class _Gates:
         if trace_path:
             self.trace = open(trace_path, "w", buffering=1)
             self.trace.write("t,phase,window,roll_cmd,roll,pitch_cmd,pitch,"
-                             "yawrate_cmd,yawrate,climb_cmd,climb,alt,est_roll,est_pitch,est_yaw,vdot,wdot,heading,residual\n")
+                             "yawrate_cmd,yawrate,climb_cmd,climb,alt,est_roll,est_pitch,est_yaw,vdot,wdot,heading,residual,"
+                             "sp_roll,sp_pitch,sp_yaw\n")
         self.enabled = bool(flight_plan is not None and flight_plan.phases)
         self.abort = False
         self.first = None            # first violation, as a dict
@@ -739,13 +740,17 @@ class _Gates:
     _EST_IDX = {"est_roll_deg": 0, "est_pitch_deg": 1, "est_yaw_deg": 2}
     _EST_TRUTH = ("roll_deg", "pitch_deg", "heading_deg")
 
-    def update(self, plan_t, channels, truth, est=None, residual=None):
+    def update(self, plan_t, channels, truth, est=None, residual=None, sp=None):
         """Evaluate the active phase's gates against one truth sample.
 
         `est` is the FC's own euler estimate in degrees, or None when no
         telemetry has arrived yet or NAV_VALID_ATTITUDE is clear. None
         leaves the est_* gates with no samples, which reports NOT RUN and
         fails - an estimate gate that quietly skipped would be worthless.
+
+        `sp` is the FC's attitude setpoint in degrees, traced only, so the
+        trace shows attitude tracking (est against sp) apart from the stick
+        shaping (cmd against sp).
         """
         if not self.enabled:
             return
@@ -765,12 +770,13 @@ class _Gates:
             c = planlib.commanded(channels)
             e = tuple(f"{v:.3f}" for v in est) if est is not None else ("", "", "")
             res = "" if residual is None else f"{residual:.3f}"
+            s = tuple(f"{v:.3f}" for v in sp) if sp is not None else ("", "", "")
             self.trace.write(
                 f"{plan_t:.3f},{ph.name},{'hold' if ph.holding(plan_t) else 'settle'},"
                 f"{c['roll_deg']:.3f},{truth['roll_deg']:.3f},"
                 f"{c['pitch_deg']:.3f},{truth['pitch_deg']:.3f},"
                 f"{c['yaw_rate_dps']:.3f},{truth['yaw_rate_dps']:.3f},"
-                f"{c['climb_mps']:.3f},{truth['climb_mps']:.3f},{truth['alt_m']:.3f},{e[0]},{e[1]},{e[2]},{truth['vdot_mps2']:.4f},{truth['wdot_mps2']:.4f},{truth['heading_deg']:.3f},{res}\n")
+                f"{c['climb_mps']:.3f},{truth['climb_mps']:.3f},{truth['alt_m']:.3f},{e[0]},{e[1]},{e[2]},{truth['vdot_mps2']:.4f},{truth['wdot_mps2']:.4f},{truth['heading_deg']:.3f},{res},{s[0]},{s[1]},{s[2]}\n")
 
         if ph is None or not ph.holding(plan_t):
             return
@@ -1723,7 +1729,9 @@ def main(argv=None):
                     if now - last_print > 0.5:
                         last_print = now
                         print(f"[FC] euler(deg)={tm.euler[0]:+6.1f} {tm.euler[1]:+6.1f} "
-                              f"{tm.euler[2]:+6.1f} armed={tm.armed} imu#={tm.imu_count} "
+                              f"{tm.euler[2]:+6.1f} sp={tm.att_sp_euler[0]:+6.1f} "
+                              f"{tm.att_sp_euler[1]:+6.1f} {tm.att_sp_euler[2]:+6.1f} "
+                              f"armed={tm.armed} imu#={tm.imu_count} "
                               f"rc={'up' if tm.rc_link_up else 'DOWN'} "
                               f"baro={tm.baro_pa:.1f}Pa#{tm.baro_count} "
                               f"gps={tm.gps_lat:.5f},{tm.gps_lon:.5f}"
@@ -1963,7 +1971,9 @@ def main(argv=None):
                         "wdot_mps2": wdot * FT2M,
                     }, est=est_euler,
                        residual=(None if last_tm is None
-                                 else last_tm.nav_accel_residual_deg))
+                                 else last_tm.nav_accel_residual_deg),
+                       sp=(None if last_tm is None
+                           else tuple(last_tm.att_sp_euler)))
                     if gates.abort:
                         return checks.report(armed_ever=True) | gates.report()
             else:
