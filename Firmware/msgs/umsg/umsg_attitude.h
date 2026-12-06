@@ -13,6 +13,7 @@ typedef struct
     float quat[4];
     float yaw_rate_rads;
     float thrust;
+    uint8_t landed;
 } umsg_attitude_setpoint_t;
 
 // api function headers

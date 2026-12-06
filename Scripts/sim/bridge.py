@@ -1626,8 +1626,11 @@ def main(argv=None):
             raise SystemExit(f"failed to load JSBSim model '{args.model}' from {args.root}")
         if args.seed is not None:
             fdm["simulation/randomseed"] = args.seed
-        # Start near the ground, engines running.
-        fdm["ic/h-sl-ft"] = 1.0
+        # Parked on the gear: CG 0.10 m above the contacts, less the ~7.6 mm the
+        # three springs (25 lbf/ft each) sag under 0.85 kg. Held any higher, the
+        # vehicle free-falls the gap the moment it arms and idles, and the
+        # touchdown spike leaves the nav climb-rate estimate 1.5 m/s off.
+        fdm["ic/h-sl-ft"] = 0.30
         fdm.run_ic()
 
     gui_sock = None

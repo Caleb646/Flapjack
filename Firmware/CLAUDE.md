@@ -369,8 +369,8 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 | `umsg_nav.h` | `umsg_nav_attitude_t` | `timestamp_us`, `quat[4]` (body->NED, `q1` = w), `accel_residual_deg`, `valid` (`NAV_VALID_ATTITUDE`). No Euler angles: `Quat_ToEulerDeg()` (`common/maths.h`) where one is wanted |
 | `umsg_nav.h` | `umsg_nav_position_t` | `timestamp_us`, `pos_ned[3]`, `vel_ned[3]` (m, m/s, NED), `valid` (the position, velocity and baro bits) |
 | `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed` |
-| `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `quat[4]` (desired body->NED: stick roll/pitch plus the held heading), `yaw_rate_rads` (feedforward, the rate the heading target walks at), `thrust` (0..1, altitude loop already closed) |
-| `umsg_rate.h` | `umsg_rate_setpoint_t` | `xyz_rads[3]` (rad/s), `thrust` (0..1, passed through to the mixer) |
+| `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `quat[4]` (desired body->NED: stick roll/pitch plus the held heading), `yaw_rate_rads` (feedforward, the rate the heading target walks at), `thrust` (0..1, altitude loop already closed), `landed` (on the gear since arming; see below) |
+| `umsg_rate.h` | `umsg_rate_setpoint_t` | `xyz_rads[3]` (rad/s), `thrust` (0..1, passed through to the mixer), `landed` (passed through; Control holds the rate integrators) |
 | `umsg_control.h` | `umsg_control_status_t` | `init_ok` (`CONTROL_INIT_*` bits), `motor_state` (disarmed/arming/armed), `motor_writes`, `servo_writes` (running totals of successful writes) |
 | `umsg_actuator.h` | `umsg_actuator_outputs_t` | `timestamp_us`, `motor[2]` (0..1), `servo_us[2]`, `saturation` (`MIXER_SAT_*` mask) - what reached the hardware this loop, for telemetry |
 
@@ -379,6 +379,19 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 - **Gyro rates in `umsg_rate_gyro_t` and `umsg_sensors_imu_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
 - **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (sentence end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
 - **Two gyro topics, on purpose**: `rate.gyro` is what the rate loop closes on and is where rate-loop filtering belongs; `sensors.imu` stays wideband for Nav.
+- **Every integrator is held at zero on the gear.** The altitude loop treats the vehicle as
+  landed from arming until its altitude estimate is `CFG_TAKEOFF_ALT_M` (0.5 m) above where it
+  armed, then airborne until disarmed. Takeoff only: a touchdown detector could misread a
+  low-thrust descent and drop every integrator mid-air, and disarming resets them after a
+  landing. While landed the throttle integrator and, through `landed` on `attitude.setpoint` and
+  `rate.setpoint`, the roll/pitch/yaw rate integrators are frozen by setting both
+  `limitHigh` and `limitLow`; P and D still act. Until the stick walks the altitude target
+  above the ground, thrust idles: holding there with the integrator frozen leaves the hover
+  feedforward uncorrected, and in the SIL that floated the vehicle 0.3 m off its gear while still
+  "landed". The target is pinned at the ground, so stick-down cannot walk it underneath. Without an altitude estimate nothing can see the takeoff, so `landed` is 0 and the
+  integrators run as before. Found in the SIL: doublets on the gear left the rate integrators
+  charged, and the lopsided, tilted thrust they held after the sticks centred turned the vehicle
+  6 deg on its gear.
 - **Mixer saturation reaches the rate PIDs a sample late.** `Mixer_MixMotors` / `Mixer_MixServos`
   return a `MIXER_SAT_HIGH/LOW` mask of the axes they scaled back, by the sign of each command, and
   Control sets `PidAxis_t.limitHigh/limitLow` from it before the next update, so an axis stops

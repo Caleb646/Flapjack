@@ -23,6 +23,14 @@ typedef struct {
     /* Heading the yaw stick walks, radians in (-pi, pi]. Tracks the vehicle
      * while disarmed, so arming holds the heading it is sitting at. */
     float yawTarget;
+    /*
+     * On the gear from arming until the vehicle has climbed CFG_TAKEOFF_ALT_M
+     * above groundAlt, the altitude captured at arming. Takeoff only: a
+     * touchdown detector could misread a low-thrust descent and drop every
+     * integrator mid-air, and disarming already resets them after a landing.
+     */
+    bool  landed;
+    float groundAlt;
 } AltitudeControl_t;
 
 static AltitudeControl_t s_Alt;
@@ -32,6 +40,8 @@ eSTATUS_t AltitudeControl_Init (void) {
     s_Alt.altHoldActive = false;
     s_Alt.prevAltHold   = false;
     s_Alt.yawTarget     = 0.0F;
+    s_Alt.landed        = true;
+    s_Alt.groundAlt     = 0.0F;
     return Pid_Init (&s_Alt.pid);
 }
 
@@ -179,7 +189,11 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
     bool altHold = (pPos->valid & NAV_VALID_BARO_ALT) != 0U;
 
     if (!altHold) {
+        /* No altitude, so no way to see the takeoff: integrate as before
+         * rather than hold every integrator for the whole flight. */
         pOut->thrust        = pRc->throttle;
+        pOut->landed        = 0U;
+        s_Alt.landed        = false;
         s_Alt.altHoldActive = false;
         s_Alt.prevAltHold   = false;
         return;
@@ -210,7 +224,10 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
     if (!armed) {
         Pid_ResetAxis (&s_Alt.pid.axes[AXIS_IDX_THROTTLE]);
         s_Alt.prevAltHold = false;
+        s_Alt.landed      = true;
+        s_Alt.groundAlt   = alt;
         pOut->thrust      = 0.0F;
+        pOut->landed      = 1U;
         return;
     }
     if (!s_Alt.prevAltHold) {
@@ -225,7 +242,34 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
         climbCmd = 0.0F;
     }
     float climbRate = climbCmd * CFG_ALT_HOLD_CLIMB_RATE_MPS;
+
+    if (s_Alt.landed && ((alt - s_Alt.groundAlt) >= CFG_TAKEOFF_ALT_M)) {
+        s_Alt.landed = false;
+        LOG_INFO ("Guidance: airborne");
+    }
     s_Alt.altTarget += climbRate * dt;
 
+    /*
+     * On the gear with the target at the ground, the pilot has not asked for
+     * height, so thrust idles. Holding there instead leaves the hover
+     * feedforward uncorrected, since the integrator is frozen: in the SIL it
+     * floated the vehicle 0.3 m off its gear, below CFG_TAKEOFF_ALT_M, flying
+     * while still "landed". Pinning the target here also stops stick-down from
+     * walking it under the ground for the takeoff to climb back out of.
+     */
+    if (s_Alt.landed && (s_Alt.altTarget <= s_Alt.groundAlt)) {
+        s_Alt.altTarget = s_Alt.groundAlt;
+        Pid_ResetAxis (&s_Alt.pid.axes[AXIS_IDX_THROTTLE]);
+        pOut->thrust = 0.0F;
+        pOut->landed = 1U;
+        return;
+    }
+
+    /* Both limits set freezes the integrator, which arming left at zero; P,
+     * the damping and the feedforward still lift the vehicle off. */
+    s_Alt.pid.axes[AXIS_IDX_THROTTLE].limitHigh = s_Alt.landed;
+    s_Alt.pid.axes[AXIS_IDX_THROTTLE].limitLow  = s_Alt.landed;
+
     pOut->thrust = AltitudeControl_HoldThrust (pPos, pAtt, climbRate, dt);
+    pOut->landed = s_Alt.landed ? 1U : 0U;
 }

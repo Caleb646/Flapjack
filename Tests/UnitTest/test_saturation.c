@@ -83,6 +83,16 @@ void test_limit_low_holds_the_integral_against_a_negative_error (void) {
     TEST_ASSERT_EQUAL_FLOAT (0.0F, axis.prevIntegral);
 }
 
+void test_both_limits_freeze_the_integral_but_not_p (void) {
+    PidAxis_t axis = MakeAxis ();
+    axis.limitHigh = true;
+    axis.limitLow  = true;
+    (void)Pid_UpdateAxis (&axis, 0.0F, 5.0F, 0.01F);
+    float out = Pid_UpdateAxis (&axis, 0.0F, -5.0F, 0.01F);
+    TEST_ASSERT_EQUAL_FLOAT (0.0F, axis.prevIntegral);
+    TEST_ASSERT_FLOAT_WITHIN (1e-6F, -0.05F, out);
+}
+
 void test_reset_clears_the_limits (void) {
     PidAxis_t axis = MakeAxis ();
     axis.limitHigh = true;
@@ -101,6 +111,7 @@ int main (void) {
     RUN_TEST (test_limit_high_holds_the_integral_against_a_positive_error);
     RUN_TEST (test_limit_high_still_integrates_an_error_that_unwinds_it);
     RUN_TEST (test_limit_low_holds_the_integral_against_a_negative_error);
+    RUN_TEST (test_both_limits_freeze_the_integral_but_not_p);
     RUN_TEST (test_reset_clears_the_limits);
     return UNITY_END ();
 }

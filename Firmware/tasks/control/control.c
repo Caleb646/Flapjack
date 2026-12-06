@@ -271,10 +271,19 @@ eSTATUS_t Control_Update(void) {
     // CFG_PID_MIN/MAX_VALUE (-1..+1). Re-clipping to a rate limit and dividing
     // by it - as this did - made the +/-5 PID clip bind first and capped every
     // axis at 2.8% of actuator travel.
+    /*
+     * On the gear the vehicle cannot roll, pitch or turn freely, so a rate
+     * error there never closes and the integrator stores it as pure lag. Both
+     * limits set freezes it at the zero arming left it at, until Guidance sees
+     * the takeoff. Found in the SIL: a roll step on the gear left the motors at
+     * 0.29/0.05 after the stick centred, and that lopsided thrust turned the
+     * vehicle 6 deg.
+     */
+    bool landed = s_Control.sp.landed != 0U;
     Pid_t* pPid = &s_pid;
     for (uint32_t i = 0; i < 3U; ++i) {
-        pPid->axes[i].limitHigh = (s_mixerSat & MIXER_SAT_HIGH(i)) != 0U;
-        pPid->axes[i].limitLow  = (s_mixerSat & MIXER_SAT_LOW(i)) != 0U;
+        pPid->axes[i].limitHigh = landed || ((s_mixerSat & MIXER_SAT_HIGH(i)) != 0U);
+        pPid->axes[i].limitLow  = landed || ((s_mixerSat & MIXER_SAT_LOW(i)) != 0U);
         pid_data[i] = Pid_UpdateAxis(&pPid->axes[i], s_Control.gyro.xyz_dps[i], targets[i], dt);
     }
     /* Thrust comes down the cascade already closed: the altitude controller in

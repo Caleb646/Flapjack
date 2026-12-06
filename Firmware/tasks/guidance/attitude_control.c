@@ -48,6 +48,7 @@ void AttitudeControl_Update (umsg_attitude_setpoint_t const* pSp,
 
     Vec4f qd = { .q1 = pSp->quat[0], .q2 = pSp->quat[1], .q3 = pSp->quat[2], .q4 = pSp->quat[3] };
     pOut->thrust = pSp->thrust;
+    pOut->landed = pSp->landed;
 
     if ((pAtt->valid & NAV_VALID_ATTITUDE) == 0U) {
         /* No attitude estimate, so there is no error to close on. Fall back to

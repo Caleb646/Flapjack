@@ -113,6 +113,12 @@ add_library(drone_guidance_obj OBJECT
 )
 target_include_directories(drone_guidance_obj PRIVATE ${UMSG_INC})
 
+# The altitude loop: its ground latch and target, over pid.c (drone_control_obj).
+add_library(drone_altitude_obj OBJECT
+    ${COMMON_SRC_DIR}/tasks/guidance/altitude_control.c
+)
+target_include_directories(drone_altitude_obj PRIVATE ${UMSG_INC})
+
 foreach(lib
     drone_common_obj
     drone_peripherals_obj
@@ -123,6 +129,7 @@ foreach(lib
     drone_baro_obj
     drone_control_obj
     drone_guidance_obj
+    drone_altitude_obj
 )
     target_include_directories(${lib} PRIVATE
         ${COMMON_INC_DIR}
@@ -161,3 +168,5 @@ add_test_exe(test_format OBJECTS drone_common_obj)
 add_test_exe(test_saturation OBJECTS drone_common_obj drone_filter_obj drone_control_obj)
 add_test_exe(test_attitude_control OBJECTS drone_common_obj drone_guidance_obj)
 target_include_directories(test_attitude_control PRIVATE ${UMSG_INC})
+add_test_exe(test_altitude_control OBJECTS drone_common_obj drone_filter_obj drone_control_obj drone_altitude_obj)
+target_include_directories(test_altitude_control PRIVATE ${UMSG_INC})

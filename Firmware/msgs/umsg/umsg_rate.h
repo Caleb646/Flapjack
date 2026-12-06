@@ -18,6 +18,7 @@ typedef struct
 {
     float xyz_rads[3];
     float thrust;
+    uint8_t landed;
 } umsg_rate_setpoint_t;
 
 // api function headers

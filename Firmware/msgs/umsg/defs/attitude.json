@@ -5,7 +5,8 @@
       "fields": [
         {"name": "quat",          "type": "float", "length": 4},
         {"name": "yaw_rate_rads", "type": "float"},
-        {"name": "thrust",        "type": "float"}
+        {"name": "thrust",        "type": "float"},
+        {"name": "landed",        "type": "uint8"}
       ]
     }
   ]

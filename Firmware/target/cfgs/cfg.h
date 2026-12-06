@@ -590,6 +590,14 @@
 #define CFG_ALT_HOLD_STICK_DEADBAND          0.05F
 
 /*
+ * Climb above the altitude captured at arming that counts as airborne. Until
+ * then the vehicle is on its gear and cannot answer an attitude or altitude
+ * error, so every integrator is held at zero (altitude_control.c). Clear of the
+ * estimate's ~0.2 m error at rest, and half a second at full climb stick.
+ */
+#define CFG_TAKEOFF_ALT_M                    0.5F
+
+/*
  * Vertical damping, in throttle per m/s of climb-rate ERROR. This is the
  * altitude loop's D term, taken from the nav filter's climb rate rather than by
  * differentiating its altitude - which is why CFG_PID_THROTTLE_D is 0.

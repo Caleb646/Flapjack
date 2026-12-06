@@ -90,6 +90,14 @@ void test_no_estimate_falls_back_to_a_rate_command (void) {
     TEST_ASSERT_EQUAL_FLOAT (0.3F, out.xyz_rads[2]);
 }
 
+void test_landed_passes_through_with_thrust (void) {
+    umsg_attitude_setpoint_t sp = { .quat = { 1.0F, 0.0F, 0.0F, 0.0F }, .thrust = 0.5F, .landed = 1U };
+    umsg_nav_attitude_t att     = { .quat = { 1.0F, 0.0F, 0.0F, 0.0F }, .valid = NAV_VALID_ATTITUDE };
+    umsg_rate_setpoint_t out    = { 0 };
+    AttitudeControl_Update (&sp, &att, &out);
+    TEST_ASSERT_EQUAL_UINT8 (1U, out.landed);
+}
+
 int main (void) {
     UNITY_BEGIN ();
     RUN_TEST (test_euler_round_trip);
@@ -99,5 +107,6 @@ int main (void) {
     RUN_TEST (test_yaw_feedforward_is_body_z_when_level);
     RUN_TEST (test_a_large_heading_error_does_not_dilute_tilt);
     RUN_TEST (test_no_estimate_falls_back_to_a_rate_command);
+    RUN_TEST (test_landed_passes_through_with_thrust);
     return UNITY_END ();
 }
