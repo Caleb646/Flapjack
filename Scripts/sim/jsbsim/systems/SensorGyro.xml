@@ -1,0 +1,45 @@
+<?xml version="1.0" ?>
+
+<!--
+  Gyro error model, body frame, rad/s. Not JSBSim's SensorImu (see the note in
+  tiltrotor.xml): only the rates are taken from here, and bridge.py still does
+  the body -> die rotation and the deg/s conversion.
+
+  Bias is what is left after the BMI323's boot self-calibration, which
+  bmi323.c runs on hardware and the Renode part does not model: about 0.1
+  deg/s, different on every axis so a swapped axis in the bias path shows up.
+  An uncalibrated-sized 0.3 deg/s on yaw put Nav's heading 5 deg off by
+  liftoff, because Madgwick learns gyro bias slowly.
+
+  Noise is 0.5 deg/s RMS, the lower of the two levels ControlResearch section
+  2.4 swept the D-term filter against: representative of an airframe with
+  motors running, not measured on this one.
+-->
+<system name="Sensor - Gyro">
+
+    <channel name="Gyro Error Models">
+
+        <sensor name="p_rad_sec">
+            <input>velocities/p-rad_sec</input>
+            <noise distribution="GAUSSIAN" variation="ABSOLUTE">0.0087266</noise>
+            <bias>0.0017453</bias>
+            <output>sensor/gyro/p_rad_sec</output>
+        </sensor>
+
+        <sensor name="q_rad_sec">
+            <input>velocities/q-rad_sec</input>
+            <noise distribution="GAUSSIAN" variation="ABSOLUTE">0.0087266</noise>
+            <bias>-0.0013963</bias>
+            <output>sensor/gyro/q_rad_sec</output>
+        </sensor>
+
+        <sensor name="r_rad_sec">
+            <input>velocities/r-rad_sec</input>
+            <noise distribution="GAUSSIAN" variation="ABSOLUTE">0.0087266</noise>
+            <bias>0.0010472</bias>
+            <output>sensor/gyro/r_rad_sec</output>
+        </sensor>
+
+    </channel>
+
+</system>

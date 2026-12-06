@@ -423,6 +423,11 @@ sensor failures, not modes.
   but is not a vertical measurement in its own right, so a failed baro still has no cross-check.
   A GPS dropout freezes the offset at its last value
 - **Autonomous guidance modes** — `guidance.c` implements the single altitude-hold/attitude mode only; `POSITION_HOLD`, `WAYPOINT` and `RTL` are enumerated but unwired
+- **Gyro bias in the rate loop** — Madgwick's learned bias corrects attitude only, so yaw (a pure
+  rate command) turns at the bias: 0.065 °/s in the SIL. Deferred until hardware logs show the real
+  residual bias. Tried in the SIL first: subtracting it on roll and pitch coupled Nav's bias learner
+  to the vehicle and tripled pitch scatter in a long hover; yaw only removed the drift and moved
+  nothing else. Start from yaw only (KnownIssues §1.23)
 - **PID gain tuning** — gains come from `CFG_PID_*` macros in the target config; the rate loop is wired but untested
 
 ---

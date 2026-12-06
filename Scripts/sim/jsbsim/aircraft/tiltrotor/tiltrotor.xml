@@ -323,9 +323,11 @@
     force with the opposite Z sign to this project's convention (measured -9.80
     resting, sim.proto specifies +9.81), and its magnetometer disagrees with
     WMM both in Z sign and magnitude (32.2 uT against ~48 uT real). bridge.py's
-    synthesize_sensors() stays the source for accel/gyro/mag.
+    synthesize_sensors() stays the source for accel/gyro/mag; the gyro's rate
+    inputs come through SensorGyro, which only adds bias and noise.
   -->
   <system file="SensorBaro"/>
   <system file="SensorGps"/>
+  <system file="SensorGyro"/>
 
 </fdm_config>

@@ -311,8 +311,9 @@ record the spread in a comment — the treatment `ATTITUDE_SETTLE_PKPK_DEG` in
 - **The sensor models come from JSBSim.** `SensorBaro.xml` and `SensorGps.xml` are
   vendored into `jsbsim/systems/` from the JSBSim distribution and included by
   `tiltrotor.xml`. Their `<noise>`/`<bias>`/`<drift_rate>` terms are **on**.
-  Tune realism **there**, not in `bridge.py`. There is still **no IMU noise model**: the gyro and accel the
-  bridge synthesises are exact. `SensorImu.xml` is deliberately **not** used —
+  Tune realism **there**, not in `bridge.py`. `SensorGyro.xml` (ours, not vendored) adds bias and
+  noise to the body rates before `synthesize_sensors()` rotates them into the die frame; the accel
+  is still exact. `SensorImu.xml` is deliberately **not** used —
   its accelerometer reports the opposite Z sign to this project's convention, and
   its magnetometer disagrees with WMM in both sign and magnitude (32.2 µT against
   ~48 µT real).

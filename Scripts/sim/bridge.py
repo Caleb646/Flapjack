@@ -120,6 +120,11 @@ PROP_PSI = "attitude/psi-rad"
 PROP_P = "velocities/p-rad_sec"
 PROP_Q = "velocities/q-rad_sec"
 PROP_R = "velocities/r-rad_sec"
+# What the gyro reads: the rates above plus jsbsim/systems/SensorGyro.xml's
+# bias and noise. Truth stays on PROP_P/Q/R for anything that gates on it.
+PROP_GYRO_P = "sensor/gyro/p_rad_sec"
+PROP_GYRO_Q = "sensor/gyro/q_rad_sec"
+PROP_GYRO_R = "sensor/gyro/r_rad_sec"
 PROP_U = "velocities/u-fps"
 PROP_V = "velocities/v-fps"
 PROP_W = "velocities/w-fps"
@@ -880,6 +885,11 @@ class _Checks:
         self.servo_min, self.servo_max = 1e9, -1e9
         self.alt_min, self.alt_max = 1e9, -1e9
         self.motor_pinned = 0
+        # Mean |change| per actuator frame while airborne: how hard the loop
+        # works the actuators, which is what gyro noise costs. Report-only.
+        self.motor_prev = self.servo_prev = None
+        self.motor_act = self.servo_act = 0.0
+        self.motor_act_n = self.servo_act_n = 0
         # Latest h-agl, from state(). None until the first tick, which counts as
         # on the gear.
         self.alt_agl_ft = None
@@ -979,6 +989,8 @@ class _Checks:
                         and self.alt_agl_ft >= ATTITUDE_AIRBORNE_FT)
             if v >= 0.999 and airborne:
                 self.motor_pinned += 1
+        self.motor_prev, self.motor_act, self.motor_act_n = self._activity(
+            values, self.motor_prev, self.motor_act, self.motor_act_n)
 
     def servos(self, values):
         for v in values:
@@ -987,6 +999,16 @@ class _Checks:
                 continue
             self.servo_min = min(self.servo_min, v)
             self.servo_max = max(self.servo_max, v)
+        self.servo_prev, self.servo_act, self.servo_act_n = self._activity(
+            values, self.servo_prev, self.servo_act, self.servo_act_n)
+
+    def _activity(self, values, prev, total, n):
+        airborne = self.alt_agl_ft is not None and self.alt_agl_ft >= ATTITUDE_AIRBORNE_FT
+        values = list(values)
+        if airborne and prev is not None and all(v == v for v in values):
+            total += sum(abs(a - b) for a, b in zip(values, prev)) / len(values)
+            n += 1
+        return (values if airborne else None), total, n
 
     def baro_tx(self, pressure_pa):
         """Record a pushed pressure as float32, the way the push carries it."""
@@ -1253,6 +1275,9 @@ class _Checks:
         print(f"[checks] motor range  {self.motor_min:.3f} .. {self.motor_max:.3f}")
         print(f"[checks] servo range  {self.servo_min:+.3f} .. {self.servo_max:+.3f} rad")
         print(f"[checks] altitude     {self.alt_min:.1f} .. {self.alt_max:.1f} ft")
+        if self.servo_act_n and self.motor_act_n:
+            print(f"[checks] activity     servo {1000.0 * self.servo_act / self.servo_act_n:.3f} mrad/frame, "
+                  f"motor {1000.0 * self.motor_act / self.motor_act_n:.3f} e-3/frame (airborne mean |delta|)")
         if self.baro_frames:
             print(f"[checks] baro         {self.baro_frames} sent, {self.baro_echoed} echoed, "
                   f"{self.baro_miss} mismatched")
@@ -1667,7 +1692,7 @@ def main(argv=None):
         # --- step the model / synthesize attitude ---
         if args.dry_run:
             phi, theta, psi = math.radians(20.0), 0.0, 0.0
-            p = q = r = u = v = w = udot = vdot = wdot = 0.0
+            p = q = r = gp = gq = gr = u = v = w = udot = vdot = wdot = 0.0
         else:
             # Frozen at the initial condition until the FC arms. Otherwise the
             # model spends the ~20 s the attitude estimate needs to settle
@@ -1691,6 +1716,7 @@ def main(argv=None):
             fdm.run()
             phi = fdm[PROP_PHI]; theta = fdm[PROP_THETA]; psi = fdm[PROP_PSI]
             p = fdm[PROP_P]; q = fdm[PROP_Q]; r = fdm[PROP_R]
+            gp = fdm[PROP_GYRO_P]; gq = fdm[PROP_GYRO_Q]; gr = fdm[PROP_GYRO_R]
             if held:
                 # A model that has never been stepped has not resolved its gear
                 # reaction yet, so it reports the only force it knows about:
@@ -1709,7 +1735,7 @@ def main(argv=None):
                 u = fdm[PROP_U]; v = fdm[PROP_V]; w = fdm[PROP_W]
                 udot = fdm[PROP_UDOT]; vdot = fdm[PROP_VDOT]; wdot = fdm[PROP_WDOT]
 
-        accel, gyro, mag = synthesize_sensors(phi, theta, psi, p, q, r, u, v, w, udot, vdot, wdot)
+        accel, gyro, mag = synthesize_sensors(phi, theta, psi, gp, gq, gr, u, v, w, udot, vdot, wdot)
         # Same divergence guard the GPS path has below, and for the same reason:
         # a diverged FDM hands back inf/NaN, struct.pack("<f") RAISES on inf,
         # and that killed the bridge mid-run and took Checks.report() with it -
