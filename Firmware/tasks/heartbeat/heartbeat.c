@@ -3,9 +3,9 @@
 #include "core/core.h"
 
 #include "umsg_control.h"
-#include "umsg_guidance.h"
 #include "umsg_mission.h"
 #include "umsg_nav.h"
+#include "umsg_rate.h"
 #include "umsg_rc.h"
 #include "umsg_sensors.h"
 
@@ -45,9 +45,9 @@ static uint32_t (*const s_TopicCount[RATE_COUNT]) (void) = {
     [RATE_MAG]      = umsg_sensors_mag_count,
     [RATE_BARO]     = umsg_sensors_baro_count,
     [RATE_GPS]      = umsg_sensors_gps_count,
-    [RATE_RC]       = umsg_rc_input_count,
+    [RATE_RC]       = umsg_rc_manual_count,
     [RATE_NAV]      = umsg_nav_state_count,
-    [RATE_GUIDANCE] = umsg_guidance_setpoints_count,
+    [RATE_GUIDANCE] = umsg_rate_setpoint_count,
     [RATE_MISSION]  = umsg_mission_state_count,
     [RATE_CONTROL]  = umsg_control_status_count,
 };
@@ -68,7 +68,7 @@ typedef struct {
     umsg_nav_state_t      nav;
     umsg_mission_state_t  mission;
     umsg_sensors_gps_t    gps;
-    umsg_rc_input_t       rc;
+    umsg_rc_manual_t      rc;
     umsg_control_status_t control;
     uint32_t              prevCount[RATE_COUNT];
     uint32_t              prevMotorWrites;
@@ -91,7 +91,7 @@ void Heartbeat_Task (void* args) {
     s_Hb.navSub     = umsg_nav_state_subscribe (1, 1);
     s_Hb.missionSub = umsg_mission_state_subscribe (1, 1);
     s_Hb.gpsSub     = umsg_sensors_gps_subscribe (1, 1);
-    s_Hb.rcSub      = umsg_rc_input_subscribe (1, 1);
+    s_Hb.rcSub      = umsg_rc_manual_subscribe (1, 1);
     s_Hb.controlSub = umsg_control_status_subscribe (1, 1);
 
     for (uint32_t i = 0; i < RATE_COUNT; ++i) {
@@ -119,7 +119,7 @@ void Heartbeat_Task (void* args) {
         (void)umsg_nav_state_receive (s_Hb.navSub, &s_Hb.nav, 0);
         (void)umsg_mission_state_receive (s_Hb.missionSub, &s_Hb.mission, 0);
         (void)umsg_sensors_gps_receive (s_Hb.gpsSub, &s_Hb.gps, 0);
-        (void)umsg_rc_input_receive (s_Hb.rcSub, &s_Hb.rc, 0);
+        (void)umsg_rc_manual_receive (s_Hb.rcSub, &s_Hb.rc, 0);
         (void)umsg_control_status_receive (s_Hb.controlSub, &s_Hb.control, 0);
 
         unsigned int const motorWr = PerSecond (s_Hb.control.motor_writes - s_Hb.prevMotorWrites, usElapsed);
@@ -129,7 +129,7 @@ void Heartbeat_Task (void* args) {
 
         LOG_INFO (
         "HB up=%us heap=%u armed=%u mode=%u nav_valid=0x%x | hz imu=%u mag=%u baro=%u gps=%u "
-        "rc=%u nav=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc lq=%u | ctl init=0x%x "
+        "rc=%u nav=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc link=%u | ctl init=0x%x "
         "motors=%s mot_wr=%u srv_wr=%u",
         (unsigned int)(xTaskGetTickCount () / configTICK_RATE_HZ),
         (unsigned int)xPortGetFreeHeapSize (),
@@ -147,7 +147,7 @@ void Heartbeat_Task (void* args) {
         hz[RATE_CONTROL],
         (unsigned int)s_Hb.gps.fix_type,
         (unsigned int)s_Hb.gps.sats,
-        (unsigned int)s_Hb.rc.link_quality,
+        (unsigned int)s_Hb.rc.link_ok,
         (unsigned int)s_Hb.control.init_ok,
         s_MotorStateName[s_Hb.control.motor_state],
         motorWr,

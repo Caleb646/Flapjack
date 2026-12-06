@@ -31,12 +31,12 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per NMEA sentence, 10 ms timeout | - | `umsg_sensors_gps_t` |
-| **Sensor: RC** | `tasks/rc/rc.c` (driver `drivers/rx/rx.c` + `crsf.c`) | `Rc_Init()` | `Rc_Update()` | nothing - 50 Hz `vTaskDelay` | - | `umsg_rc_input_t` |
+| **Sensor: RC** | `tasks/rc/rc.c` (driver `drivers/rx/rx.c` + `crsf.c`) | `Rc_Init()` | `Rc_Update()` | nothing - 50 Hz `vTaskDelay` | - | `umsg_rc_manual_t` |
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_state_t` |
-| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_input_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_state_t` | `umsg_mission_state_t` |
-| **Guidance** | `tasks/guidance/guidance.c` | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_state_t` | `umsg_mission_state_t`, `umsg_rc_input_t` | `umsg_guidance_setpoints_t` |
-| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_guidance_setpoints_t`, `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` | motors/servos (direct), `umsg_control_status_t` (every loop) |
-| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_input_t`, `umsg_control_status_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
+| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_state_t` | `umsg_mission_state_t` |
+| **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, angle loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_state_t` | `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t`, `umsg_rate_setpoint_t` |
+| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes) | motors/servos (direct), `umsg_control_status_t` (every loop) |
+| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
 
@@ -48,13 +48,13 @@ below.
 
 A CRSF receiver drives the RX UART (`RX_UART`, 416666 baud 8N1). The byte-wise ISR in
 `drivers/rx/crsf.c` reassembles frames; `Rc_Task` polls `Rx_Update()` at 50 Hz to validate and
-decode them, then publishes `umsg_rc_input_t`. Same shape as `Imu_Task` / `Mag_Task`: one task, its
+decode them, then publishes `umsg_rc_manual_t`. Same shape as `Imu_Task` / `Mag_Task`: one task, its
 device underneath, one topic out. `g_Rx` is internal to the driver — reach it through
 `Rx_GetChannels()` / `Rx_IsLinkUp()`, not directly.
 
 **`Rc_Update` publishes on its own clock, not on frame arrival.** Most polls find no completed
 frame, and that is the ordinary case rather than an error. Publishing regardless is what lets a lost
-link be *reported* (`link_quality` drops to 0) instead of the chain simply going quiet — a dead link
+link be *reported* (`link_ok` drops to 0) instead of the chain simply going quiet — a dead link
 produces no frames at all, so absence of data cannot itself carry the signal. Link liveness comes
 from frame *timing* in the driver (`Rx_IsLinkUp()`, `RX_LINK_TIMEOUT_US`).
 
@@ -193,7 +193,7 @@ idle FC looks the same as a hung one. `Heartbeat_Task` logs one line every 5 s t
 
 ```
 HB up=10s heap=10824 armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
-nav=800 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc lq=0 | ctl init=0xf motors=disarmed mot_wr=0 srv_wr=0
+nav=800 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | ctl init=0xf motors=disarmed mot_wr=0 srv_wr=0
 ```
 
 **Liveness comes from publish rates, not from tasks reporting on themselves.** Every task that
@@ -209,7 +209,7 @@ time proves only that the scheduler is not saturated, because the heartbeat runs
 | `nav_valid` | `umsg_nav_state_t.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
 | `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, rc 50, nav/guid 800, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
 | `gps fix`, `sats` | Last `umsg_sensors_gps_t` |
-| `rc lq` | `link_quality`: 100 link up, 0 down |
+| `rc link` | `link_ok`: 1 link up, 0 down |
 | `ctl init` | `CONTROL_INIT_*` bits from `umsg_control_status_t`; see below |
 | `motors` | `disarmed` / `arming` (ESC handshake in progress) / `armed` |
 | `mot_wr`, `srv_wr` | Successful motor / servo writes per second; ~800 each when armed, 0 when disarmed |
@@ -265,10 +265,10 @@ slower than the loop: RC publishes at 50 Hz while Guidance runs at nav rate (800
 
 ```c
 // in Xxx_Init()
-s_Xxx.rc_sub = umsg_rc_input_subscribe(1, 1);
+s_Xxx.rc_sub = umsg_rc_manual_subscribe(1, 1);
 
 // in Xxx_Update(), each iteration
-umsg_rc_input_receive(s_Xxx.rc_sub, &s_Xxx.rc, 0);   // keeps last value if nothing new
+umsg_rc_manual_receive(s_Xxx.rc_sub, &s_Xxx.rc, 0);   // keeps last value if nothing new
 ```
 
 Where the consumer must distinguish "never received" from "received earlier", pair the cache with a
@@ -281,7 +281,7 @@ subscriber queue and returns, so published buffers do not need static lifetime.
 The natural task rates emerge from the blocking receive:
 - **IMU task** → drives Nav at IMU ODR (800 Hz) and paces Control directly
 - **Nav task** → drives Guidance at IMU rate
-- **Guidance task** → updates Control's cached setpoint at nav rate
+- **Guidance task** → updates Control's cached rate setpoint at nav rate
 - **Mission task** → driven by RC link rate (~150 Hz)
 
 ### Data-ready interrupts
@@ -329,10 +329,11 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 | `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (normalised) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt`, `speed`, `course`, `fix_type`, `sats`, `alt_fresh` (this sentence carried `alt`: GGA only) |
-| `umsg_rc.h` | `umsg_rc_input_t` | `channels[16]` (µs, 1000–2000), `rssi` (always 0 — needs CRSF 0x14), `link_quality` (100 or 0, from `link_up`) |
+| `umsg_rc.h` | `umsg_rc_manual_t` | `roll`, `pitch`, `yaw` (−1..1, pitch positive = stick back), `throttle` (0..1), `arm_switch` (AUX1, latched with hysteresis), `link_ok` (from `Rx_IsLinkUp()`, reported only) |
 | `umsg_nav.h` | `umsg_nav_state_t` | `quat[4]`, `euler[3]` (deg), `gyro[3]` (deg/s), `pos_ned[3]`, `vel_ned[3]`, `alt`, `valid` |
 | `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed` |
-| `umsg_guidance.h` | `umsg_guidance_setpoints_t` | `w[3]` (rad/s), `vel_b[3]` (body vel, `[2]`=target altitude in m, or throttle 0–1 in passthrough), `climb_rate` (m/s, up +ve), `quat[4]` |
+| `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `roll_rad`, `pitch_rad`, `yaw_rate_rads`, `thrust` (0..1, altitude loop already closed) |
+| `umsg_rate.h` | `umsg_rate_setpoint_t` | `xyz_rads[3]` (rad/s), `thrust` (0..1, passed through to the mixer) |
 | `umsg_control.h` | `umsg_control_status_t` | `init_ok` (`CONTROL_INIT_*` bits), `motor_state` (disarmed/arming/armed), `motor_writes`, `servo_writes` (running totals of successful writes) |
 
 ### Unit conventions
@@ -340,12 +341,14 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 - **Gyro rates in `umsg_rate_gyro_t`, `umsg_sensors_imu_t` and `umsg_nav_state_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
 - **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (sentence end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
 - **Two gyro topics, on purpose**: `rate.gyro` is what the rate loop closes on and is where rate-loop filtering belongs; `sensors.imu` stays wideband for Nav.
-- **Guidance `w[]`**: radians/second — `control.c` converts to deg/s via `RAD2DEG()` before the rate PID.
-- **Guidance `climb_rate`**: metres/second, up positive, and it is a **contract, not telemetry**. It
-  must always equal `d(vel_b[2])/dt` — the rate the altitude target is actually walking at, zero
-  whenever the target is stationary or `vel_b[2]` is a passthrough throttle. `control.c` subtracts
-  it from the measured climb rate in the vertical damping term, so a value the target is not
-  really moving at becomes a feedforward the loop will chase.
+- **`rate.setpoint.xyz_rads[]`**: radians/second — `control.c` converts to deg/s via `RAD2DEG()` before the rate PID.
+- **Thrust** in `attitude.setpoint` and `rate.setpoint` is a normalised 0..1 collective with the
+  altitude loop already closed (or the raw stick without `NAV_VALID_BARO_ALT`). Control does not
+  look at altitude.
+- **The altitude loop's climb rate** (`altitude_control.c`) must always equal the rate the altitude
+  target is actually walking at, zero whenever the target is stationary. It is subtracted from the
+  measured climb rate in the vertical damping term, so a value the target is not really moving at
+  becomes a feedforward the loop will chase.
 
 ### NAV_VALID bits (`umsg_nav_state_t.valid`)
 
@@ -362,7 +365,7 @@ Generated into `msgs/umsg/umsg_nav.h` from the `valid` enum in
 The flags split by sensor, not by vector: baro owns the vertical and GPS the horizontal, and either
 can be valid without the other (`nav.c`, where `msg.valid` is built).
 
-Guidance and Control must check `NAV_VALID_ATTITUDE` before using attitude data.
+Guidance must check `NAV_VALID_ATTITUDE` before using attitude data; Control no longer reads Nav.
 
 ### Mission modes (`umsg_mission_mode_t`)
 
@@ -379,8 +382,9 @@ There is **one** flight mode and `mission.c` selects it unconditionally - there 
 no mode switch and no manual alternative. It holds altitude on the throttle stick
 (which commands a climb rate) and attitude on roll and pitch. `EMISSION_MODE_MANUAL`
 was removed with the second mode; the degraded-sensor paths that used to look like
-it are still there, in `guidance.c`: throttle passthrough without
-`NAV_VALID_BARO_ALT`, and a rate command without `NAV_VALID_ATTITUDE`. Those are
+it are still there, in Guidance: throttle passthrough without
+`NAV_VALID_BARO_ALT` (`altitude_control.c`), and a rate command without
+`NAV_VALID_ATTITUDE` (`attitude_control.c`). Those are
 sensor failures, not modes.
 
 ---
@@ -407,7 +411,7 @@ sensor failures, not modes.
 ## What Is Not Yet Implemented
 
 - **RC failsafe behaviour** — the receiver driver *detects* a lost link (`Rx_IsLinkUp()`, 1 s per the
-  CRSF spec) and reports it through `link_quality` and a log line, but nothing acts on it: the
+  CRSF spec) and reports it through `rc.manual.link_ok` and a log line, but nothing acts on it: the
   channels keep their last values and the vehicle keeps flying them. Choosing an action is open, and
   a controlled descent is blocked on the missing altitude estimate below
 - **Accel-aided horizontal estimation** — `pos_ned[0..1]` / `vel_ned[0..1]` come straight from the

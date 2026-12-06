@@ -6,6 +6,13 @@
         {"name": "timestamp_us", "type": "uint32"},
         {"name": "xyz_dps",      "type": "float", "length": 3}
       ]
+    },
+    {
+      "name": "setpoint",
+      "fields": [
+        {"name": "xyz_rads", "type": "float", "length": 3},
+        {"name": "thrust",   "type": "float"}
+      ]
     }
   ]
 }

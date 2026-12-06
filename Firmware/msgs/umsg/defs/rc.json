@@ -1,11 +1,14 @@
 {
   "msgs": [
     {
-      "name": "input",
+      "name": "manual",
       "fields": [
-        {"name": "channels",     "type": "uint32", "length": 16},
-        {"name": "rssi",         "type": "uint8"},
-        {"name": "link_quality", "type": "uint8"}
+        {"name": "roll",       "type": "float"},
+        {"name": "pitch",      "type": "float"},
+        {"name": "yaw",        "type": "float"},
+        {"name": "throttle",   "type": "float"},
+        {"name": "arm_switch", "type": "uint8"},
+        {"name": "link_ok",    "type": "uint8"}
       ]
     }
   ]

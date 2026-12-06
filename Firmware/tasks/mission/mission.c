@@ -1,7 +1,5 @@
 #include "tasks/mission/mission.h"
 
-#include "drivers/rx/rx.h"
-
 #include "umsg_rc.h"
 #include "umsg_mission.h"
 #include "umsg_arming.h"
@@ -9,12 +7,10 @@
 
 #include "FreeRTOS.h"
 
-#define ARM_AUX_THRESHOLD     1750U
-#define DISARM_AUX_THRESHOLD  1250U
-/* Single threshold, not the two-sided hysteresis the arm switch uses: a
- * mode change is not an edge-triggered latch, so there is no state to get
- * stuck in if the stick sits near the boundary. */
-#define ARM_THROTTLE_MAX      1100U
+/* Normalised throttle, 0..1. Single threshold, not the two-sided hysteresis
+ * the arm switch uses (rc.c): a mode change is not an edge-triggered latch,
+ * so there is no state to get stuck in if the stick sits near the boundary. */
+#define ARM_THROTTLE_MAX      0.1F
 #define MISSION_RC_TIMEOUT_MS 20U
 
 /*
@@ -48,7 +44,7 @@ typedef struct {
     bool                haveNav;
     bool                rcArmedRegion;
     bool                rcArmPending;
-    umsg_rc_input_t     lastRc;
+    umsg_rc_manual_t    lastRc;
     umsg_nav_state_t    lastNav;
     // Attitude-settle tracking (see ARM_ATTITUDE_* above).
     bool                haveSettleRef;
@@ -124,7 +120,7 @@ static bool Mission_IsAttitudeSettled(void) {
 }
 
 eSTATUS_t Mission_Init(void) {
-    s_Mission.rc_sub        = umsg_rc_input_subscribe(1, 4);
+    s_Mission.rc_sub        = umsg_rc_manual_subscribe(1, 4);
     s_Mission.arm_req_sub   = umsg_arming_request_subscribe(1, 4);
     s_Mission.nav_sub       = umsg_nav_state_subscribe(1, 1);
     s_Mission.mode          = EMISSION_MODE_ALTITUDE_HOLD;
@@ -148,7 +144,7 @@ static char const* Mission_ArmBlocker(void) {
     if (!Mission_IsAttitudeSettled()) {
         return "attitude estimate still settling";
     }
-    if (s_Mission.haveRc && s_Mission.lastRc.channels[RC_CHANNEL_IDX_THROTTLE] > ARM_THROTTLE_MAX) {
+    if (s_Mission.haveRc && s_Mission.lastRc.throttle > ARM_THROTTLE_MAX) {
         return "throttle not at minimum";
     }
     return NULL;
@@ -157,8 +153,8 @@ static char const* Mission_ArmBlocker(void) {
 eSTATUS_t Mission_Update(void) {
 
     // Block on RC with a timeout so mission stays responsive (and can arm via shell) with no RC.
-    umsg_rc_input_t rc;
-    if (umsg_rc_input_receive(s_Mission.rc_sub, &rc, pdMS_TO_TICKS(MISSION_RC_TIMEOUT_MS))) {
+    umsg_rc_manual_t rc;
+    if (umsg_rc_manual_receive(s_Mission.rc_sub, &rc, pdMS_TO_TICKS(MISSION_RC_TIMEOUT_MS))) {
         s_Mission.lastRc = rc;
         s_Mission.haveRc = true;
     }
@@ -183,17 +179,16 @@ eSTATUS_t Mission_Update(void) {
      * Those are sensor failures, not modes. */
     s_Mission.mode = EMISSION_MODE_ALTITUDE_HOLD;
 
-    // RC arm-switch intent (edge-detected with hysteresis).
+    // RC arm-switch intent, edge-detected. rc.c applies the hysteresis.
     ArmIntent_t rcIntent = ARM_INTENT_NONE;
     if (s_Mission.haveRc) {
-        uint32_t aux = s_Mission.lastRc.channels[RC_CHANNEL_IDX_AUX_1];
-        if (aux > ARM_AUX_THRESHOLD) {
-            if (!s_Mission.rcArmedRegion) { rcIntent = ARM_INTENT_ARM; }
-            s_Mission.rcArmedRegion = true;
-        } else if (aux < DISARM_AUX_THRESHOLD) {
-            if (s_Mission.rcArmedRegion) { rcIntent = ARM_INTENT_DISARM; }
-            s_Mission.rcArmedRegion = false;
+        bool armSwitch = s_Mission.lastRc.arm_switch != 0U;
+        if (armSwitch && !s_Mission.rcArmedRegion) {
+            rcIntent = ARM_INTENT_ARM;
+        } else if (!armSwitch && s_Mission.rcArmedRegion) {
+            rcIntent = ARM_INTENT_DISARM;
         }
+        s_Mission.rcArmedRegion = armSwitch;
     }
 
     // Shell arm request (event).
