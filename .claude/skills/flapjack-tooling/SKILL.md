@@ -82,31 +82,47 @@ in parallel without port clashes or stale processes (`Scripts/sil/README.md`). F
 checkout, in Git Bash:
 
 ```
-bash Scripts/sil/remote.sh run hover yaw_step roll_pitch  # sync, build, one container per plan
-bash Scripts/sil/remote.sh build --log-level warn         # only for non-default build flags
-FLAPJACK_SIL_HOST=<host it printed> bash Scripts/sil/remote.sh stop   # kill every flight there
+bash Scripts/sil/remote.sh run hover yaw_step roll_pitch  # snapshot, build, one container per plan
+bash Scripts/sil/remote.sh build --log-level warn         # build only, non-default flags
+bash Scripts/sil/remote.sh stop <host> [<id>]             # list that server's calls, or stop one
 ```
 
 - There are two servers, the ssh aliases `flapjack-sil-primary` and `flapjack-sil-secondary` in
-  `~/.ssh/config`. `remote.sh` takes the first that is reachable and not busy with another caller,
-  waits if both are busy, and prints `remote: using <host>`. Use that host for logs and `stop`.
-- Every call mirrors the working tree, uncommitted edits included, and `run` rebuilds the
-  firmware before flying (incremental, seconds when nothing changed), so there is no separate
-  build step to forget. `run --elf PATH` skips the rebuild.
-- It prints one line per flight (verdict and achieved control rate) and exits 0 only if all of
-  them pass. Logs stay on that server:
-  `ssh <host> 'cat ~/flapjack-sil/Build/sil-runs/<stamp>/<nn>-<plan>/bridge.log'`.
-- Parallel is safe there: each flight is pinned to cores of its own, and a per-server lock keeps
-  two callers (another Claude session included) from syncing over each other's flights. Flights
-  are lock-stepped, so the control-rate column is the firmware's own rate in virtual time. A
-  rate below the floor is a firmware failure, not a starved host. `rig underdelivered` only
-  appears for a `-- --no-lockstep` run; repeat that one with `run -j 1` rather than reading its
-  gates.
+  `~/.ssh/config`. `remote.sh` sends the call to the reachable one with the most free flight
+  slots and prints `remote: using <host>`.
+- Every call snapshots the working tree, uncommitted edits included, and `run` builds the
+  firmware from clean on the server before flying (seconds there), so there is no separate build
+  step to forget. `run --elf PATH` skips the build and flies that file.
+- Results come back here: each flight lands in `Build/sil-runs/<stamp>/<nn>-<plan>/`
+  (`bridge.log`, `renode.log`, `report.json`, `run.log`) as it finishes. It prints one line per
+  flight (verdict and achieved control rate) and exits 0 only if all of them pass. Nothing is
+  kept on the server.
+- Calls are independent, so another Claude session can fly at the same time without either
+  noticing. A server runs at most 8 (primary) or 2 (secondary) flights at once across all
+  callers; an admitted call's extra flights wait for slots. Ctrl-C ends the call on the server
+  too. Flights are lock-stepped, so the control-rate column is the firmware's own rate in
+  virtual time. A rate below the floor is a firmware failure, not a starved host. `rig
+  underdelivered` only appears for a `-- --no-lockstep` run; fly that one with nothing else on
+  the server rather than reading its gates.
 - The aliases point at IPs on purpose: the LAN's local DNS names need Pi-hole, and the router no
   longer hands it out.
 
-**Fall back to a local run only when `remote.sh` exits 3** (`remote: no SIL server reachable`;
-both VMs are off or this machine is off the LAN). Tell the user the flight ran locally and why,
+**Fly in parallel, not one after another.** The servers have room for 10 flights, and a flight
+takes about as long alone as alongside others, so serial runs are wasted time:
+
+- Name every plan you need in **one call** (`run hover yaw_step roll_pitch ...`). They fly at
+  the same time, each in its own container.
+- To try several builds (an A/B comparison, gain or flag variants), start **one call per
+  variant at the same time**, each from its own worktree, since every call snapshots the tree it
+  is run from. A new worktree needs its submodules first
+  (`git -c protocol.file.allow=always submodule update --init --recursive`), or its build
+  fails. Start each as a background Bash command (`run_in_background`); you are notified
+  when each one exits, and results land in separate `Build/sil-runs/<stamp>/` folders.
+- If a call exits 3 because the servers are full, wait for your other calls to finish and retry
+  it before falling back. Locally, flights still run one at a time.
+
+**Fall back to a local run only when `remote.sh` exits 3** (no server reachable, or every one
+full; it never queues). Tell the user the flight ran locally and why,
 then run it the classic way: **one flight at a time, in the foreground**. The ports are fixed, so
 two local flights collide. A loaded laptop now only makes a lock-stepped flight slower:
 
@@ -119,18 +135,14 @@ python Scripts/board.py sim --plan Scripts/sim/plans/hover.yaml    # foreground
 Before a local run, check that 3345/3456/4000-4002/4010-4012 are free and that no `renode` or
 `board.py` process survives. Afterwards, kill Renode by PID (PowerShell `Get-Process renode |
 Stop-Process -Force`). Any other non-zero exit from `remote.sh` is a real result (1 = a flight
-failed; 4 = it refused to wipe a non-mirror directory), so report it and do not fall back.
+failed, the build failed, or the call ended early), so report it and do not fall back.
 
-**Compare like with like.** Numbers from different rigs are not interchangeable. On `hover`, nav
-horizontal position error once read about 1 m higher on the secondary server than on the laptop
-(3.6-4.0 m against 2.4-2.8 m). That gate has since been fixed (`KnownIssues.md` §3.16) and the
-gap has not been re-measured. A before/after comparison
-belongs on one rig: pin it with `FLAPJACK_SIL_HOST=<host>` so failover cannot split it.
-On one rig, lock-stepped flights repeat exactly, even with every core in use: 8 flights × 2
-cores and 16 × 1 core all produced logs identical to a reference flight. One flight on each side
-of a change is therefore a fair comparison, and any difference comes from the change.
-`CPUS_PER_RUN=1 bash Scripts/sil/remote.sh run ...` is the faster way to fly many plans (~1.4×
-the default's throughput). Free-run (`--no-lockstep`) flights still need several runs per side.
+**Comparing builds.** Lock-stepped flights repeat exactly, even with every core in use, and both
+servers run the same image, so one flight on each side of a change is a fair comparison and any
+difference comes from the change. Fly each side as its own call, from its own checkout or
+worktree; the calls can run at the same time. One known exception as of `1bdb611`: `hover`'s nav
+pos max error reads 0.56 or 0.57 m between otherwise identical flights, so treat a 0.01 m
+difference as noise. Free-run (`--no-lockstep`) flights still need several runs per side.
 
 **Debugging a GNC bug rather than running a command?** Use the **flapjack-sil-debugging** skill:
 getting observability out of a `-D sim` build, isolating firmware faults

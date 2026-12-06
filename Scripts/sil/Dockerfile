@@ -1,7 +1,9 @@
 # Runtime for Flapjack Renode SIL runs: Renode, Python with the [sim] extras,
-# and cmake/make for `board.py build`. The repo is bind-mounted by sil.sh, never
-# copied in, so the image only needs rebuilding when Renode or pyproject.toml
-# changes - firmware and script edits are picked up live.
+# and cmake/make plus the ARM toolchain for `board.py build`. Each call's source
+# snapshot is bind-mounted by sil.sh, never copied in, so the image only needs
+# rebuilding when one of the pinned tools or pyproject.toml changes. sil.sh tags
+# it by a hash of this file and pyproject.toml, so calls with different versions
+# of either never retag each other's image.
 FROM ubuntu:24.04
 
 # 1.17.1 is the oldest release whose platforms/ has the stm32h747.repl and dwt
@@ -25,6 +27,20 @@ RUN curl -fsSL -o /tmp/renode.tgz \
  && mkdir /opt/renode \
  && tar xzf /tmp/renode.tgz -C /opt/renode --strip-components=1 \
  && rm /tmp/renode.tgz
+
+# Baked in rather than installed into Tools/ on the server, so no two calls ever
+# race to download it and the image tag pins it. Keep in step with
+# ARM_GNU_VERSION in Scripts/board.py. sil.sh links each call's Tools/arm-gnu
+# here, because board.py and CMakeLists.txt both look for it there.
+ARG ARM_GNU_VERSION=15.2.1-1.1
+# sha256 of xpack-arm-none-eabi-gcc-${ARM_GNU_VERSION}-linux-x64.tar.gz. Bump together.
+ARG ARM_GNU_SHA256=da6a49ad4003944b823c6c93702a8787c922ab34bd7e918ec0eaf6933a9b1ff6
+RUN curl -fsSL -o /tmp/arm-gnu.tgz \
+        "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v${ARM_GNU_VERSION}/xpack-arm-none-eabi-gcc-${ARM_GNU_VERSION}-linux-x64.tar.gz" \
+ && echo "${ARM_GNU_SHA256}  /tmp/arm-gnu.tgz" | sha256sum -c - \
+ && mkdir /opt/arm-gnu \
+ && tar xzf /tmp/arm-gnu.tgz -C /opt/arm-gnu --strip-components=1 \
+ && rm /tmp/arm-gnu.tgz
 
 COPY pyproject.toml /tmp/flapjack/
 RUN python3 -m venv /opt/venv \

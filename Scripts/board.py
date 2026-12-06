@@ -112,7 +112,8 @@ RENODE_VERSION      = "1.17.1"
 RENODE_ZIP          = f"renode-{RENODE_VERSION}.windows-portable.zip"
 RENODE_URL          = f"https://github.com/renode/renode/releases/download/v{RENODE_VERSION}/{RENODE_ZIP}"
 
-# Linux — ARM GNU (xPack)
+# Linux — ARM GNU (xPack). Pinned to the version Scripts/sil/Dockerfile bakes
+# into the SIL server image; bump both together.
 ARM_GNU_VERSION = "15.2.1-1.1"
 ARM_GNU_TARBALL = f"xpack-arm-none-eabi-gcc-{ARM_GNU_VERSION}-linux-x64.tar.gz"
 ARM_GNU_URL     = (
