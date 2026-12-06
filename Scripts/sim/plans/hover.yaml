@@ -1,7 +1,12 @@
 # Baseline: arm, climb to hover, hold. The reference every other plan deviates
 # from - if this does not fly, nothing else will.
+#
+# The throttle stick commands a climb rate (one flight mode, altitude hold), so
+# 1500 us holds the altitude captured at arming, which is the ground. The
+# takeoff is alt_hold.yaml's: full stick is 1.0 m/s, and 8 s of it reaches
+# 5.4 m (17.8 ft) once the climb has spooled up.
 name: hover
 plan:
-  - {t: 0.0, dur: 3.0}                        # settle at idle after arming
-  - {t: 3.0, dur: 2.0, ramp: {throttle: 1500}}  # ease up to hover
-  - {t: 5.0, dur: 15.0}                       # hold
+  - {t: 0.0,  dur: 3.0}                         # settle at idle after arming
+  - {t: 3.0,  dur: 8.0,  set: {throttle: 2000}}  # climb at 1 m/s
+  - {t: 11.0, dur: 15.0, set: {throttle: 1500}}  # hold

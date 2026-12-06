@@ -179,10 +179,16 @@ or `ramp` named channels in microseconds:
 name: yaw_step
 plan:
   - {t: 0.0,  dur: 3.0}
-  - {t: 3.0,  dur: 2.0, ramp: {throttle: 1500}}
-  - {t: 8.0,  dur: 2.0, set:  {yaw: 1700}}
-  - {t: 10.0, dur: 3.0, set:  {yaw: 1500}}
+  - {t: 3.0,  dur: 8.0, set:  {throttle: 2000}}
+  - {t: 11.0, dur: 3.0, set:  {throttle: 1500}}
+  - {t: 14.0, dur: 2.0, set:  {yaw: 1700}}
+  - {t: 16.0, dur: 3.0, set:  {yaw: 1500}}
 ```
+
+The throttle stick commands a climb rate, not power: 1500 us is the centre of
+the deadband and holds the altitude captured at arming, which is the ground.
+Every plan therefore climbs at full stick (1.0 m/s) before it does anything
+else, or it flies its manoeuvres on the gear.
 
 Two properties make runs comparable. **Arming is a barrier, not a timestamp** —
 the plan clock starts when the FC reports armed, because the attitude-settle gate
@@ -336,8 +342,7 @@ record the spread in a comment — the treatment `ATTITUDE_SETTLE_PKPK_DEG` in
   trusting cruise or transition results.
 - **The gains are provisional.** The stack flies closed-loop, but the tune is
   fitted to an estimated rotor height and unmeasured servo dynamics.
-  `roll_pitch.yaml` still departs; `hover`,
-  `yaw_step` and `alt_hold` pass.
+  `hover`, `yaw_step`, `roll_pitch` and `alt_hold` all pass.
 
 ---
 

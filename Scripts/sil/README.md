@@ -114,10 +114,11 @@ terminal, flights repeat exactly at any load measured.
 
 Both servers run the same image, so a flight's results do not depend on which one it ran on.
 
-**Not exact as of `1bdb611`.** Identical `hover` flights now read nav pos max error as either
+**Not exact as of `1bdb611`.** Identical `hover` flights read nav pos max error as either
 0.56 or 0.57 m (7 of 23 read 0.57), at any load, on either server, and with the old pinned-core
 scripts too. Every other line of the log matches. Treat a difference that small as noise until
-the cause is found.
+the cause is found. That was measured on the old `hover`, which sat on its gear; the plan now
+climbs to 5.4 m and reads 0.85 m, with every check line identical in the 3 flights so far.
 
 A `-- --no-lockstep` run free-runs against wall-clock as all runs used to. It needs its cores to
 itself: measured on a 4-vCPU VM (i7-7700K host), two at once held 379-398 Hz against 400

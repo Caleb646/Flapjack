@@ -141,8 +141,10 @@ failed, the build failed, or the call ended early), so report it and do not fall
 servers run the same image, so one flight on each side of a change is a fair comparison and any
 difference comes from the change. Fly each side as its own call, from its own checkout or
 worktree; the calls can run at the same time. One known exception as of `1bdb611`: `hover`'s nav
-pos max error reads 0.56 or 0.57 m between otherwise identical flights, so treat a 0.01 m
-difference as noise. Free-run (`--no-lockstep`) flights still need several runs per side.
+pos max error read 0.56 or 0.57 m between otherwise identical flights, so treat a 0.01 m
+difference as noise. That was the old `hover`, which never left its gear; the climbing one reads
+0.85 m, identical in the 3 flights so far. Free-run (`--no-lockstep`) flights still need several
+runs per side.
 
 **Debugging a GNC bug rather than running a command?** Use the **flapjack-sil-debugging** skill:
 getting observability out of a `-D sim` build, isolating firmware faults

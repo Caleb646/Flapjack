@@ -205,7 +205,8 @@ The `Telemetry` frame also carries `nav_pos_ned`, `nav_vel_ned` and `nav_valid`,
 **opposite** of a loopback — nothing sent them to the FC. The bridge compares them against the
 FDM's own truth and fails the run if altitude, climb rate or horizontal position drifts past
 `NAV_*_EPS` in `bridge.py`, or if a sensor was streamed and its validity bit never appeared.
-Measured against the hover plan the estimate tracks truth to 0.01 m and 0.05 m/s.
+Measured on the hover plan with the sensor noise models on, the estimate tracks truth to 0.16 m
+and 0.82 m/s.
 
 Horizontal position also needs `nav_origin_lat` / `nav_origin_lon` (`umsg_nav_origin_t`, which nav
 republishes with every fix). It also carries `mixer_sat`, the OR of every `actuator.outputs`

@@ -317,7 +317,7 @@ NAV_ALT_EPS_M = 1.5
 NAV_VZ_EPS_MPS = 1.0
 
 # Horizontal position is the filtered estimate against truth, from arming on;
-# it reads 1.1 m on every current plan. Worth knowing about this gate: it is
+# it reads 0.85-0.86 m on hover, yaw_step, roll_pitch and alt_hold. Worth knowing about this gate: it is
 # only as strong as the trajectory. A plan that barely translates cannot catch north and east being
 # swapped, because both are near zero - that needs a plan that actually flies
 # somewhere, which none of the current three really do.
@@ -343,12 +343,12 @@ ATTITUDE_MAX_DEG = 45.0
 ATTITUDE_SETTLE_S = 5.0
 ATTITUDE_SETTLE_PKPK_DEG = 3.0
 
-# ...and only while AIRBORNE. Three of the four shipped plans (hover, yaw_step,
-# roll_pitch) only ramp to 1500 us, which is EXACTLY this airframe's hover
-# throttle, so they never break ground - they sit on their gear for the whole
-# run. Attitude there is gear interaction, not the control loop, and gating on it
-# fails plans for a reason that has nothing to do with flight. 1.5 ft is clear of
-# the gear and far below any hover this sim reaches.
+# ...and only while AIRBORNE. Every plan sits on its gear at idle after arming
+# and for the start of its climb, and a plan that never raises the throttle
+# stick past the climb deadband never leaves it at all. Attitude there is gear
+# interaction, not the control loop, and gating on it fails plans for a reason
+# that has nothing to do with flight. 1.5 ft is clear of the gear and far below
+# any hover this sim reaches.
 ATTITUDE_AIRBORNE_FT = 1.5
 
 # Fraction of the nominal tick rate the FC's actuator loop must actually
