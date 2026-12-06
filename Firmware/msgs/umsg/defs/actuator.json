@@ -1,0 +1,13 @@
+{
+  "msgs": [
+    {
+      "name": "outputs",
+      "fields": [
+        {"name": "timestamp_us", "type": "uint32"},
+        {"name": "motor",        "type": "float",  "length": 2},
+        {"name": "servo_us",     "type": "uint16", "length": 2},
+        {"name": "saturation",   "type": "uint32"}
+      ]
+    }
+  ]
+}

@@ -84,13 +84,14 @@ typedef struct {
     uint32_t gpsCount;
 
     /* Estimator output, NOT a loopback - see the nav_* comment in sim.proto.
-     * NED, down positive, straight from umsg_nav_state_t. */
+     * NED, down positive, straight from umsg_nav_position_t. */
     float    posNed[3];   // metres
     float    velNed[3];   // metres/second
     uint32_t navValid;    // NAV_VALID_* bitmask
     float    accelResidualDeg;  // estimator innovation, deg (Nav_AccelResidualDeg)
     double   originLat;   // degrees, the NED origin posNed is measured from
     double   originLon;
+    uint32_t mixerSat;    // MIXER_SAT_* bits ORed since the last frame
 } SimLinkTelemetry_t;
 
 eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry);

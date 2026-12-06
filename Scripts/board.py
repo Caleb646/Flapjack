@@ -694,7 +694,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
     # The .resc requires $bin and defaults it to nothing, so it must be set here.
     # usart1 carries the sim link (actuators/telemetry/logs/shell); usart3 is
     # the RX UART, so the bridge can feed real CRSF frames to Rx_Task there; and
-    # usart2 is the GPS UART, carrying real NMEA sentences to Gps_Task. The three
+    # usart2 is the GPS UART, carrying real UBX frames to Gps_Task. The three
     # sensor sockets are not wired here - they belong to the emulated parts, and
     # flapjack_h7_cm7.repl opens them with their `port:` properties.
     #
@@ -776,7 +776,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def main() -> None:
-    # `sim` and `gui` forward their remaining args verbatim to those tools (lazy
+    # `sim`, `gui` and `magcal` forward their remaining args verbatim to those tools (lazy
     # import keeps their heavy deps off the build/flash path). argparse REMAINDER
     # mishandles a leading option like `sim --port`, so intercept them here before
     # full parsing; they are still registered below so `--help` lists them.
@@ -786,6 +786,9 @@ def main() -> None:
     if len(sys.argv) >= 2 and sys.argv[1] == "gui":
         from gui import app
         return app.main()
+    if len(sys.argv) >= 2 and sys.argv[1] == "magcal":
+        from cal import magcal
+        return magcal.main(sys.argv[2:])
 
     root = argparse.ArgumentParser(
         prog="board.py",
@@ -851,7 +854,7 @@ def main() -> None:
     p_renode.add_argument("--rc-port", type=int, default=4001,
                           help="TCP port exposing USART3 as the CRSF RC link")
     p_renode.add_argument("--gps-port", type=int, default=4002,
-                          help="TCP port exposing USART2 as the NMEA GPS link")
+                          help="TCP port exposing USART2 as the UBX GPS link")
     p_renode.add_argument("--monitor-port", type=int, default=3456,
                           help="TCP port for the Renode monitor")
     p_renode.add_argument("--lockstep", action=argparse.BooleanOptionalAction, default=True,
@@ -866,12 +869,14 @@ def main() -> None:
     p_renode.add_argument("--gui", action="store_true",
                           help="Show the Renode window instead of running headless")
 
-    # ── sim / gui ────────────────────────────────────────────────────────────────
-    # Registered for `--help` listing only; both are intercepted at the top of
-    # main() so their args pass straight through to the bridge / GUI.
+    # ── sim / gui / magcal ───────────────────────────────────────────────────────
+    # Registered for `--help` listing only; all three are intercepted at the top of
+    # main() so their args pass straight through to the bridge / GUI / fit.
     sub.add_parser("sim", help="Run the JSBSim HIL bridge (args forwarded to it)",
                    add_help=False)
     sub.add_parser("gui", help="Launch the flight GUI (telemetry + command console)")
+    sub.add_parser("magcal", help="Fit mag hard/soft-iron calibration from a logged tumble",
+                   add_help=False)
 
     args = root.parse_args()
     {"install": cmd_install, "build": cmd_build, "flash": cmd_flash,

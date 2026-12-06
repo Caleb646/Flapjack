@@ -171,7 +171,7 @@
 #define GPS_ENABLED            1U
 // #define GPS_UART                 UART_3
 #define GPS_UART                    UART_2
-#define GPS_BAUD_RATE          9600U
+#define GPS_BAUD_RATE          38400U
 
 
 #endif

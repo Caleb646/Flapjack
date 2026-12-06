@@ -3,8 +3,7 @@
     {
       "name": "setpoint",
       "fields": [
-        {"name": "roll_rad",      "type": "float"},
-        {"name": "pitch_rad",     "type": "float"},
+        {"name": "quat",          "type": "float", "length": 4},
         {"name": "yaw_rate_rads", "type": "float"},
         {"name": "thrust",        "type": "float"}
       ]

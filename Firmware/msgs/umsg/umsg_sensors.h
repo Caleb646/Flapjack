@@ -40,11 +40,11 @@ typedef struct
     double lat;
     double lon;
     float alt;
-    float speed;
-    float course;
+    float vel_ned[3];
+    float h_acc;
+    float v_acc;
     uint8_t fix_type;
     uint8_t sats;
-    uint8_t alt_fresh;
 } umsg_sensors_gps_t;
 
 // api function headers

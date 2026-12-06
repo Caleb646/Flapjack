@@ -20,6 +20,9 @@ typedef struct {
     /* Altitude hold on the previous ARMED iteration, so arming or regaining the
      * estimate is seen as an entry and resets the integrator. */
     bool  prevAltHold;
+    /* Heading the yaw stick walks, radians in (-pi, pi]. Tracks the vehicle
+     * while disarmed, so arming holds the heading it is sitting at. */
+    float yawTarget;
 } AltitudeControl_t;
 
 static AltitudeControl_t s_Alt;
@@ -28,6 +31,7 @@ eSTATUS_t AltitudeControl_Init (void) {
     s_Alt.altTarget     = 0.0F;
     s_Alt.altHoldActive = false;
     s_Alt.prevAltHold   = false;
+    s_Alt.yawTarget     = 0.0F;
     return Pid_Init (&s_Alt.pid);
 }
 
@@ -45,15 +49,26 @@ void AltitudeControl_Tune (umsg_tune_pid_t const* pTune) {
     }
 }
 
+static float AltitudeControl_WrapPi (float a) {
+    while (a > 3.14159265F) {
+        a -= 6.28318531F;
+    }
+    while (a <= -3.14159265F) {
+        a += 6.28318531F;
+    }
+    return a;
+}
+
 /*
  * Thrust that holds s_Alt.altTarget: a trim from the throttle PID about the
  * hover feedforward, damped on climb-rate error and scaled up for tilt.
  * climbRate is the rate the target is walking at this iteration.
  */
-static float AltitudeControl_HoldThrust (umsg_nav_state_t const* pNav, float climbRate, float dt) {
+static float AltitudeControl_HoldThrust (umsg_nav_position_t const* pPos, umsg_nav_attitude_t const* pAtt,
+                                         float climbRate, float dt) {
 
-    float alt = -pNav->pos_ned[2];   // NED, down positive
-    float vz  = -pNav->vel_ned[2];   // climb rate, up positive
+    float alt = -pPos->pos_ned[2];   // NED, down positive
+    float vz  = -pPos->vel_ned[2];   // climb rate, up positive
     float trim = Pid_UpdateAxis (&s_Alt.pid.axes[AXIS_IDX_THROTTLE], alt, s_Alt.altTarget, dt);
 
     /*
@@ -99,8 +114,8 @@ static float AltitudeControl_HoldThrust (umsg_nav_state_t const* pNav, float cli
      * back lift lost to ROTOR tilt relative to the airframe. Bank of the
      * airframe itself is what this covers.
      */
-    float q2      = pNav->quat[1];
-    float q3      = pNav->quat[2];
+    float q2      = pAtt->quat[1];
+    float q3      = pAtt->quat[2];
     float cosTilt = 1.0F - (2.0F * ((q2 * q2) + (q3 * q3)));
     if (!(cosTilt > 0.5F)) {
         cosTilt = 0.5F;
@@ -109,8 +124,9 @@ static float AltitudeControl_HoldThrust (umsg_nav_state_t const* pNav, float cli
     return clipf32 ((CFG_HOVER_THROTTLE + trim) / cosTilt, 0.0F, 1.0F);
 }
 
-void AltitudeControl_Update (umsg_nav_state_t const* pNav, umsg_rc_manual_t const* pRc,
-                             bool armed, float dt, umsg_attitude_setpoint_t* pOut) {
+void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_t const* pAtt,
+                             umsg_rc_manual_t const* pRc, bool armed, float dt,
+                             umsg_attitude_setpoint_t* pOut) {
 
     float rollCmdDeg  = pRc->roll  * CFG_ANGLE_MAX_DEG;
     float pitchCmdDeg = pRc->pitch * CFG_ANGLE_MAX_DEG;
@@ -125,9 +141,34 @@ void AltitudeControl_Update (umsg_nav_state_t const* pNav, umsg_rc_manual_t cons
         rollCmdDeg  *= scale;
         pitchCmdDeg *= scale;
     }
-    pOut->roll_rad      = DEG2RAD (rollCmdDeg);
-    pOut->pitch_rad     = DEG2RAD (pitchCmdDeg);
-    pOut->yaw_rate_rads = pRc->yaw * ATTITUDE_MAX_RATE_RAD_S;
+    /*
+     * Heading hold. The yaw stick walks the target at up to full-scale rate and
+     * a centred stick holds it, so heading no longer drifts at whatever rate the
+     * rate loop leaves uncorrected (gyro bias, KnownIssues §1.23).
+     *
+     * The target may lead the vehicle by at most CFG_YAW_MAX_LEAD_DEG. Yaw is
+     * this airframe's weakest axis, and a target walking away from a vehicle
+     * that cannot follow would keep it turning long after the stick centred.
+     */
+    float yawRate = pRc->yaw * ATTITUDE_MAX_RATE_RAD_S;
+    Vec4f q       = { .q1 = pAtt->quat[0], .q2 = pAtt->quat[1], .q3 = pAtt->quat[2], .q4 = pAtt->quat[3] };
+    Vec3f eulerDeg;
+    Quat_ToEulerDeg (&q, &eulerDeg);
+    float yaw = DEG2RAD (eulerDeg.yaw);
+    if (!armed || ((pAtt->valid & NAV_VALID_ATTITUDE) == 0U)) {
+        s_Alt.yawTarget = yaw;
+    } else {
+        float lead = AltitudeControl_WrapPi ((s_Alt.yawTarget + (yawRate * dt)) - yaw);
+        lead       = clipf32 (lead, -DEG2RAD (CFG_YAW_MAX_LEAD_DEG), DEG2RAD (CFG_YAW_MAX_LEAD_DEG));
+        s_Alt.yawTarget = AltitudeControl_WrapPi (yaw + lead);
+    }
+
+    Vec4f qd = Quat_FromEulerRad (DEG2RAD (rollCmdDeg), DEG2RAD (pitchCmdDeg), s_Alt.yawTarget);
+    pOut->quat[0]       = qd.q1;
+    pOut->quat[1]       = qd.q2;
+    pOut->quat[2]       = qd.q3;
+    pOut->quat[3]       = qd.q4;
+    pOut->yaw_rate_rads = yawRate;
 
     /*
      * Purely a sensor gate. Without a usable altitude there is nothing to hold,
@@ -135,7 +176,7 @@ void AltitudeControl_Update (umsg_nav_state_t const* pNav, umsg_rc_manual_t cons
      * thrust. A centred stick there is 0.5, which is hover thrust, so the
      * fallback holds rather than drops.
      */
-    bool altHold = (pNav->valid & NAV_VALID_BARO_ALT) != 0U;
+    bool altHold = (pPos->valid & NAV_VALID_BARO_ALT) != 0U;
 
     if (!altHold) {
         pOut->thrust        = pRc->throttle;
@@ -144,7 +185,7 @@ void AltitudeControl_Update (umsg_nav_state_t const* pNav, umsg_rc_manual_t cons
         return;
     }
 
-    float alt = -pNav->pos_ned[2];   // NED, down positive
+    float alt = -pPos->pos_ned[2];   // NED, down positive
 
     /* Capture on entry so the mode holds where the vehicle IS, not wherever the
      * target was left by a previous engagement.
@@ -186,5 +227,5 @@ void AltitudeControl_Update (umsg_nav_state_t const* pNav, umsg_rc_manual_t cons
     float climbRate = climbCmd * CFG_ALT_HOLD_CLIMB_RATE_MPS;
     s_Alt.altTarget += climbRate * dt;
 
-    pOut->thrust = AltitudeControl_HoldThrust (pNav, climbRate, dt);
+    pOut->thrust = AltitudeControl_HoldThrust (pPos, pAtt, climbRate, dt);
 }

@@ -9,9 +9,8 @@
  * interchangeable. A backend implements `Read`/`IsDataReady` and `MagDrv_Init`,
  * which binds a MagDriver_t to its private state.
  *
- * `Read` returns the magnetic field already scaled by the backend (normalised to
- * full-scale when conf.normalize is set) - register access and scaling are
- * backend concerns.
+ * `Read` returns the magnetic field in microtesla, in the die frame - register
+ * access and scaling are backend concerns.
  *
  * This header is the boundary: it must not depend on any backend header.
  */
@@ -33,7 +32,6 @@ typedef struct MagDriver_s {
     eSTATUS_t (*Read) (void* ctx, bool forcePolling, MagData_t* pOutData);
     bool (*IsDataReady) (void* ctx);
     struct {
-        bool normalize;   // normalise field to full-scale [-1, 1]
         /* Optional. With a Notify set the backend enables the part's
          * measurement-done output and wires the EXTI line; zeroed means poll. */
         DataReadySignal_t signal;

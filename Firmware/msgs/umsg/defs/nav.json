@@ -12,16 +12,21 @@
   ],
   "msgs": [
     {
-      "name": "state",
+      "name": "attitude",
       "fields": [
-        {"name": "quat",    "type": "float", "length": 4},
-        {"name": "euler",   "type": "float", "length": 3},
-        {"name": "gyro",    "type": "float", "length": 3},
-        {"name": "pos_ned", "type": "float", "length": 3},
-        {"name": "vel_ned", "type": "float", "length": 3},
-        {"name": "alt",     "type": "float"},
+        {"name": "timestamp_us",       "type": "uint32"},
+        {"name": "quat",               "type": "float", "length": 4},
         {"name": "accel_residual_deg", "type": "float"},
-        {"name": "valid",   "type": "uint8"}
+        {"name": "valid",              "type": "uint8"}
+      ]
+    },
+    {
+      "name": "position",
+      "fields": [
+        {"name": "timestamp_us", "type": "uint32"},
+        {"name": "pos_ned",      "type": "float", "length": 3},
+        {"name": "vel_ned",      "type": "float", "length": 3},
+        {"name": "valid",        "type": "uint8"}
       ]
     },
     {

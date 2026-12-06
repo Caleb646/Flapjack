@@ -6,8 +6,10 @@
 
 #include "drivers/rx/rx.h"
 
+#include "common/maths.h"
 #include "umsg_nav.h"
 #include "umsg_mission.h"
+#include "umsg_actuator.h"
 #include "umsg_sensors.h"
 
 #include "FreeRTOS.h"
@@ -21,6 +23,11 @@
  */
 #define SIMTLM_SENSOR_QUEUE_DEPTH 8U
 
+/* Control publishes actuator.outputs at the IMU rate, 400 Hz in the SIL, so 8
+ * land per iteration. Twice that, because a full queue drops the newest
+ * outputs, and the saturation they carry is what this task reports. */
+#define SIMTLM_ACTUATOR_QUEUE_DEPTH 16U
+
 eSTATUS_t SimTelemetry_Init (void) {
     return SimLink_Init();
 }
@@ -33,16 +40,19 @@ void SimTelemetry_Task (void* args) {
      * a running total, so the newest message is the whole answer and a missed
      * one costs nothing. */
     umsg_sub_handle_t imu_sub     = umsg_sensors_imu_status_subscribe (1, 1);
-    umsg_sub_handle_t nav_sub     = umsg_nav_state_subscribe (1, 1);
+    umsg_sub_handle_t att_sub     = umsg_nav_attitude_subscribe (1, 1);
+    umsg_sub_handle_t pos_sub     = umsg_nav_position_subscribe (1, 1);
     umsg_sub_handle_t origin_sub  = umsg_nav_origin_subscribe (1, 1);
     umsg_sub_handle_t mission_sub = umsg_mission_state_subscribe (1, 1);
     umsg_sub_handle_t baro_sub    = umsg_sensors_baro_subscribe (1, SIMTLM_SENSOR_QUEUE_DEPTH);
     umsg_sub_handle_t gps_sub     = umsg_sensors_gps_subscribe (1, SIMTLM_SENSOR_QUEUE_DEPTH);
+    umsg_sub_handle_t act_sub     = umsg_actuator_outputs_subscribe (1, SIMTLM_ACTUATOR_QUEUE_DEPTH);
 
     // Latest-value caches: receive() consumes, so hold the last value for
     // iterations where nothing new arrived.
     umsg_sensors_imu_status_t imuStatus = { 0 };
-    umsg_nav_state_t     nav     = { 0 };
+    umsg_nav_attitude_t  att     = { 0 };
+    umsg_nav_position_t  pos     = { 0 };
     umsg_nav_origin_t    origin  = { 0 };
     umsg_mission_state_t mission = { 0 };
     umsg_sensors_baro_t  baro    = { 0 };
@@ -60,7 +70,8 @@ void SimTelemetry_Task (void* args) {
 
     for (;;) {
         umsg_sensors_imu_status_receive (imu_sub, &imuStatus, 0);
-        umsg_nav_state_receive (nav_sub, &nav, 0);
+        umsg_nav_attitude_receive (att_sub, &att, 0);
+        umsg_nav_position_receive (pos_sub, &pos, 0);
         umsg_nav_origin_receive (origin_sub, &origin, 0);
         umsg_mission_state_receive (mission_sub, &mission, 0);
 
@@ -75,14 +86,23 @@ void SimTelemetry_Task (void* args) {
             gps = gpsRx;
             gpsCount++;
         }
+        uint32_t mixerSat = 0U;
+        umsg_actuator_outputs_t actRx;
+        while (umsg_actuator_outputs_receive (act_sub, &actRx, 0)) {
+            mixerSat |= actRx.saturation;
+        }
 
         /* Element-wise rather than a memcpy after the fact: C cannot copy one
          * array into another inside a designated initializer, and splitting the
          * copies out below would mean a forgotten one leaves the field silently
          * zeroed by the initializer. Spelled out here, every field is visible in
          * one place and the compiler checks the counts. */
+        Vec4f q = { .q1 = att.quat[0], .q2 = att.quat[1], .q3 = att.quat[2], .q4 = att.quat[3] };
+        Vec3f euler;
+        Quat_ToEulerDeg (&q, &euler);
+
         SimLinkTelemetry_t tlm = {
-            .eulerDeg  = { nav.euler[0], nav.euler[1], nav.euler[2] },
+            .eulerDeg  = { euler.roll, euler.pitch, euler.yaw },
             .armed     = mission.armed != 0U,
             .imuCount  = imuStatus.sample_count,
             .rcLinkUp  = Rx_IsLinkUp (),
@@ -93,12 +113,13 @@ void SimTelemetry_Task (void* args) {
             .gpsAlt    = gps.alt,
             .gpsSats   = gps.sats,
             .gpsCount  = gpsCount,
-            .posNed    = { nav.pos_ned[0], nav.pos_ned[1], nav.pos_ned[2] },
-            .velNed    = { nav.vel_ned[0], nav.vel_ned[1], nav.vel_ned[2] },
-            .navValid  = nav.valid,
-            .accelResidualDeg = nav.accel_residual_deg,
+            .posNed    = { pos.pos_ned[0], pos.pos_ned[1], pos.pos_ned[2] },
+            .velNed    = { pos.vel_ned[0], pos.vel_ned[1], pos.vel_ned[2] },
+            .navValid  = att.valid | pos.valid,
+            .accelResidualDeg = att.accel_residual_deg,
             .originLat = origin.lat,
             .originLon = origin.lon,
+            .mixerSat  = mixerSat,
         };
         SimLink_SendTelemetry (&tlm);
         vTaskDelay (pdMS_TO_TICKS (20));   // 50 Hz

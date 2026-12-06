@@ -8,14 +8,14 @@
 #include <stdbool.h>
 
 /*
- * How long a fix stays trustworthy without a fresh positional sentence.
+ * How long a fix stays trustworthy without a fresh NAV-PVT.
  *
- * A receiver that loses lock says so (void RMC / GGA fix_quality 0) and the
+ * A receiver that loses lock says so (NAV-PVT without gnssFixOK) and the
  * driver reports that immediately. One that is unplugged, browns out or loses
  * its antenna says nothing at all - so silence has to be timed out, or the last
  * good fix stays the newest value in every subscriber's cache forever.
  *
- * 2 s is ~20 missed fixes from a 10 Hz receiver: long enough not to trip on
+ * 2 s is 20 missed fixes from the 10 Hz receiver: long enough not to trip on
  * ordinary jitter, short enough that a dead antenna is noticed promptly. The RC
  * path uses 1 s (RX_LINK_TIMEOUT_US), fixed by the CRSF spec; nothing fixes this
  * one, so it is a judgement call.
@@ -30,7 +30,7 @@ typedef struct {
 /*
  * pSignal may be NULL, in which case Gps_Update polls the assembler on its own.
  * A non-NULL Notify is raised from the receiver's UART RX ISR, once per
- * complete sentence - there is no data-ready pin on this path.
+ * complete UBX frame - there is no data-ready pin on this path.
  */
 eSTATUS_t Gps_Init(Gps_t* pOutGps, DataReadySignal_t const* pSignal);
 eSTATUS_t Gps_Update(Gps_t* pGps);

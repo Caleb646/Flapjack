@@ -10,8 +10,7 @@ extern "C" {
 // msg structure typedefs
 typedef struct
 {
-    float roll_rad;
-    float pitch_rad;
+    float quat[4];
     float yaw_rate_rads;
     float thrust;
 } umsg_attitude_setpoint_t;

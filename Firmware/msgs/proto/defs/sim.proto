@@ -80,7 +80,7 @@ message Telemetry {
      * worked out from the baro and GPS it was fed, so the bridge can compare
      * them against the FDM's own truth and gate on the difference.
      *
-     * Straight from umsg_nav_state_t, so NED and down-positive - altitude is
+     * Straight from umsg_nav_position_t, so NED and down-positive - altitude is
      * -nav_pos_ned[2] and climb rate is -nav_vel_ned[2]. Carried once rather
      * than duplicated into scalar alt/vz fields, which would only cost payload
      * and invite the two copies to disagree.
@@ -115,4 +115,9 @@ message Telemetry {
      */
     double nav_origin_lat = 16;
     double nav_origin_lon = 17;
+
+    /* MIXER_SAT_* bits (tasks/control/mixer.h) ORed over every
+     * actuator.outputs since the previous Telemetry, so a saturation shorter
+     * than the 20 ms between frames still shows. */
+    uint32 mixer_sat = 18;
 }

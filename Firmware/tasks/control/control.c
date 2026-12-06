@@ -7,6 +7,7 @@
 #include "devices/motors.h"
 #include "devices/servos.h"
 
+#include "umsg_actuator.h"
 #include "umsg_control.h"
 #include "umsg_mission.h"
 #include "umsg_rate.h"
@@ -41,6 +42,11 @@
  * samples ~190 times a second. With the IMU live at 800 Hz it never fires.
  */
 #define CONTROL_IMU_TIMEOUT_MS 4U
+
+/* actuator.outputs has fixed-size arrays (umsg lengths are literals), sized for
+ * the largest board. */
+STATIC_ASSERT (BRD_MOTOR_COUNT <= 2, "actuator.outputs motor[] is too short for this board");
+STATIC_ASSERT (BRD_SERVO_COUNT <= 2, "actuator.outputs servo_us[] is too short for this board");
 
 // Plausible bounds on one control interval. dt is still MEASURED rather than
 // assumed from the period above - an overrun should scale the integral and
@@ -101,6 +107,17 @@ static eSTATUS_t Control_WriteOutputs(void) {
     }
     s_Control.status.motor_writes++;
 
+    /* Published here, after both writes, so it reports what reached the
+     * hardware: nothing while disarmed, and a repeat on a gyro timeout. */
+    umsg_actuator_outputs_t out = { .timestamp_us = s_Control.gyro.timestamp_us,
+                                    .saturation   = s_mixerSat };
+    for (uint32_t i = 0; i < BRD_MOTOR_COUNT; ++i) {
+        out.motor[i] = g_Mixer.motorOutputs[i];
+    }
+    for (uint32_t i = 0; i < BRD_SERVO_COUNT; ++i) {
+        out.servo_us[i] = g_Mixer.servoOutputs[i];
+    }
+    umsg_actuator_outputs_publish(&out);
     return eSTATUS_SUCCESS;
 }
 

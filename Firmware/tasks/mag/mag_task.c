@@ -4,6 +4,8 @@
 
 #include "drivers/device.h"
 
+#include "target.h"
+
 #include "umsg_sensors.h"
 
 #include "FreeRTOS.h"
@@ -52,6 +54,20 @@ static void Mag_DataReady (void* ctx) {
     portYIELD_FROM_ISR (higherPriorityTaskWoken);
 }
 
+#if CFG_MAG_RAW_LOG_HZ > 0U
+/* The uncalibrated field, which is what `board.py magcal` fits. */
+static void Mag_LogRaw (uint32_t usSample) {
+
+    static uint32_t s_usLastLog;
+    if ((usSample - s_usLastLog) < (1000000U / CFG_MAG_RAW_LOG_HZ)) {
+        return;
+    }
+    s_usLastLog = usSample;
+    LOG_DATA (LOG_DATA_TYPE_MAG_RAW, "{" _LOG_JSON_MILLI (x) "," _LOG_JSON_MILLI (y) "," _LOG_JSON_MILLI (z) "}",
+              _LOG_MILLI (s_mag.data.field.x), _LOG_MILLI (s_mag.data.field.y), _LOG_MILLI (s_mag.data.field.z));
+}
+#endif
+
 void Mag_Task (void* args) {
 
     (void)args;
@@ -90,6 +106,9 @@ void Mag_Task (void* args) {
                 .field        = { s_mag.fieldFiltered.x, s_mag.fieldFiltered.y, s_mag.fieldFiltered.z },
             };
             umsg_sensors_mag_publish (&msg);
+#if CFG_MAG_RAW_LOG_HZ > 0U
+            Mag_LogRaw (msg.timestamp_us);
+#endif
         }
     }
 }

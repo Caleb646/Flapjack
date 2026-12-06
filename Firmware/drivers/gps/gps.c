@@ -4,64 +4,95 @@
 #include "target.h"
 
 #include "drivers/gps/gpsdrv.h"
-#include "drivers/gps/parser/minmea.h"
 
-#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
-#define GPS_SENTENCE_MAX_LENGTH MINMEA_MAX_SENTENCE_LENGTH
-#define GPS_START_BYTE          '$'
-#define GPS_END_BYTE            '\n' // last two bytes are \r\n
+#define GPS_UBX_SYNC_1      0xB5U
+#define GPS_UBX_SYNC_2      0x62U
+#define GPS_UBX_HEADER_LEN  6U // sync, class, id, length
+#define GPS_UBX_OVERHEAD    8U // header plus the two checksum bytes
+#define GPS_UBX_CLASS_NAV   0x01U
+#define GPS_UBX_ID_PVT      0x07U
+#define GPS_UBX_NAV_PVT_LEN 92U
+#define GPS_NMEA_START      '$'
 
-#define GPS_UBX_MAX_FRAME_SIZE 14U
-#define GPS_UBX_LENGTH_IDX     4U
-#define GPS_UBX_OVERHEAD       8U // sync, class, id, length, checksum
+/* The largest frame worth assembling is NAV-PVT. Anything longer is dropped at
+ * its header, so the buffer is sized by the one message the driver reads. */
+#define GPS_FRAME_MAX       (GPS_UBX_NAV_PVT_LEN + GPS_UBX_OVERHEAD)
+#define GPS_CONFIG_MAX_LEN  20U
 
 /* UartPort_Write busy-waits ~1 ms per byte at 9600, and this task outranks mag
- * and baro, so it sleeps between frames rather than sending them as one burst. */
+ * and baro, so it sleeps between frames rather than sending them as one burst.
+ * The gap after CFG-PRT is also the time the receiver gets to change baud. */
 #define GPS_CONFIG_GAP_MS   80U
 #define GPS_CONFIG_RETRY_US 5000000U
+
+/* Ten epochs at 10 Hz. A configured receiver sends NAV-PVT every epoch, fix or
+ * no fix, so this much silence means it is not talking UBX at our baud. */
+#define GPS_SILENCE_US      1000000U
+
+/* The receiver boots at its factory 9600 and is moved to GPS_UBX_BAUD by the
+ * CFG-PRT below; GPS_BAUD_RATE in the board header is the port's rate once it
+ * has been, and is asserted to match in GpsDrv_Init. */
+#define GPS_DEFAULT_BAUD    9600U
+#define GPS_UBX_BAUD        38400U
 
 typedef struct GpsUart_s {
     UartPort_t port;
 } GpsUart_t;
 
 /*
- * u-blox M8 (BN-880): 5 Hz, RMC and GGA only. Those two need ~750 of the 960
- * bytes/s 9600 baud carries, so the port stays at the receiver's default and a
- * command that fails leaves a working 1 Hz GPS rather than a baud mismatch.
+ * u-blox M8 (BN-880): one UBX-NAV-PVT per fix at 10 Hz, and no NMEA. NAV-PVT is
+ * 100 bytes on the wire, so 1000 bytes/s: more than the 960 the receiver's
+ * default 9600 baud carries, hence 38400 (KnownIssues 1.24 for why 10 Hz).
  *
- * The receiver keeps this in RAM and loses it on a power cycle.
+ * CFG-PRT goes LAST, because it moves the receiver off the baud the frames
+ * before it were sent at.
+ *
+ * The receiver keeps this in RAM and loses it on a power cycle, after which it
+ * talks NMEA at 9600 - which, read at 38400, is noise. So the trigger for
+ * sending it is silence (no valid UBX for GPS_SILENCE_US), not the NMEA itself,
+ * and Gps_ConfigureReceiver sends it at both bauds.
  */
-static uint8_t const s_UbxConfig[][GPS_UBX_MAX_FRAME_SIZE] = {
-    { 0xB5, 0x62, 0x06, 0x08, 0x06, 0x00, 0xC8, 0x00, 0x01, 0x00, 0x01, 0x00, 0xDE, 0x6A }, // CFG-RATE 200 ms
-    { 0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x00, 0x01, 0xFB, 0x10 }, // GGA on
-    { 0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x04, 0x01, 0xFF, 0x18 }, // RMC on
-    { 0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x01, 0x00, 0xFB, 0x11 }, // GLL off
-    { 0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x02, 0x00, 0xFC, 0x13 }, // GSA off
-    { 0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x03, 0x00, 0xFD, 0x15 }, // GSV off
-    { 0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x05, 0x00, 0xFF, 0x19 }, // VTG off
+typedef struct {
+    uint8_t cls;
+    uint8_t id;
+    uint8_t len;
+    uint8_t payload[GPS_CONFIG_MAX_LEN];
+} GpsUbxConfig_t;
+
+static GpsUbxConfig_t const s_UbxConfig[] = {
+    // CFG-RATE: 100 ms measurement period, one solution per measurement, GPS time.
+    { 0x06U, 0x08U, 6U, { 0x64U, 0x00U, 0x01U, 0x00U, 0x01U, 0x00U } },
+    // CFG-MSG: NAV-PVT on the current port, every solution.
+    { 0x06U, 0x01U, 3U, { GPS_UBX_CLASS_NAV, GPS_UBX_ID_PVT, 0x01U } },
+    // CFG-PRT: UART1, 8N1 at GPS_UBX_BAUD, UBX in and UBX out only.
+    { 0x06U, 0x00U, 20U, { 0x01U, 0x00U, 0x00U, 0x00U, 0xD0U, 0x08U, 0x00U, 0x00U,
+                           (uint8_t)(GPS_UBX_BAUD & 0xFFU), (uint8_t)((GPS_UBX_BAUD >> 8U) & 0xFFU),
+                           (uint8_t)((GPS_UBX_BAUD >> 16U) & 0xFFU), (uint8_t)(GPS_UBX_BAUD >> 24U),
+                           0x01U, 0x00U, 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U } },
 };
 
 /*
  * The ISR assembles into s_AssemblyBuffer, which only it touches, and publishes
- * each finished sentence into s_LatestSentence under a sequence lock - the same
- * arrangement as drivers/rx/crsf.c. The receiver sends sentences back to back,
- * so the next one starts landing while Gps_Task is still parsing this one.
+ * each finished frame into s_LatestUbxFrame under a sequence lock - the same
+ * arrangement as drivers/rx/crsf.c. The next frame can start landing while
+ * Gps_Task is still decoding this one.
  *
- * s_SentenceSeq is odd while the ISR is writing s_LatestSentence, and each
- * completed publish bumps it by two.
- *
- * +1 so the sentence can always be NUL-terminated for minmea, which takes a
- * C string and will otherwise read whatever a previous longer sentence left.
+ * s_UbxSeq is odd while the ISR is writing s_LatestUbxFrame, and each completed
+ * publish bumps it by two.
  */
-FJ_DEFINE_SHARED (uint8_t, s_AssemblyBuffer[GPS_SENTENCE_MAX_LENGTH + 1U]) = { 0 };
-FJ_DEFINE_SHARED (uint8_t, s_LatestSentence[GPS_SENTENCE_MAX_LENGTH + 1U]) = { 0 };
-FJ_DEFINE_SHARED (uint32_t, s_SentenceIndex)                               = 0;
-FJ_DEFINE_SHARED (uint32_t volatile, s_SentenceSeq)                        = 0;
-FJ_DEFINE_SHARED (uint32_t, s_ConsumedSentenceSeq)                         = 0;
+FJ_DEFINE_SHARED (uint8_t, s_AssemblyBuffer[GPS_FRAME_MAX]) = { 0 };
+FJ_DEFINE_SHARED (uint8_t, s_LatestUbxFrame[GPS_FRAME_MAX])    = { 0 };
+FJ_DEFINE_SHARED (uint32_t, s_UbxIndex)                   = 0;
+FJ_DEFINE_SHARED (uint32_t, s_LatestUbxLen)                    = 0;
+FJ_DEFINE_SHARED (uint32_t volatile, s_UbxSeq)            = 0;
+FJ_DEFINE_SHARED (uint32_t, s_ConsumedUbxSeq)             = 0;
+/* Set by the ISR when an NMEA sentence starts: a receiver at our baud that has
+ * lost its protocol setting. Cleared by the task when it acts on it. */
+FJ_DEFINE_SHARED (bool volatile, s_SawNmea) = false;
 
 /* Writer and reader are an ISR and a task on the same core, so ordering only
  * has to survive the compiler: a signal fence, not a hardware barrier. */
@@ -70,13 +101,13 @@ FJ_DEFINE_SHARED (uint32_t, s_ConsumedSentenceSeq)                         = 0;
 /* File scope, not on GpsUart_t, because UartRxCallback_t carries no ctx - the
  * RX handler can only reach state that lives beside the assembler it feeds. */
 FJ_DEFINE_SHARED (STATIC DataReadySignal_t, s_Signal) = { 0 };
-
 FJ_DEFINE_SHARED (STATIC UartPort_t*, s_pGpsPort) = NULL;
 FJ_DEFINE_SHARED (STATIC bool, s_HasSentConfig)   = false;
 FJ_DEFINE_SHARED (STATIC uint32_t, s_usLastConfig) = 0;
+/* When the last checksum-valid UBX frame was read. */
+FJ_DEFINE_SHARED (STATIC uint32_t, s_usLastUbx) = 0;
 
 STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
-
     /* The UART ISR currently hands over one byte at a time (uart.c), but the
      * signature promises a run of them - honour it, or a batching ISR would
      * silently drop all but the first byte. */
@@ -84,26 +115,47 @@ STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
 
         uint8_t byte = pData[i];
 
-        // Resync: nothing before a '$' can be part of a sentence.
-        if (s_SentenceIndex == 0U && byte != GPS_START_BYTE) {
+        if (s_UbxIndex == 0U) {
+            if (byte == GPS_UBX_SYNC_1) {
+                s_AssemblyBuffer[s_UbxIndex++] = byte;
+            } else if (byte == (uint8_t)GPS_NMEA_START) {
+                /* NMEA is ASCII, so 0xB5 never appears inside it and a '$'
+                 * outside a frame is the start of a sentence. Not signalled:
+                 * the task's poll timeout finds it, and a signal would restamp
+                 * the fix time. */
+                s_SawNmea = true;
+            }
             continue;
         }
-        if (s_SentenceIndex >= GPS_SENTENCE_MAX_LENGTH) {
-            s_SentenceIndex = 0;
+        if (s_UbxIndex == 1U) {
+            if (byte == GPS_UBX_SYNC_2) {
+                s_AssemblyBuffer[s_UbxIndex++] = byte;
+            } else {
+                s_UbxIndex = (byte == GPS_UBX_SYNC_1) ? 1U : 0U;
+            }
             continue;
         }
-        s_AssemblyBuffer[s_SentenceIndex++] = byte;
-        if (byte == GPS_END_BYTE) {
-            s_AssemblyBuffer[s_SentenceIndex] = '\0';
-            s_SentenceSeq++;
+
+        s_AssemblyBuffer[s_UbxIndex++] = byte;
+        if (s_UbxIndex < GPS_UBX_HEADER_LEN) {
+            continue;
+        }
+        uint32_t frameLen = GPS_UBX_OVERHEAD + ((uint32_t)s_AssemblyBuffer[4] |
+                                                ((uint32_t)s_AssemblyBuffer[5] << 8U));
+        if (frameLen > GPS_FRAME_MAX) {
+            s_UbxIndex = 0;
+            continue;
+        }
+        if (s_UbxIndex == frameLen) {
+            s_UbxSeq++;
             GPS_FENCE ();
-            memcpy (s_LatestSentence, s_AssemblyBuffer, s_SentenceIndex + 1U);
+            memcpy (s_LatestUbxFrame, s_AssemblyBuffer, frameLen);
+            s_LatestUbxLen = frameLen;
             GPS_FENCE ();
-            s_SentenceSeq++;
-            s_SentenceIndex = 0;
-            /* A whole sentence is this receiver's "a sample landed" - signalling
-             * per byte would wake the task ~80 times for one fix, and 79 of
-             * those would find Gps_IsDataReady false. */
+            s_UbxSeq++;
+            s_UbxIndex = 0;
+            /* A whole frame is this receiver's "a sample landed" - signalling
+             * per byte would wake the task 100 times for one fix. */
             if (s_Signal.Notify) {
                 s_Signal.Notify (s_Signal.ctx);
             }
@@ -111,53 +163,84 @@ STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
     }
 }
 
+/* Rate-limited, so a board with no receiver fitted pays for one attempt every
+ * GPS_CONFIG_RETRY_US rather than one per poll. */
+static bool Gps_ConfigDue (void) {
+
+    uint32_t const usNow = GetMicroseconds ();
+    bool const lost      = s_SawNmea || ((usNow - s_usLastUbx) >= GPS_SILENCE_US);
+    bool const retry     = !s_HasSentConfig || ((usNow - s_usLastConfig) >= GPS_CONFIG_RETRY_US);
+    return lost && retry;
+}
+
 STATIC bool Gps_IsDataReady (void* ctx) {
 
     (void)ctx;
-    return s_SentenceSeq != s_ConsumedSentenceSeq;
+    return (s_UbxSeq != s_ConsumedUbxSeq) || Gps_ConfigDue ();
 }
 
-/*
- * Called when a sentence type this config turns off arrives, which means the
- * receiver is at its defaults. Waiting for that rather than sending at init
- * covers a receiver still booting and one that browned out in flight, and a
- * configured receiver or the SIL (RMC and GGA only) never reaches it.
- */
-static void Gps_ConfigureReceiver (void) {
-
-    uint32_t const usNow = GetMicroseconds ();
-    if (s_HasSentConfig && (usNow - s_usLastConfig) < GPS_CONFIG_RETRY_US) {
-        return;
+// 8-bit Fletcher over class, id, length and payload (u-blox M8 spec 32.4).
+static void Gps_UbxChecksum (uint8_t const* pBody, uint32_t len, uint8_t* pCkA, uint8_t* pCkB) {
+    uint8_t a = 0;
+    uint8_t b = 0;
+    for (uint32_t i = 0; i < len; ++i) {
+        a = (uint8_t)(a + pBody[i]);
+        b = (uint8_t)(b + a);
     }
-    s_HasSentConfig = true;
-    s_usLastConfig  = usNow;
+    *pCkA = a;
+    *pCkB = b;
+}
 
-    LOG_INFO ("GPS receiver at defaults; sending 5 Hz RMC/GGA config");
+static void Gps_SetBaud (uint32_t baud) {
+
+    s_pGpsPort->cfg.baudRate = baud;
+    (void)UartPort_Init (s_pGpsPort);
+}
+
+static void Gps_SendConfig (void) {
+
     for (uint32_t i = 0; i < (sizeof (s_UbxConfig) / sizeof (s_UbxConfig[0])); ++i) {
-        uint8_t const* pFrame = s_UbxConfig[i];
-        (void)UartPort_Write (s_pGpsPort, pFrame, pFrame[GPS_UBX_LENGTH_IDX] + GPS_UBX_OVERHEAD);
+        GpsUbxConfig_t const* pCfg = &s_UbxConfig[i];
+        uint8_t frame[GPS_CONFIG_MAX_LEN + GPS_UBX_OVERHEAD];
+        frame[0] = GPS_UBX_SYNC_1;
+        frame[1] = GPS_UBX_SYNC_2;
+        frame[2] = pCfg->cls;
+        frame[3] = pCfg->id;
+        frame[4] = pCfg->len;
+        frame[5] = 0U;
+        memcpy (&frame[GPS_UBX_HEADER_LEN], pCfg->payload, pCfg->len);
+        uint32_t const bodyLen = 4U + pCfg->len;
+        Gps_UbxChecksum (&frame[2], bodyLen, &frame[2U + bodyLen], &frame[3U + bodyLen]);
+        (void)UartPort_Write (s_pGpsPort, frame, pCfg->len + GPS_UBX_OVERHEAD);
         Delay (GPS_CONFIG_GAP_MS);
     }
 }
 
 /*
- * DDMM.MMMM -> DD.DDDDDD in double.
- *
- * minmea_tocoord() does exactly this but returns float, which throws away the
- * precision GpsData_t and umsg_sensors_gps_t both keep. Same decomposition,
- * same NaN-on-unknown contract, done in double.
+ * Sent at 9600 first, for a receiver at its defaults: a power-up, or a brownout
+ * in flight. Then again at 38400, for one already moved there that has lost the
+ * rest. The port stays at 38400. Whichever copy the receiver cannot hear is
+ * noise to it, and is ignored.
  */
-static double Gps_ToCoord (struct minmea_float const* pField) {
+static void Gps_ConfigureReceiver (void) {
 
-    if (pField->scale == 0) {
-        return (double)NAN;
-    }
-    if (pField->scale > (INT_LEAST32_MAX / 100) || pField->scale < (INT_LEAST32_MIN / 100)) {
-        return (double)NAN;
-    }
-    int_least32_t degrees = pField->value / (pField->scale * 100);
-    int_least32_t minutes = pField->value % (pField->scale * 100);
-    return (double)degrees + (double)minutes / (60.0 * (double)pField->scale);
+    s_HasSentConfig = true;
+    s_usLastConfig  = GetMicroseconds ();
+    s_SawNmea       = false;
+
+    LOG_INFO ("GPS receiver not talking UBX; sending 10 Hz NAV-PVT config");
+    Gps_SetBaud (GPS_DEFAULT_BAUD);
+    Gps_SendConfig ();
+    Gps_SetBaud (GPS_UBX_BAUD);
+    Gps_SendConfig ();
+}
+
+static uint32_t Gps_U4 (uint8_t const* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8U) | ((uint32_t)p[2] << 16U) | ((uint32_t)p[3] << 24U);
+}
+
+static int32_t Gps_I4 (uint8_t const* p) {
+    return (int32_t)Gps_U4 (p);
 }
 
 STATIC eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData) {
@@ -168,99 +251,72 @@ STATIC eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData) {
         return eSTATUS_NULL_ARG;
     }
 
-    char sentence[GPS_SENTENCE_MAX_LENGTH + 1U];
-    uint32_t seq;
-    do {
-        seq = s_SentenceSeq;
-        if (seq == s_ConsumedSentenceSeq) {
-            return eSTATUS_FAILURE;
-        }
-        GPS_FENCE ();
-        memcpy (sentence, s_LatestSentence, sizeof (sentence));
-        GPS_FENCE ();
-    } while (((seq & 1U) != 0U) || (seq != s_SentenceSeq));
-    s_ConsumedSentenceSeq = seq;
-
-    enum minmea_sentence_id sentenceId = minmea_sentence_id (sentence, false);
-    if (sentenceId == MINMEA_SENTENCE_GLL || sentenceId == MINMEA_SENTENCE_GSA ||
-        sentenceId == MINMEA_SENTENCE_GSV || sentenceId == MINMEA_SENTENCE_VTG) {
+    /* Not with a frame waiting: that is the receiver talking again, and it
+     * gets read first. */
+    if ((s_UbxSeq == s_ConsumedUbxSeq) && Gps_ConfigDue ()) {
         Gps_ConfigureReceiver ();
     }
 
-    switch (sentenceId) {
-    case MINMEA_SENTENCE_RMC: {
-        struct minmea_sentence_rmc rmc;
-        if (!minmea_parse_rmc (&rmc, sentence)) {
-            return eSTATUS_FAILURE;
-        }
-        /* A void RMC still parses; it just carries no position. Reporting its
-         * blank coordinates as a fix is how a receiver with no lock ends up
-         * looking like one sitting at the equator. */
-        if (!rmc.valid) {
-            pOutData->fixType = 0U;
+    uint8_t frame[GPS_FRAME_MAX];
+    uint32_t len;
+    uint32_t seq;
+    do {
+        seq = s_UbxSeq;
+        if (seq == s_ConsumedUbxSeq) {
             return eSTATUS_UNSUPPORTED;
         }
-        pOutData->latitude  = Gps_ToCoord (&rmc.latitude);
-        pOutData->longitude = Gps_ToCoord (&rmc.longitude);
-        /* The receiver sends invalid fields empty, and course is commonly invalid
-         * at a standstill. minmea reads empty as NaN, which would stick in nav's
-         * horizontal filter until reboot, so these hold their last value. */
-        float const speedKnots = minmea_tofloat (&rmc.speed);
-        float const course     = minmea_tofloat (&rmc.course);
-        if (!isnan (speedKnots)) {
-            /* RMC speed is knots; GpsData_t is m/s. */
-            pOutData->speed = speedKnots * 0.514444f;
-        }
-        if (!isnan (course)) {
-            pOutData->course = course;
-        }
-        pOutData->usLastFix = GetMicroseconds ();
-        pOutData->altFresh  = false;
-        if (pOutData->fixType == 0U) {
-            pOutData->fixType = 2U;   // RMC alone cannot distinguish 2D from 3D
-        }
-        break;
+        GPS_FENCE ();
+        len = s_LatestUbxLen;
+        memcpy (frame, s_LatestUbxFrame, sizeof (frame));
+        GPS_FENCE ();
+    } while (((seq & 1U) != 0U) || (seq != s_UbxSeq));
+    s_ConsumedUbxSeq = seq;
+
+    uint8_t ckA;
+    uint8_t ckB;
+    Gps_UbxChecksum (&frame[2], len - 4U, &ckA, &ckB);
+    if ((ckA != frame[len - 2U]) || (ckB != frame[len - 1U])) {
+        return eSTATUS_FAILURE;
     }
-    case MINMEA_SENTENCE_GGA: {
-        struct minmea_sentence_gga gga;
-        if (!minmea_parse_gga (&gga, sentence)) {
-            return eSTATUS_FAILURE;
-        }
-        if (gga.fix_quality <= 0) {
-            pOutData->fixType         = 0U;
-            pOutData->satellitesInUse = (uint8_t)gga.satellites_tracked;
-            return eSTATUS_UNSUPPORTED;
-        }
-        pOutData->latitude        = Gps_ToCoord (&gga.latitude);
-        pOutData->longitude       = Gps_ToCoord (&gga.longitude);
-        pOutData->altitude        = minmea_tofloat (&gga.altitude);
-        pOutData->satellitesInUse = (uint8_t)gga.satellites_tracked;
-        pOutData->fixType         = 3U;   // GGA carries altitude, so treat as 3D
-        pOutData->usLastFix       = GetMicroseconds ();
-        pOutData->altFresh        = true;
-        break;
-    }
-    /*
-     * Parsed for validation only - neither carries a position update, so they
-     * must not return SUCCESS: devices/gps.c publishes on SUCCESS, and doing so
-     * here would republish a stale fix and inflate the publish count.
-     */
-    case MINMEA_SENTENCE_GSV: {
-        struct minmea_sentence_gsv frame;
-        if (!minmea_parse_gsv (&frame, sentence)) {
-            return eSTATUS_FAILURE;
-        }
+    s_usLastUbx = GetMicroseconds ();
+
+    /* ACKs to the config, and anything else a receiver sends, are not fixes:
+     * only SUCCESS publishes (devices/gps.c). */
+    if ((frame[2] != GPS_UBX_CLASS_NAV) || (frame[3] != GPS_UBX_ID_PVT) ||
+        (len != (GPS_UBX_NAV_PVT_LEN + GPS_UBX_OVERHEAD))) {
         return eSTATUS_UNSUPPORTED;
     }
-    case MINMEA_SENTENCE_GST: {
-        struct minmea_sentence_gst frame;
-        if (!minmea_parse_gst (&frame, sentence)) {
-            return eSTATUS_FAILURE;
-        }
+
+    /* Offsets are the M8 protocol spec's NAV-PVT payload offsets. */
+    uint8_t const* p = &frame[GPS_UBX_HEADER_LEN];
+    uint8_t const fixType = p[20];
+    bool const gnssFixOk  = (p[21] & 0x01U) != 0U;
+    pOutData->satellitesInUse = p[23];
+
+    /* gnssFixOK is the receiver's own verdict that the fix is inside its DOP
+     * and accuracy masks; fixType alone reports 3D for a fix it has rejected.
+     * 4 is GNSS plus dead reckoning, which the M8N does not do but is still a
+     * GNSS fix. A no-fix frame must not read as a fix at 0,0. */
+    if (!gnssFixOk || (fixType < 2U) || (fixType > 4U)) {
+        pOutData->fixType = 0U;
         return eSTATUS_UNSUPPORTED;
     }
-    default: return eSTATUS_UNSUPPORTED;
+    pOutData->fixType   = (fixType == 2U) ? 2U : 3U;
+    int32_t const lon   = Gps_I4 (&p[24]);   // 1e-7 deg
+    int32_t const lat   = Gps_I4 (&p[28]);
+    int32_t const hMsl  = Gps_I4 (&p[36]);   // mm
+    uint32_t const hAcc = Gps_U4 (&p[40]);   // mm
+    uint32_t const vAcc = Gps_U4 (&p[44]);
+    pOutData->longitude = (double)lon * 1e-7;
+    pOutData->latitude  = (double)lat * 1e-7;
+    pOutData->altitude  = (float)hMsl * 1e-3F;
+    pOutData->hAcc      = (float)hAcc * 1e-3F;
+    pOutData->vAcc      = (float)vAcc * 1e-3F;
+    for (uint32_t i = 0; i < 3U; ++i) {
+        int32_t const vel   = Gps_I4 (&p[48U + (4U * i)]);   // mm/s
+        pOutData->velNed[i] = (float)vel * 1e-3F;
     }
+    pOutData->usLastFix = GetMicroseconds ();
     return eSTATUS_SUCCESS;
 }
 
@@ -279,6 +335,8 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
 #if !BRD_IS_ENABLED (GPS)
     return eSTATUS_UNSUPPORTED;
 #else
+    STATIC_ASSERT (BRD_GET_BAUD_RATE (GPS) == GPS_UBX_BAUD,
+                   "GPS_BAUD_RATE must be the baud CFG-PRT moves the receiver to");
     /* No memset of pOutDriver: cfg is the caller's input and lives in the same
      * struct, so clearing it here would erase what this function is reading. */
     pOutDriver->ctx = Allocate(sizeof(GpsUart_t));
@@ -287,7 +345,7 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
     }
 
     /* Before UartPort_Init, which enables the RX interrupt: assigning after it
-     * races the first byte, and a sentence that completes in that window is
+     * races the first byte, and a frame that completes in that window is
      * assembled but never signalled. */
     s_Signal = pOutDriver->cfg.signal;
 
@@ -304,7 +362,8 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
         LOG_ERROR ("Failed to initialize UART port for GPS");
         return eSTATUS_FAILURE;
     }
-    s_pGpsPort = &pGpsUart->port;
+    s_pGpsPort  = &pGpsUart->port;
+    s_usLastUbx = GetMicroseconds ();
 
     pOutDriver->Read        = Gps_Read;
     pOutDriver->IsDataReady = Gps_IsDataReady;

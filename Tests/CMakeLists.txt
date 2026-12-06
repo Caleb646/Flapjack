@@ -64,12 +64,12 @@ add_library(drone_rx_obj OBJECT
     ${COMMON_SRC_DIR}/drivers/rx/crsf.c
 )
 
-# gps.c + its vendored minmea parser. Same arrangement as drone_rx_obj: the UART
-# dependency (UartPort_Init, reached via Gps_Init_) is stubbed in the test itself
-# rather than pulling in uart.c, which does not build against hal_stub.c.
+# gps.c, the UBX assembler and NAV-PVT decode. Same arrangement as drone_rx_obj:
+# the UART dependency (UartPort_Init, reached via Gps_Init_) is stubbed in the
+# test itself rather than pulling in uart.c, which does not build against
+# hal_stub.c.
 add_library(drone_gps_obj OBJECT
     ${COMMON_SRC_DIR}/drivers/gps/gps.c
-    ${COMMON_SRC_DIR}/drivers/gps/parser/minmea.c
 )
 
 # align.c only. Pure integer rotation tables with no FreeRTOS, umsg or driver
@@ -105,6 +105,14 @@ add_library(drone_control_obj OBJECT
     ${COMMON_SRC_DIR}/tasks/control/mixer.c
 )
 
+# The quaternion attitude loop, alone: pure maths over the umsg structs, so the
+# generated headers and umsg's types are the only extra includes.
+set(UMSG_INC ${COMMON_INC_DIR}/msgs/umsg ${PRJ_ROOT}/Vendor/umsg/umsg_lib/core/inc)
+add_library(drone_guidance_obj OBJECT
+    ${COMMON_SRC_DIR}/tasks/guidance/attitude_control.c
+)
+target_include_directories(drone_guidance_obj PRIVATE ${UMSG_INC})
+
 foreach(lib
     drone_common_obj
     drone_peripherals_obj
@@ -114,6 +122,7 @@ foreach(lib
     drone_align_obj
     drone_baro_obj
     drone_control_obj
+    drone_guidance_obj
 )
     target_include_directories(${lib} PRIVATE
         ${COMMON_INC_DIR}
@@ -150,3 +159,5 @@ add_test_exe(test_horizontal OBJECTS drone_common_obj drone_filter_obj)
 add_test_exe(test_align OBJECTS drone_common_obj drone_align_obj)
 add_test_exe(test_format OBJECTS drone_common_obj)
 add_test_exe(test_saturation OBJECTS drone_common_obj drone_filter_obj drone_control_obj)
+add_test_exe(test_attitude_control OBJECTS drone_common_obj drone_guidance_obj)
+target_include_directories(test_attitude_control PRIVATE ${UMSG_INC})

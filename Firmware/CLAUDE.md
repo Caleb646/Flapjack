@@ -28,15 +28,15 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
 | **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_rate_gyro_t` (first, PT1-filtered), `umsg_sensors_imu_t` |
-| **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` |
+| **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration") |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
-| **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per NMEA sentence, 10 ms timeout | - | `umsg_sensors_gps_t` |
+| **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per UBX frame, 10 ms timeout | - | `umsg_sensors_gps_t` |
 | **Sensor: RC** | `tasks/rc/rc.c` (driver `drivers/rx/rx.c` + `crsf.c`) | `Rc_Init()` | `Rc_Update()` | nothing - 50 Hz `vTaskDelay` | - | `umsg_rc_manual_t` |
-| **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_state_t` |
-| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_state_t` | `umsg_mission_state_t` |
-| **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, angle loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_state_t` | `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t`, `umsg_rate_setpoint_t` |
-| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes) | motors/servos (direct), `umsg_control_status_t` (every loop) |
-| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_state_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
+| **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_attitude_t` (every IMU sample), `umsg_nav_position_t` (every 10 ms of sample time), `umsg_nav_origin_t` (every fix) |
+| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t` | `umsg_mission_state_t` |
+| **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
+| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
+| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
 
@@ -73,41 +73,71 @@ CRSF spec exactly — `TICKS_TO_US(x) = (x - 992) * 5 / 8 + 1500`, so ticks 192/
 1000/1500/2000 µs. Getting that mapping wrong puts a standing rate demand on all three axes with
 the sticks centred, which is what `CRSF_CHANNEL_MIN/MAX` being wrong used to do.
 
-The SIL-only `SimTelemetry_Task` (`tasks/sim/sim_telemetry.c`) subscribes to `umsg_nav_state_t`
-and `umsg_mission_state_t` the same way; it blocks on nothing and runs off `vTaskDelay()` at 50 Hz.
-It also subscribes to `umsg_sensors_baro_t` and `umsg_sensors_gps_t` and echoes them back to the
+The SIL-only `SimTelemetry_Task` (`tasks/sim/sim_telemetry.c`) subscribes to `umsg_nav_attitude_t`,
+`umsg_nav_position_t`, `umsg_mission_state_t` and `umsg_actuator_outputs_t` the same way; it
+blocks on nothing and runs off `vTaskDelay()` at 50 Hz. It also subscribes to `umsg_sensors_baro_t` and `umsg_sensors_gps_t` and echoes them back to the
 bridge, which asserts that what it sent is what the firmware decoded — see "The sensor loopback".
 
 ### The GPS path
 
-A receiver drives the GPS UART (`GPS_UART`, 9600 baud 8N1) with NMEA; the byte-wise ISR in
-`drivers/gps/gps.c` assembles sentences and raises a `DataReadySignal_t` as each one terminates.
-`Gps_Task` wakes on that, parses with `minmea`, and publishes `umsg_sensors_gps_t` on any sentence
-that carried a position. Same wait as the IMU, mag and baro tasks — the source is a UART interrupt
+A receiver drives the GPS UART (`GPS_UART`, 38400 baud 8N1) with UBX; the byte-wise ISR in
+`drivers/gps/gps.c` syncs on `B5 62`, assembles frames and raises a `DataReadySignal_t` as each one
+completes. `Gps_Task` wakes on that, verifies the Fletcher checksum, decodes NAV-PVT and publishes
+`umsg_sensors_gps_t`. Same wait as the IMU, mag and baro tasks — the source is a UART interrupt
 rather than a data-ready pin, so there is no `Exti_Register()` on this path.
 
-**Only a sentence carrying an actual fix publishes.** A void RMC (status `V`), a GGA with
-`fix_quality` 0, and the non-positional types (GSV/GST) all return non-`SUCCESS`, so a receiver
-with no lock cannot be mistaken for one sitting at 0,0. This matters more than it looks: the
-parser used to run and then discard every field while returning `SUCCESS`, so a fix and no fix
-were indistinguishable forever.
+**One NAV-PVT carries the whole fix**: position, MSL altitude, the receiver's Doppler NED velocity,
+and its own 1-sigma `h_acc` / `v_acc`. Nav uses the accuracies as gates
+(`CFG_NAV_GPS_MAX_H_ACC_M` / `_V_ACC_M`): a fix past the horizontal bound counts as no fix, and
+the baro trim needs a 3D fix inside the vertical one.
 
-**The driver holds exactly one assembled sentence.** The ISR assembles into its own buffer and
-publishes finished sentences under a sequence lock, as `drivers/rx/crsf.c` does, so a parse never
-sees a torn sentence. A second landing before `Gps_Task` consumes the first still replaces it.
-Waking on the signal shrinks that window to the task's scheduling latency, but it does not close
-it, so the SIL bridge still spaces the two halves of a fix half a period apart. Renode does not
-pace bytes at the baud rate, so a back-to-back pair would otherwise land together.
+**Only a frame carrying an actual fix publishes.** A NAV-PVT without `gnssFixOK` or with a
+`fixType` outside 2-4, any other message, and a bad checksum all return non-`SUCCESS`, so a
+receiver with no lock cannot be mistaken for one sitting at 0,0.
 
-**The driver configures the BN-880 (u-blox M8) to 5 Hz, RMC and GGA only.** The setting lives in the
-receiver's RAM. The driver resends it, at most every 5 s, whenever a sentence type it disabled
-(GLL, GSA, GSV, VTG) arrives, which covers a slow receiver boot and a brownout. The SIL sends only
-RMC and GGA, so it never triggers this.
+**The driver holds exactly one assembled frame.** The ISR assembles into its own buffer and
+publishes finished frames under a sequence lock, as `drivers/rx/crsf.c` does, so a parse never
+sees a torn frame. A second landing before `Gps_Task` consumes the first still replaces it; with
+one NAV-PVT per fix there is nothing else on the wire to collide with.
 
-As with RC, the SIL feeds **real NMEA on the real UART** rather than injecting a decoded fix, so
-the emulated run exercises the assembler, the checksum and minmea. `Tests/UnitTest/test_gps.c`
-asserts the firmware's parse against golden sentences from `Scripts/sim/nmea.py`, the same encoder
+**The driver configures the BN-880 (u-blox M8) to 10 Hz NAV-PVT over UBX only, at 38400**:
+CFG-RATE, CFG-MSG, then CFG-PRT last, because CFG-PRT moves the receiver to 38400 and UBX-only.
+10 Hz is because the translation correction measurably needs it (KnownIssues §1.24), and 38400
+because 10 NAV-PVTs a second do not fit in 9600. The setting lives in the receiver's RAM, and the
+receiver comes back from a power-up or a brownout at 9600 talking NMEA, which reads as noise at
+38400. So the trigger is **silence**: no checksum-valid UBX frame for 1 s (`GPS_SILENCE_US`), or a
+`$` (a receiver at 38400 that lost its protocol setting). The driver then sends the config at
+9600 and again at 38400, switching the port between them, and leaves it at 38400. It retries at
+most every 5 s, so a board with no receiver attached costs one ~70 ms attempt every 5 s. The SIL
+starts sending fixes after the FC's first telemetry, so it sees at most one attempt at boot and none
+after.
+
+As with RC, the SIL feeds **real UBX on the real UART** rather than injecting a decoded fix, so
+the emulated run exercises the assembler, the checksum and the decode. `Tests/UnitTest/test_gps.c`
+asserts the firmware's parse against golden frames from `Scripts/sim/ubx.py`, the same encoder
 the bridge uses, so host and firmware cannot drift apart.
+
+### Mag calibration
+
+`devices/mag.c` publishes the field in uT, body frame, as `W * (raw - b)`: `b` is
+`CFG_MAG_HARD_IRON_UT` and `W` is `CFG_MAG_SOFT_IRON` (`target/cfgs/cfg.h`), applied after the
+die and board rotations. Body frame because the iron that distorts the field (motors, battery,
+wiring) is bolted to the airframe. The real build carries identity until the vehicle has been
+calibrated.
+
+To calibrate: set `CFG_MAG_RAW_LOG_HZ` (25 is plenty), build at `--log-level debug`, and the mag
+task logs the uncalibrated body-frame field as `mag_raw` records. Tumble the complete airframe
+through every orientation for a minute or so, then `python Scripts/board.py magcal --port COM4`
+(or `magcal <capture file>`) fits an ellipsoid and prints the two constants. It refuses a capture
+that does not cover enough directions. Set `CFG_MAG_RAW_LOG_HZ` back to 0 afterwards.
+
+The SIL bridge distorts its field with a known model (`MAG_HARD_IRON_G` / `MAG_SOFT_IRON` in
+`Scripts/sim/bridge.py`), and the sim build (`SIM_HIL`) carries its exact inverse, so every SIL
+flight runs the calibrated path. `board.py sim --tumble 60` on a raw-logging build sweeps the
+attitude through the sphere before arming; `magcal` on that log recovers the model's offset
+exactly, and its soft-iron inverse to 1e-4 given `--field-ut 50`. Nothing downstream depends on
+the magnitude (Madgwick normalises), which is why the fit's default scale, the ellipsoid's mean
+radius, is good enough without knowing the local field.
 
 ### The altitude and position estimate
 
@@ -127,9 +157,9 @@ matrix to the specific-force vector and subtracts g. Note the project's accel co
 acceleration, so no extra sign flip is needed — see the comment on that function before touching it.
 
 **The pressure datum is taken at BOOT**, averaged over the first 50 baro samples (~1 s), so
-`nav.alt` is height above wherever the board was switched on. Arming would be the better physical
-reference, but nav would have to subscribe to `umsg_mission_state_t` and mission already subscribes
-to `umsg_nav_state_t` — that closes a dependency cycle the layer rules forbid.
+altitude (`-nav.position.pos_ned[2]`) is height above wherever the board was switched on. Arming
+would be the better physical reference, but nav would have to subscribe to `umsg_mission_state_t`
+and mission already subscribes to nav's topics — that closes a dependency cycle the layer rules forbid.
 
 Referencing the sea-level ISA formula to a datum that is not at sea level leaves a systematic scale
 error of about **+0.23 % of height per 1000 m of datum elevation** (zero at sea level). Accepted,
@@ -140,21 +170,19 @@ baro-only estimate follows it. `BaroOffset_t` (`common/filter.c`) estimates that
 100 s low-pass of the filter's altitude against GPS altitude, and nav subtracts it from every baro
 sample before `Correct`. GPS altitude is MSL, so its value at the boot datum is averaged over the
 first 10 s of altitude fixes before any offset is estimated. A single fix would carry the full
-~3 m of GGA noise into the reference. Only GGA carries altitude, and an RMC republishes the last
-GGA's value, so nav uses only fixes with `alt_fresh` set. Tuning is `CFG_BARO_OFFSET_*` in
-`cfg.h`: `tau` trades GPS noise (~0.07 m in the SIL) against lag on drift (rate x tau).
+~3 m of receiver noise into the reference. Only a 3D fix within `CFG_NAV_GPS_MAX_V_ACC_M` counts
+as an altitude fix. Tuning is `CFG_BARO_OFFSET_*` in `cfg.h`: `tau` trades GPS noise (~0.07 m in the SIL) against lag on drift (rate x tau).
 
 **Horizontal (GPS).** Flat-earth projection of lat/lon onto NED about an origin captured at the
-first usable fix, with velocity resolved from the reported speed and course. No accel aiding, so
-these step at the receiver's ~10 Hz and hold in between, while the vertical channel next door runs
-at 800 Hz. A position-hold loop will want the smooth version; that is a separate job.
+first usable fix, with velocity straight from NAV-PVT's NED velocity. Corrections land at the
+receiver's 10 Hz, while the vertical channel next door runs at 800 Hz.
 
 **Validity bits do not partition the vectors the way their names suggest**, because the sensors do
 not either — baro owns the vertical and GPS owns the horizontal:
 
 | Bit | Covers |
 |---|---|
-| `NAV_VALID_BARO_ALT` | `alt`, `pos_ned[2]`, `vel_ned[2]` |
+| `NAV_VALID_BARO_ALT` | `pos_ned[2]`, `vel_ned[2]` |
 | `NAV_VALID_POSITION` | `pos_ned[0..1]` |
 | `NAV_VALID_VELOCITY` | `vel_ned[0..1]` |
 
@@ -165,8 +193,8 @@ own; the NED origin is deliberately NOT re-derived after a dropout.
 
 Baro and GPS are echoed back in the SIL `Telemetry` frame (`baro_pa`, `gps_lat`, `gps_lon`,
 `gps_sats`, plus `*_count` pacing counters). The bridge asserts that every echo matches something
-it actually sent — bit-exact for baro (both hops are binary32), within ~1.1 cm for GPS (NMEA
-quantises to 5 decimal places of a minute). A run fails if the FC reports a value that was never
+it actually sent — bit-exact for baro (both hops are binary32), and for GPS to the 1e-7 degree
+NAV-PVT carries, which the bridge rounds to before it compares. A run fails if the FC reports a value that was never
 sent, or decodes nothing at all.
 
 The echo is read from the **umsg topics**, not from the sim link's own decode slots. That is the
@@ -180,7 +208,8 @@ FDM's own truth and fails the run if altitude, climb rate or horizontal position
 Measured against the hover plan the estimate tracks truth to 0.01 m and 0.05 m/s.
 
 Horizontal position also needs `nav_origin_lat` / `nav_origin_lon` (`umsg_nav_origin_t`, which nav
-republishes with every fix). Nav takes its origin from whichever fix it consumes first, so the
+republishes with every fix). It also carries `mixer_sat`, the OR of every `actuator.outputs`
+saturation mask since the last frame; the bridge reports how many airborne frames had any set. Nav takes its origin from whichever fix it consumes first, so the
 bridge cannot work it out from what it sent, and without it truth cannot be put in the FC's frame.
 
 `Telemetry_size` is 132 bytes with the origin. `SERIAL_LINK_MAX_PAYLOAD` is 160, and `sim_link.c`
@@ -193,7 +222,8 @@ idle FC looks the same as a hung one. `Heartbeat_Task` logs one line every 5 s t
 
 ```
 HB up=10s heap=10824 armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
-nav=800 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | ctl init=0xf motors=disarmed mot_wr=0 srv_wr=0
+nav=800 pos=100 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | ctl init=0xf motors=disarmed
+mot_wr=0 srv_wr=0 sat=0x0
 ```
 
 **Liveness comes from publish rates, not from tasks reporting on themselves.** Every task that
@@ -206,13 +236,14 @@ time proves only that the scheduler is not saturated, because the heartbeat runs
 |---|---|
 | `up`, `heap` | Uptime in s; free heap in bytes. `heap_1` never frees, so this is also the low-water mark |
 | `armed`, `mode` | From `umsg_mission_state_t`; `mode` is the `umsg_mission_mode_t` value |
-| `nav_valid` | `umsg_nav_state_t.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
-| `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, rc 50, nav/guid 800, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
+| `nav_valid` | `nav.attitude.valid \| nav.position.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
+| `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, gps 5, rc 50, nav/guid 800, pos 100, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
 | `gps fix`, `sats` | Last `umsg_sensors_gps_t` |
 | `rc link` | `link_ok`: 1 link up, 0 down |
 | `ctl init` | `CONTROL_INIT_*` bits from `umsg_control_status_t`; see below |
 | `motors` | `disarmed` / `arming` (ESC handshake in progress) / `armed` |
 | `mot_wr`, `srv_wr` | Successful motor / servo writes per second; ~800 each when armed, 0 when disarmed |
+| `sat` | The last `actuator.outputs.saturation`: the `MIXER_SAT_HIGH/LOW` axis mask the mixer scaled back |
 
 `ctl init` is a bitmask that `Control_Init` builds as each step succeeds: `0x1` motors, `0x2`
 servos, `0x4` mixer, `0x8` pid. `0xf` is fully initialized. `Control_Init` stops at the first
@@ -288,8 +319,7 @@ The natural task rates emerge from the blocking receive:
 
 The IMU, mag and baro tasks all wait on their part's data-ready pin rather than polling, so each
 runs at the rate the part actually produces samples: BMI323 800 Hz, MMC5983 100 Hz, BMP390 50 Hz.
-GPS waits the same way but on its UART RX ISR, one signal per completed NMEA sentence (~20/s from a
-10 Hz receiver). RC still polls at 50 Hz.
+GPS waits the same way but on its UART RX ISR, one signal per completed UBX frame (5/s). RC still polls at 50 Hz.
 
 The wait is `ulTaskNotifyTake (pdTRUE, <timeout>)`, **never `portMAX_DELAY`**. The timeout is the
 old poll period, so a board or an emulator that never toggles the pin degrades to exactly the
@@ -326,19 +356,21 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 |---|---|---|
 | `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, through a `CFG_GYRO_LPF_HZ` PT1, 150 Hz) |
 | `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s, unfiltered), `accel[3]` (m/s²), `temperature` |
-| `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (normalised) |
+| `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (uT, body frame, hard/soft-iron calibrated) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
-| `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt`, `speed`, `course`, `fix_type`, `sats`, `alt_fresh` (this sentence carried `alt`: GGA only) |
+| `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt` (m MSL), `vel_ned[3]` (m/s), `h_acc`, `v_acc` (m, receiver 1-sigma), `fix_type`, `sats` |
 | `umsg_rc.h` | `umsg_rc_manual_t` | `roll`, `pitch`, `yaw` (−1..1, pitch positive = stick back), `throttle` (0..1), `arm_switch` (AUX1, latched with hysteresis), `link_ok` (from `Rx_IsLinkUp()`, reported only) |
-| `umsg_nav.h` | `umsg_nav_state_t` | `quat[4]`, `euler[3]` (deg), `gyro[3]` (deg/s), `pos_ned[3]`, `vel_ned[3]`, `alt`, `valid` |
+| `umsg_nav.h` | `umsg_nav_attitude_t` | `timestamp_us`, `quat[4]` (body->NED, `q1` = w), `accel_residual_deg`, `valid` (`NAV_VALID_ATTITUDE`). No Euler angles: `Quat_ToEulerDeg()` (`common/maths.h`) where one is wanted |
+| `umsg_nav.h` | `umsg_nav_position_t` | `timestamp_us`, `pos_ned[3]`, `vel_ned[3]` (m, m/s, NED), `valid` (the position, velocity and baro bits) |
 | `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed` |
-| `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `roll_rad`, `pitch_rad`, `yaw_rate_rads`, `thrust` (0..1, altitude loop already closed) |
+| `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `quat[4]` (desired body->NED: stick roll/pitch plus the held heading), `yaw_rate_rads` (feedforward, the rate the heading target walks at), `thrust` (0..1, altitude loop already closed) |
 | `umsg_rate.h` | `umsg_rate_setpoint_t` | `xyz_rads[3]` (rad/s), `thrust` (0..1, passed through to the mixer) |
 | `umsg_control.h` | `umsg_control_status_t` | `init_ok` (`CONTROL_INIT_*` bits), `motor_state` (disarmed/arming/armed), `motor_writes`, `servo_writes` (running totals of successful writes) |
+| `umsg_actuator.h` | `umsg_actuator_outputs_t` | `timestamp_us`, `motor[2]` (0..1), `servo_us[2]`, `saturation` (`MIXER_SAT_*` mask) - what reached the hardware this loop, for telemetry |
 
 ### Unit conventions
 
-- **Gyro rates in `umsg_rate_gyro_t`, `umsg_sensors_imu_t` and `umsg_nav_state_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
+- **Gyro rates in `umsg_rate_gyro_t` and `umsg_sensors_imu_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
 - **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (sentence end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
 - **Two gyro topics, on purpose**: `rate.gyro` is what the rate loop closes on and is where rate-loop filtering belongs; `sensors.imu` stays wideband for Nav.
 - **Mixer saturation reaches the rate PIDs a sample late.** `Mixer_MixMotors` / `Mixer_MixServos`
@@ -355,20 +387,21 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
   measured climb rate in the vertical damping term, so a value the target is not really moving at
   becomes a feedforward the loop will chase.
 
-### NAV_VALID bits (`umsg_nav_state_t.valid`)
+### NAV_VALID bits (`nav.attitude.valid`, `nav.position.valid`)
 
 Generated into `msgs/umsg/umsg_nav.h` from the `valid` enum in
 `msgs/umsg/defs/nav.json` — edit the JSON and regenerate, not the header:
 
 | Bit | Macro | Meaning |
 |---|---|---|
-| 0 | `NAV_VALID_ATTITUDE` | Attitude (quat/euler) is valid — always set when IMU is running |
+| 0 | `NAV_VALID_ATTITUDE` | `nav.attitude.quat` is valid — always set when IMU is running |
 | 1 | `NAV_VALID_POSITION` | `pos_ned[0..1]` (horizontal) is valid — set while GPS has a fix |
 | 2 | `NAV_VALID_VELOCITY` | `vel_ned[0..1]` (horizontal) is valid — set while GPS has a fix |
-| 3 | `NAV_VALID_BARO_ALT` | `alt`, `pos_ned[2]`, `vel_ned[2]` (vertical) are valid — set once the baro datum is taken |
+| 3 | `NAV_VALID_BARO_ALT` | `pos_ned[2]`, `vel_ned[2]` (vertical) are valid — set once the baro datum is taken |
 
 The flags split by sensor, not by vector: baro owns the vertical and GPS the horizontal, and either
-can be valid without the other (`nav.c`, where `msg.valid` is built).
+can be valid without the other (`nav.c`, where `pos.valid` is built). Bit 0 travels on
+`nav.attitude` and bits 1-3 on `nav.position`, so OR the two for the full picture.
 
 Guidance must check `NAV_VALID_ATTITUDE` before using attitude data; Control no longer reads Nav.
 
@@ -419,8 +452,8 @@ sensor failures, not modes.
   CRSF spec) and reports it through `rc.manual.link_ok` and a log line, but nothing acts on it: the
   channels keep their last values and the vehicle keeps flying them. Choosing an action is open, and
   a controlled descent is blocked on the missing altitude estimate below
-- **Accel-aided horizontal estimation** — `pos_ned[0..1]` / `vel_ned[0..1]` come straight from the
-  GPS fix at ~10 Hz and hold between fixes. Position hold wants them propagated through the
+- **Accel-aided horizontal estimation** — `pos_ned[0..1]` / `vel_ned[0..1]` are corrected from the
+  GPS fix at 10 Hz. Position hold wants them propagated through the
   accelerometer between fixes, the way the vertical channel already is. The vertical filter is the
   template; the missing piece is that the horizontal channels need the full body→NED rotation
   rather than just its bottom row
@@ -428,9 +461,10 @@ sensor failures, not modes.
   but is not a vertical measurement in its own right, so a failed baro still has no cross-check.
   A GPS dropout freezes the offset at its last value
 - **Autonomous guidance modes** — `guidance.c` implements the single altitude-hold/attitude mode only; `POSITION_HOLD`, `WAYPOINT` and `RTL` are enumerated but unwired
-- **Gyro bias in the rate loop** — Madgwick's learned bias corrects attitude only, so yaw (a pure
-  rate command) turns at the bias: 0.065 °/s in the SIL. Deferred until hardware logs show the real
-  residual bias. Tried in the SIL first: subtracting it on roll and pitch coupled Nav's bias learner
+- **Gyro bias in the rate loop** — Madgwick's learned bias corrects attitude only. Heading hold now
+  keeps yaw from turning at the bias (0.065 → 0.005 °/s in the SIL), but the rate loop still
+  closes on the biased gyro. Deferred until hardware logs show the real residual bias. Tried in
+  the SIL first: subtracting it on roll and pitch coupled Nav's bias learner
   to the vehicle and tripled pitch scatter in a long hover; yaw only removed the drift and moved
   nothing else. Start from yaw only (KnownIssues §1.23)
 - **PID gain tuning** — gains come from `CFG_PID_*` macros in the target config; the rate loop is wired but untested

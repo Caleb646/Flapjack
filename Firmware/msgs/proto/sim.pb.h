@@ -59,7 +59,7 @@ typedef struct _Telemetry {
  worked out from the baro and GPS it was fed, so the bridge can compare
  them against the FDM's own truth and gate on the difference.
 
- Straight from umsg_nav_state_t, so NED and down-positive - altitude is
+ Straight from umsg_nav_position_t, so NED and down-positive - altitude is
  -nav_pos_ned[2] and climb rate is -nav_vel_ned[2]. Carried once rather
  than duplicated into scalar alt/vz fields, which would only cost payload
  and invite the two copies to disagree.
@@ -87,6 +87,10 @@ typedef struct _Telemetry {
  guess instead of the estimate. 0 until nav has an origin. */
     double nav_origin_lat;
     double nav_origin_lon;
+    /* MIXER_SAT_* bits (tasks/control/mixer.h) ORed over every
+ actuator.outputs since the previous Telemetry, so a saturation shorter
+ than the 20 ms between frames still shows. */
+    uint32_t mixer_sat;
 } Telemetry;
 
 
@@ -97,10 +101,10 @@ extern "C" {
 /* Initializer values for message structs */
 #define ServoCmd_init_default                    {0, {0, 0, 0, 0, 0, 0, 0, 0}}
 #define MotorCmd_init_default                    {0, {0, 0, 0, 0, 0, 0, 0, 0}}
-#define Telemetry_init_default                   {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0}
+#define Telemetry_init_default                   {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0, 0}
 #define ServoCmd_init_zero                       {0, {0, 0, 0, 0, 0, 0, 0, 0}}
 #define MotorCmd_init_zero                       {0, {0, 0, 0, 0, 0, 0, 0, 0}}
-#define Telemetry_init_zero                      {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0}
+#define Telemetry_init_zero                      {{0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0}, 0, 0, 0, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define ServoCmd_angle_tag                       1
@@ -122,6 +126,7 @@ extern "C" {
 #define Telemetry_nav_accel_residual_deg_tag     15
 #define Telemetry_nav_origin_lat_tag             16
 #define Telemetry_nav_origin_lon_tag             17
+#define Telemetry_mixer_sat_tag                  18
 
 /* Struct field encoding specification for nanopb */
 #define ServoCmd_FIELDLIST(X, a) \
@@ -151,7 +156,8 @@ X(a, STATIC,   FIXARRAY, FLOAT,    nav_vel_ned,      13) \
 X(a, STATIC,   SINGULAR, UINT32,   nav_valid,        14) \
 X(a, STATIC,   SINGULAR, FLOAT,    nav_accel_residual_deg,  15) \
 X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lat,   16) \
-X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lon,   17)
+X(a, STATIC,   SINGULAR, DOUBLE,   nav_origin_lon,   17) \
+X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,        18)
 #define Telemetry_CALLBACK NULL
 #define Telemetry_DEFAULT NULL
 
@@ -168,7 +174,7 @@ extern const pb_msgdesc_t Telemetry_msg;
 #define MotorCmd_size                            40
 #define SIM_PB_H_MAX_SIZE                        Telemetry_size
 #define ServoCmd_size                            40
-#define Telemetry_size                           132
+#define Telemetry_size                           139
 
 #ifdef __cplusplus
 } /* extern "C" */

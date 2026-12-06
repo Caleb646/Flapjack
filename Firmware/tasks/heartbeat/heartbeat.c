@@ -4,6 +4,7 @@
 
 #include "umsg_control.h"
 #include "umsg_mission.h"
+#include "umsg_actuator.h"
 #include "umsg_nav.h"
 #include "umsg_rate.h"
 #include "umsg_rc.h"
@@ -34,6 +35,7 @@ typedef enum {
     RATE_GPS,
     RATE_RC,
     RATE_NAV,
+    RATE_NAV_POS,
     RATE_GUIDANCE,
     RATE_MISSION,
     RATE_CONTROL,
@@ -46,7 +48,8 @@ static uint32_t (*const s_TopicCount[RATE_COUNT]) (void) = {
     [RATE_BARO]     = umsg_sensors_baro_count,
     [RATE_GPS]      = umsg_sensors_gps_count,
     [RATE_RC]       = umsg_rc_manual_count,
-    [RATE_NAV]      = umsg_nav_state_count,
+    [RATE_NAV]      = umsg_nav_attitude_count,
+    [RATE_NAV_POS]  = umsg_nav_position_count,
     [RATE_GUIDANCE] = umsg_rate_setpoint_count,
     [RATE_MISSION]  = umsg_mission_state_count,
     [RATE_CONTROL]  = umsg_control_status_count,
@@ -60,16 +63,20 @@ static char const* const s_MotorStateName[] = {
 
 /* Static rather than on the stack: the message copies alone are ~200 B. */
 typedef struct {
-    umsg_sub_handle_t     navSub;
+    umsg_sub_handle_t     attSub;
+    umsg_sub_handle_t     posSub;
     umsg_sub_handle_t     missionSub;
     umsg_sub_handle_t     gpsSub;
     umsg_sub_handle_t     rcSub;
     umsg_sub_handle_t     controlSub;
-    umsg_nav_state_t      nav;
+    umsg_sub_handle_t     actSub;
+    umsg_nav_attitude_t   att;
+    umsg_nav_position_t   pos;
     umsg_mission_state_t  mission;
     umsg_sensors_gps_t    gps;
     umsg_rc_manual_t      rc;
     umsg_control_status_t control;
+    umsg_actuator_outputs_t act;
     uint32_t              prevCount[RATE_COUNT];
     uint32_t              prevMotorWrites;
     uint32_t              prevServoWrites;
@@ -88,11 +95,13 @@ void Heartbeat_Task (void* args) {
 
     (void)args;
 
-    s_Hb.navSub     = umsg_nav_state_subscribe (1, 1);
+    s_Hb.attSub     = umsg_nav_attitude_subscribe (1, 1);
+    s_Hb.posSub     = umsg_nav_position_subscribe (1, 1);
     s_Hb.missionSub = umsg_mission_state_subscribe (1, 1);
     s_Hb.gpsSub     = umsg_sensors_gps_subscribe (1, 1);
     s_Hb.rcSub      = umsg_rc_manual_subscribe (1, 1);
     s_Hb.controlSub = umsg_control_status_subscribe (1, 1);
+    s_Hb.actSub     = umsg_actuator_outputs_subscribe (1, 1);
 
     for (uint32_t i = 0; i < RATE_COUNT; ++i) {
         s_Hb.prevCount[i] = s_TopicCount[i]();
@@ -116,11 +125,13 @@ void Heartbeat_Task (void* args) {
 
         /* Timeout 0: no new message keeps the last one, and the 0 Hz above
          * already says it is stale. */
-        (void)umsg_nav_state_receive (s_Hb.navSub, &s_Hb.nav, 0);
+        (void)umsg_nav_attitude_receive (s_Hb.attSub, &s_Hb.att, 0);
+        (void)umsg_nav_position_receive (s_Hb.posSub, &s_Hb.pos, 0);
         (void)umsg_mission_state_receive (s_Hb.missionSub, &s_Hb.mission, 0);
         (void)umsg_sensors_gps_receive (s_Hb.gpsSub, &s_Hb.gps, 0);
         (void)umsg_rc_manual_receive (s_Hb.rcSub, &s_Hb.rc, 0);
         (void)umsg_control_status_receive (s_Hb.controlSub, &s_Hb.control, 0);
+        (void)umsg_actuator_outputs_receive (s_Hb.actSub, &s_Hb.act, 0);
 
         unsigned int const motorWr = PerSecond (s_Hb.control.motor_writes - s_Hb.prevMotorWrites, usElapsed);
         unsigned int const servoWr = PerSecond (s_Hb.control.servo_writes - s_Hb.prevServoWrites, usElapsed);
@@ -129,19 +140,20 @@ void Heartbeat_Task (void* args) {
 
         LOG_INFO (
         "HB up=%us heap=%u armed=%u mode=%u nav_valid=0x%x | hz imu=%u mag=%u baro=%u gps=%u "
-        "rc=%u nav=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc link=%u | ctl init=0x%x "
-        "motors=%s mot_wr=%u srv_wr=%u",
+        "rc=%u nav=%u pos=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc link=%u | ctl init=0x%x "
+        "motors=%s mot_wr=%u srv_wr=%u sat=0x%x",
         (unsigned int)(xTaskGetTickCount () / configTICK_RATE_HZ),
         (unsigned int)xPortGetFreeHeapSize (),
         (unsigned int)s_Hb.mission.armed,
         (unsigned int)s_Hb.mission.mode,
-        (unsigned int)s_Hb.nav.valid,
+        (unsigned int)(s_Hb.att.valid | s_Hb.pos.valid),
         hz[RATE_IMU],
         hz[RATE_MAG],
         hz[RATE_BARO],
         hz[RATE_GPS],
         hz[RATE_RC],
         hz[RATE_NAV],
+        hz[RATE_NAV_POS],
         hz[RATE_GUIDANCE],
         hz[RATE_MISSION],
         hz[RATE_CONTROL],
@@ -151,6 +163,7 @@ void Heartbeat_Task (void* args) {
         (unsigned int)s_Hb.control.init_ok,
         s_MotorStateName[s_Hb.control.motor_state],
         motorWr,
-        servoWr);
+        servoWr,
+        (unsigned int)s_Hb.act.saturation);
     }
 }

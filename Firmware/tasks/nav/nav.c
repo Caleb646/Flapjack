@@ -18,7 +18,7 @@
  * The datum is taken at BOOT, not at arming. Arming is the better physical
  * reference - it is the moment the vehicle is known to be sitting on the
  * ground - but nav would have to subscribe to umsg_mission_state_t to see it,
- * and mission already subscribes to umsg_nav_state_t. That closes a dependency
+ * and mission already subscribes to nav's topics. That closes a dependency
  * cycle the layer rules forbid (Firmware/CLAUDE.md: no layer reads from a layer
  * above it). Boot costs nothing architecturally, and it makes nav.alt read
  * "height above wherever this was switched on", which is what a hover
@@ -48,11 +48,20 @@
 #define NAV_ACCEL_MIN_MPS2 0.1F
 
 /*
- * A 2D fix is enough. Altitude comes from the baro; GPS altitude only trims
- * the baro's slow offset, and is taken solely from sentences that carry one
- * (alt_fresh), whatever fix type they report.
+ * A 2D fix is enough for the horizontal channels. Altitude comes from the
+ * baro; GPS altitude only trims the baro's slow offset, and only a 3D fix has
+ * one.
  */
 #define NAV_GPS_MIN_FIX_TYPE 2U
+#define NAV_GPS_ALT_FIX_TYPE 3U
+
+/*
+ * nav.position goes out at 100 Hz, nav.attitude on every IMU sample. Position
+ * and velocity move far slower than attitude, the GPS behind them runs at 10 Hz,
+ * and the altitude loop that reads them does not need 800 Hz either. Timed off
+ * the IMU sample stamps, so the decimation follows sample time, not scheduling.
+ */
+#define NAV_POSITION_PERIOD_US 10000U
 
 typedef struct {
     MadgwickFilter_t filter;
@@ -67,6 +76,7 @@ typedef struct {
 
     uint32_t usLastUpdateTime;
     bool haveFirstSample;
+    uint32_t usLastPositionPublish;
 
     /* Pressure and temperature datum, averaged over the first
      * NAV_BARO_DATUM_SAMPLES samples. The temperature is part of the datum, not
@@ -376,7 +386,7 @@ STATIC void Nav_UpdateBaro (void) {
 /*
  * Latest-value cached read of the GPS topic. Position and velocity come
  * straight from the fix - no accel aiding - so they step at the receiver's
- * ~10 Hz and hold between fixes, while the vertical channel next door runs at
+ * 10 Hz and hold between fixes, while the vertical channel next door runs at
  * 800 Hz. That asymmetry is deliberate and worth knowing about: a position-hold
  * loop will want the smooth version, and building it is a separate job from
  * wiring the fix in.
@@ -408,9 +418,23 @@ STATIC void Nav_UpdateGps (void) {
         return;
     }
 
+    /*
+     * The receiver's own 1-sigma accuracy decides whether a fix is fit to use,
+     * horizontal and vertical separately. A fix past the bound is treated as
+     * no fix horizontally: a receiver that has just acquired, or is losing
+     * satellites, reports a position it says itself is tens of metres out.
+     */
+    if (gps.h_acc > CFG_NAV_GPS_MAX_H_ACC_M) {
+        s_Nav.haveFix     = false;
+        s_Nav.haveVelRate = false;
+        s_Nav.haveAltFix  = false;
+        return;
+    }
+
     /* Needs the baro datum first: before it, the filter's altitude is not yet
      * height above anything, and the GPS datum is measured against it. */
-    if (gps.alt_fresh && s_Nav.haveDatum) {
+    if ((gps.fix_type >= NAV_GPS_ALT_FIX_TYPE) && (gps.v_acc <= CFG_NAV_GPS_MAX_V_ACC_M) &&
+        s_Nav.haveDatum) {
         float dtAlt = s_Nav.haveAltFix
                           ? (float)(gps.timestamp_us - s_Nav.usLastAltFixTime) / 1000000.0F
                           : 0.0F;
@@ -443,16 +467,16 @@ STATIC void Nav_UpdateGps (void) {
     s_Nav.gpsPosNed[0] = DEG2RAD (dLatDeg) * NAV_EARTH_RADIUS_M;
     s_Nav.gpsPosNed[1] = DEG2RAD (dLonDeg) * NAV_EARTH_RADIUS_M * s_Nav.originCosLat;
 
-    /* Course is degrees true, clockwise from north, so it resolves the ground
-     * speed onto N/E directly. */
-    float courseRad    = DEG2RAD (gps.course);
-    s_Nav.gpsVelNed[0] = gps.speed * cosf (courseRad);
-    s_Nav.gpsVelNed[1] = gps.speed * sinf (courseRad);
+    /* NAV-PVT carries the receiver's own NED velocity, from Doppler, not a
+     * difference of positions. Down is not used: the vertical channel is the
+     * baro's. */
+    s_Nav.gpsVelNed[0] = gps.vel_ned[0];
+    s_Nav.gpsVelNed[1] = gps.vel_ned[1];
 
     /* Correct on the iterations a fix actually arrived, never on the ones in
      * between - the same argument as Nav_UpdateBaro's. Nav runs at 800 Hz
-     * against a ~10 Hz receiver, so re-applying one fix would land the same
-     * correction eighty times and multiply the effective gain by eighty.
+     * against a 10 Hz receiver, so re-applying one fix would land the same
+     * correction 80 times and multiply the effective gain by 80.
      *
      * dt is the interval between FIXES for exactly that reason, not the nav
      * period. */
@@ -471,21 +495,10 @@ STATIC void Nav_UpdateGps (void) {
         s_Nav.horizFilter.vel[1] = s_Nav.gpsVelNed[1];
     }
 
-    /*
-     * Differentiate only on the sentences that actually carried a velocity.
-     *
-     * Only RMC does; GGA carries a position and the driver leaves speed and
-     * course at their previous values (drivers/gps/gps.c), so this function
-     * runs at the ~10 Hz publish rate while the velocity underneath it moves at
-     * 5 Hz. Differencing regardless would alternate a zero against a doubled
-     * step - a 5 Hz ripple the size of the signal - and the dt would be the
-     * publish interval rather than the interval the change happened over.
-     * Comparing the values, not the timestamps, is also what makes this robust
-     * to a receiver that repeats a sentence or drops one.
-     */
-    bool velMoved = (s_Nav.gpsVelNed[0] != s_Nav.lastVelNorth) ||
-                    (s_Nav.gpsVelNed[1] != s_Nav.lastVelEast);
-    if (s_Nav.haveVelRate && velMoved) {
+    /* Every NAV-PVT carries a velocity, so each fix is one difference, over
+     * the interval between fixes. A repeated frame has a zero dt and is
+     * skipped rather than differenced as an infinite acceleration. */
+    if (s_Nav.haveVelRate) {
         float dtVel = (float)(gps.timestamp_us - s_Nav.usLastVelTime) / 1000000.0F;
         if (dtVel > 0.0F) {
             s_Nav.transAccelNorth = LowPassFilter_Update (
@@ -494,12 +507,10 @@ STATIC void Nav_UpdateGps (void) {
             &s_Nav.transAccelFiltE, (s_Nav.gpsVelNed[1] - s_Nav.lastVelEast) / dtVel, dtVel);
         }
     }
-    if (velMoved || !s_Nav.haveVelRate) {
-        s_Nav.lastVelNorth  = s_Nav.gpsVelNed[0];
-        s_Nav.lastVelEast   = s_Nav.gpsVelNed[1];
-        s_Nav.usLastVelTime = gps.timestamp_us;
-        s_Nav.haveVelRate   = true;
-    }
+    s_Nav.lastVelNorth  = s_Nav.gpsVelNed[0];
+    s_Nav.lastVelEast   = s_Nav.gpsVelNed[1];
+    s_Nav.usLastVelTime = gps.timestamp_us;
+    s_Nav.haveVelRate   = true;
 
     s_Nav.usLastFixTime = gps.timestamp_us;
     s_Nav.haveFix       = true;
@@ -628,8 +639,7 @@ eSTATUS_t Nav_Update(void) {
         s_Nav.filter.accelTrust = CFG_NAV_ACCEL_TRUST_UNAIDED;
     }
 
-    Vec3f euler;
-    eSTATUS_t status = MadgwickFilter_Update(&s_Nav.filter, &accelFilt, &gyro, pMag, dt, &euler);
+    eSTATUS_t status = MadgwickFilter_Update(&s_Nav.filter, &accelFilt, &gyro, pMag, dt, NULL);
     if (STATUS_FAIL(status)) {
         return status;
     }
@@ -656,54 +666,58 @@ eSTATUS_t Nav_Update(void) {
     HorizontalFilter_Predict (&s_Nav.horizFilter, accelNed, dt);
     Nav_UpdateGps();
 
-    umsg_nav_state_t msg;
-    msg.quat[0]    = s_Nav.filter.qEst.q1;
-    msg.quat[1]    = s_Nav.filter.qEst.q2;
-    msg.quat[2]    = s_Nav.filter.qEst.q3;
-    msg.quat[3]    = s_Nav.filter.qEst.q4;
-    msg.euler[0]   = euler.x;
-    msg.euler[1]   = euler.y;
-    msg.euler[2]   = euler.z;
-    msg.gyro[0]    = imu_msg.gyro[0];
-    msg.gyro[1]    = imu_msg.gyro[1];
-    msg.gyro[2]    = imu_msg.gyro[2];
-    /* pos_ned/vel_ned are NED, down positive; the altitude filter works up
-     * positive because that is what an altitude reads like. Hence the negation
-     * on the third element, and only there. */
-    msg.pos_ned[0] = s_Nav.horizFilter.pos[0];
-    msg.pos_ned[1] = s_Nav.horizFilter.pos[1];
-    msg.pos_ned[2] = -s_Nav.altFilter.alt;
-    msg.vel_ned[0] = s_Nav.horizFilter.vel[0];
-    msg.vel_ned[1] = s_Nav.horizFilter.vel[1];
-    msg.vel_ned[2] = -s_Nav.altFilter.vz;
-    msg.alt        = s_Nav.altFilter.alt;
+    umsg_nav_attitude_t att;
+    att.timestamp_us = usNow;
+    att.quat[0]      = s_Nav.filter.qEst.q1;
+    att.quat[1]      = s_Nav.filter.qEst.q2;
+    att.quat[2]      = s_Nav.filter.qEst.q3;
+    att.quat[3]      = s_Nav.filter.qEst.q4;
     /* On the CORRECTED accel, i.e. on what the filter was actually given.
      * That makes it the filter's own innovation: near zero says the input was
      * consistent with the state, whatever it took to get there. Reporting the
      * raw disagreement instead would read large through every translation even
      * when the correction above is working perfectly, which is the opposite of
      * what a health monitor should do. */
-    msg.accel_residual_deg =
+    att.accel_residual_deg =
     Nav_AccelResidualDeg (Nav_VerticalAccelUp (&s_Nav.filter.qEst, &accelFilt), &accelFilt);
+    att.valid = NAV_VALID_ATTITUDE;
+    umsg_nav_attitude_publish (&att);
+
+    if ((usNow - s_Nav.usLastPositionPublish) < NAV_POSITION_PERIOD_US) {
+        return eSTATUS_SUCCESS;
+    }
+    s_Nav.usLastPositionPublish = usNow;
+
+    umsg_nav_position_t pos;
+    pos.timestamp_us = usNow;
+    /* pos_ned/vel_ned are NED, down positive; the altitude filter works up
+     * positive because that is what an altitude reads like. Hence the negation
+     * on the third element, and only there. */
+    pos.pos_ned[0] = s_Nav.horizFilter.pos[0];
+    pos.pos_ned[1] = s_Nav.horizFilter.pos[1];
+    pos.pos_ned[2] = -s_Nav.altFilter.alt;
+    pos.vel_ned[0] = s_Nav.horizFilter.vel[0];
+    pos.vel_ned[1] = s_Nav.horizFilter.vel[1];
+    pos.vel_ned[2] = -s_Nav.altFilter.vz;
 
     /*
      * The three flags do not partition the vectors the way their names suggest,
      * because the sensors do not either. Baro owns the vertical, GPS owns the
      * horizontal, and each can be valid while the other is not:
      *
-     *   NAV_VALID_BARO_ALT -> alt, pos_ned[2], vel_ned[2]
+     *   NAV_VALID_BARO_ALT -> pos_ned[2], vel_ned[2]
      *   NAV_VALID_POSITION -> pos_ned[0..1]
      *   NAV_VALID_VELOCITY -> vel_ned[0..1]
      */
-    uint8_t valid = NAV_VALID_ATTITUDE;
+    uint8_t valid = 0U;
     if (s_Nav.haveDatum) {
         valid |= NAV_VALID_BARO_ALT;
     }
     if (s_Nav.haveFix) {
         valid |= NAV_VALID_POSITION | NAV_VALID_VELOCITY;
     }
-    msg.valid = valid;
-    umsg_nav_state_publish(&msg);
+    pos.valid = valid;
+    umsg_nav_position_publish (&pos);
     return eSTATUS_SUCCESS;
 }
 

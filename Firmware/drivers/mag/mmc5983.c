@@ -68,15 +68,15 @@
 
 #define DATA_LEN               7U // X/Y/Z high+low bytes, then their shared low-2-bit byte
 
-// Output is 18-bit unsigned with zero field at mid-scale, so the midpoint is
-// both the zero offset and the full-scale divisor.
+// Output is 18-bit unsigned with zero field at mid-scale.
 #define MAG_SIGNED_POS_MAX     (1U << 17U)
+// 16384 counts/G in 18-bit mode (datasheet), and 1 G = 100 uT.
+#define MAG_UT_PER_COUNT       (100.0F / 16384.0F)
 
 #define RESET_SETTLE_US        15000U // 10 ms reset time + 5 ms margin
 
 typedef struct Mmc5983_s {
     SpiDev_t spiDev;
-    bool normalize;
 } Mmc5983_t;
 
 STATIC eSTATUS_t MagRead (Mmc5983_t* pMag, uint8_t reg, uint8_t* pData, uint16_t size) {
@@ -100,7 +100,7 @@ STATIC eSTATUS_t MagSoftReset (Mmc5983_t* pMag) {
     return status;
 }
 
-STATIC Vec3f MagRaw2Norm (Mmc5983_t const* pMag, Vec3u raw) {
+STATIC Vec3f MagRaw2Microtesla (Vec3u raw) {
 
     Vec3f output = { 0 };
     output.x     = ((float)raw.x) - (float)MAG_SIGNED_POS_MAX;
@@ -116,11 +116,9 @@ STATIC Vec3f MagRaw2Norm (Mmc5983_t const* pMag, Vec3u raw) {
      * with the BMI323. MAG_ALIGN is measured against this.
      */
     output.z     = (float)MAG_SIGNED_POS_MAX - ((float)raw.z);
-    if (pMag->normalize == true) {
-        output.x /= (float)MAG_SIGNED_POS_MAX;
-        output.y /= (float)MAG_SIGNED_POS_MAX;
-        output.z /= (float)MAG_SIGNED_POS_MAX;
-    }
+    output.x *= MAG_UT_PER_COUNT;
+    output.y *= MAG_UT_PER_COUNT;
+    output.z *= MAG_UT_PER_COUNT;
     return output;
 }
 
@@ -246,7 +244,7 @@ STATIC eSTATUS_t Mmc5983_Read (void* ctx, bool forcePolling, MagData_t* pOutData
     rawField.y     = (((y1 << 8U) | y2) << 2U) | ((xyz >> 4U) & 0x3U);
     rawField.z     = (((z1 << 8U) | z2) << 2U) | ((xyz >> 2U) & 0x3U);
 
-    pOutData->field = MagRaw2Norm (pMag, rawField);
+    pOutData->field = MagRaw2Microtesla (rawField);
 
     return eSTATUS_SUCCESS;
 }
@@ -268,7 +266,6 @@ eSTATUS_t MagDrv_Init (MagDriver_t* pOutDriver) {
 
     Mmc5983_t* pMag = (Mmc5983_t*)pOutDriver->ctx;
     memset (pMag, 0, sizeof (Mmc5983_t));
-    pMag->normalize = pOutDriver->cfg.normalize;
 
     return Mmc5983_HwInit (pMag, &pOutDriver->cfg.signal);
 }

@@ -14,7 +14,7 @@
 
 /*
  * Fallback timeout, not the clock: the UART RX ISR signals every completed
- * sentence, so the notification normally lands first. It stays at the old poll
+ * frame, so the notification normally lands first. It stays at the old poll
  * period so a receiver that is silent, or a build that passes no signal,
  * degrades to exactly the previous polling behaviour.
  *
@@ -24,8 +24,8 @@
  * only this timeout can wake the task to notice. Blocking forever would leave a
  * dead antenna looking like a good fix indefinitely.
  *
- * Waking per sentence also closes the window the old 100 Hz poll left open: the
- * driver holds exactly ONE assembled sentence (s_LatestSentence in
+ * Waking per frame also closes the window the old 100 Hz poll left open: the
+ * driver holds exactly ONE assembled frame (s_LatestUbxFrame in
  * drivers/gps/gps.c), and a second landing before this task consumes the first
  * overwrites it. That window is now this task's scheduling latency instead of a
  * full poll period.
@@ -46,15 +46,15 @@ STATIC_ASSERT (GPS_RX_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORI
 
 static Gps_t s_Gps;
 
-/* End of the latest assembled sentence. The driver holds one sentence and this
- * one stamp, and both are replaced by the next sentence together. */
-static uint32_t volatile s_usSentenceEnd;
+/* End of the latest assembled frame. The driver holds one frame and this one
+ * stamp, and both are replaced by the next frame together. */
+static uint32_t volatile s_usFrameEnd;
 
-/* ISR context, once per assembled sentence. Signal only - the parse happens
+/* ISR context, once per assembled frame. Signal only - the parse happens
  * back in the task. */
 static void Gps_DataReady (void* ctx) {
 
-    s_usSentenceEnd = GetMicroseconds ();
+    s_usFrameEnd = GetMicroseconds ();
 
     BaseType_t higherPriorityTaskWoken = pdFALSE;
     vTaskNotifyGiveFromISR ((TaskHandle_t)ctx, &higherPriorityTaskWoken);
@@ -94,12 +94,12 @@ void Gps_Task (void* args) {
         (void)ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (GPS_POLL_PERIOD_MS));
 
         /*
-         * Publish only on SUCCESS, which the driver returns only for a sentence
+         * Publish only on SUCCESS, which the driver returns only for a message
          * that actually carried a position. Everything else is ordinary traffic,
          * NOT an error, and must not be logged: the 10 ms fallback timeout wakes
-         * this task far more often than a 10 Hz receiver emits sentences, so most
+         * this task far more often than a 10 Hz receiver emits frames, so most
          * iterations are still eSTATUS_BUSY (nothing assembled yet), and the
-         * non-positional sentence types plus a receiver reporting no lock account
+         * other message types plus a receiver reporting no lock account
          * for most of the rest. Logging any of those would put ~100 lines/second
          * onto the shared debug UART, and a log flood starves the low-priority
          * tasks.
@@ -108,15 +108,15 @@ void Gps_Task (void* args) {
          */
         if (STATUS_OK (Gps_Update (&s_Gps))) {
             umsg_sensors_gps_t msg = {
-                .timestamp_us = s_usSentenceEnd,
+                .timestamp_us = s_usFrameEnd,
                 .lat          = s_Gps.data.latitude,
                 .lon          = s_Gps.data.longitude,
                 .alt          = s_Gps.data.altitude,
-                .speed        = s_Gps.data.speed,
-                .course       = s_Gps.data.course,
+                .vel_ned      = { s_Gps.data.velNed[0], s_Gps.data.velNed[1], s_Gps.data.velNed[2] },
+                .h_acc        = s_Gps.data.hAcc,
+                .v_acc        = s_Gps.data.vAcc,
                 .fix_type     = s_Gps.data.fixType,
                 .sats         = s_Gps.data.satellitesInUse,
-                .alt_fresh    = s_Gps.data.altFresh,
             };
             umsg_sensors_gps_publish (&msg);
             hadFix = true;
@@ -137,8 +137,9 @@ void Gps_Task (void* args) {
                 .lat          = s_Gps.data.latitude,
                 .lon          = s_Gps.data.longitude,
                 .alt          = s_Gps.data.altitude,
-                .speed        = s_Gps.data.speed,
-                .course       = s_Gps.data.course,
+                .vel_ned      = { s_Gps.data.velNed[0], s_Gps.data.velNed[1], s_Gps.data.velNed[2] },
+                .h_acc        = s_Gps.data.hAcc,
+                .v_acc        = s_Gps.data.vAcc,
                 .fix_type     = 0U,
                 .sats         = 0U,
             };

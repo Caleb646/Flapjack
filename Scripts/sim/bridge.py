@@ -3,7 +3,7 @@
 
 Pushes synthesized IMU, magnetometer and barometer samples into the emulated
 parts on their own sockets, plays a pilot's arm-and-hover stick sequence as real
-CRSF frames on the FC's separate RX UART, feeds real NMEA to its GPS UART, and
+CRSF frames on the FC's separate RX UART, feeds real UBX NAV-PVT to its GPS UART, and
 applies the servo/motor commands the FC sends back to a JSBSim tilt-rotor model.
 
 No sensor value is handed to the firmware pre-decoded any more: the debug UART
@@ -44,7 +44,7 @@ from link.framing import frame, FrameParser
 from link.renode_ec import RenodeClock
 from link.serial_io import open_port
 from sim import crsf
-from sim import nmea
+from sim import ubx
 from sim import plan as planlib
 
 # --- frame ids (keep in sync with sim_link.h / serial_link.h) ----------------
@@ -143,6 +143,7 @@ PROP_GPS_LON_RAD = "sensor/gps/long_rad"
 PROP_GPS_ALT_M = "sensor/gps/alt_m"
 PROP_GPS_VN = "sensor/gps/vNorth_mps"
 PROP_GPS_VE = "sensor/gps/vEast_mps"
+PROP_GPS_VD = "sensor/gps/vDown_mps"
 # The un-corrupted channels SensorGps.xml publishes alongside each noisy one,
 # so the FC's ESTIMATE can be gated against truth from the same run.
 PROP_GPS_LAT_TRUE = "sensor/gps/lat_true_rad"
@@ -258,15 +259,24 @@ GUI_RC_TIMEOUT = 0.5
 # for a different reason - see apply_gui_rc.
 GUI_RC_CHANNELS = ("roll", "pitch", "yaw", "throttle")
 
-# Loopback tolerance on an echoed GPS coordinate, in degrees. ~1.1 cm: well
-# below NMEA's own ~1.9 cm quantisation step (so it cannot mask a wrong field)
-# and well below a float32 narrowing, which would show as ~2.2e-6 deg.
-GPS_COORD_EPS = 1e-7
+# Loopback tolerance on an echoed GPS coordinate, in degrees. NAV-PVT carries
+# integers of 1e-7 deg and the FC scales them into doubles, so the echo is exact
+# to double rounding; 1e-9 (0.1 mm) is two orders under one wire LSB, so an
+# off-by-one field fails, and a float32 narrowing (~2.2e-6 deg) fails by far.
+GPS_COORD_EPS = 1e-9
 
 # Satellite count the synthesized fix reports. Constant, and echoed back in
-# Telemetry, so it doubles as a cheap check that GGA's integer fields survive
-# the trip and not just its coordinates.
+# Telemetry, so it doubles as a cheap check that NAV-PVT's integer fields
+# survive the trip and not just its coordinates.
 GPS_SATS = 9
+
+# The accuracies the synthesized NAV-PVT reports, 1-sigma: about what the
+# SensorGps.xml noise produces (2.5e-7 rad of latitude is 1.6 m, altitude 3 m,
+# velocity 0.1 m/s per axis), and what an M8 reports under open sky. Inside the
+# FC's CFG_NAV_GPS_MAX_*_ACC_M gates, so every fix is used.
+GPS_H_ACC_M = 2.0
+GPS_V_ACC_M = 4.0
+GPS_S_ACC_MPS = 0.2
 
 # NAV_VALID_* bits from Firmware/msgs/umsg/defs/nav.json. Duplicated here rather
 # than imported because umsg generates C, not Python; keep in step with that file.
@@ -388,6 +398,27 @@ _INCL = math.radians(60.0)
 _B_GAUSS = 0.50
 B_NED = tuple(_B_GAUSS * c for c in (math.cos(_INCL), 0.0, math.sin(_INCL)))
 
+# Hard- and soft-iron distortion of the airframe, in the BODY frame: the part
+# reads MAG_SOFT_IRON @ B + MAG_HARD_IRON_G. Of the size a small airframe's
+# motors and battery produce (hard iron a fifth of Earth's field, soft iron a
+# few percent), and soft iron symmetric because induced magnetisation is. The
+# sim build carries the exact inverse as CFG_MAG_HARD_IRON_UT /
+# CFG_MAG_SOFT_IRON (Firmware/target/cfgs/cfg.h), so every SIL flight runs the
+# calibrated path, and a `--tumble` capture gives `board.py magcal` a known
+# answer to recover. Change one, change the other.
+MAG_HARD_IRON_G = (0.08, -0.05, 0.12)
+MAG_SOFT_IRON = ((1.05, 0.03, -0.02),
+                 (0.03, 0.96, 0.04),
+                 (-0.02, 0.04, 1.02))
+
+# --tumble: whole revolutions of roll and yaw, and whole cycles of a +/-81 deg
+# pitch swing, per this many seconds, so the sweep ends exactly where it began.
+# Roll is fastest because it is what carries body z around the sphere.
+TUMBLE_ROLL_PERIOD_S = 12.0
+TUMBLE_PITCH_PERIOD_S = 20.0
+TUMBLE_YAW_PERIOD_S = 30.0
+TUMBLE_PITCH_AMP = math.radians(81.0)
+
 
 def dcm_body_from_ned(phi, theta, psi):
     cphi, sphi = math.cos(phi), math.sin(phi)
@@ -431,6 +462,8 @@ def synthesize_sensors(phi, theta, psi, p, q, r, u, v, w, udot, vdot, wdot):
     accel = [a_lin[k] - g_body[k] for k in range(3)]
     gyro = [p * RAD2DEG, q * RAD2DEG, r * RAD2DEG]
     mag = [sum(R[k][j] * B_NED[j] for j in range(3)) for k in range(3)]
+    mag = [sum(MAG_SOFT_IRON[k][j] * mag[j] for j in range(3)) + MAG_HARD_IRON_G[k]
+           for k in range(3)]
     # Body -> die. Last step, so everything above stays readable as body frame.
     mag_die = _apply(_MAG_BODY_TO_DIE, mag)
     # The real MMC5983 reports z mirrored, and mmc5983.c undoes it; emulate it.
@@ -482,6 +515,29 @@ def packs_as_f32(values) -> bool:
 def make_imu_push(accel, gyro) -> bytes:
     """accel xyz (m/s^2, specific force) then gyro xyz (deg/s), IMU die frame."""
     return struct.pack("<BB6f", 0xAA, 0x55, *accel, *gyro)
+
+
+def tumble(t, duration, phi0, theta0, psi0):
+    """Attitude (rad) and body rates (rad/s) t seconds into a --tumble sweep.
+
+    Euler angles offset from the held initial condition, with the body rates
+    that carry them, so the FC's attitude estimate follows the sweep instead of
+    being torn away from it and can settle and arm as soon as it ends.
+    """
+    tau = 2.0 * math.pi * t / duration
+    k_roll = max(1, round(duration / TUMBLE_ROLL_PERIOD_S))
+    k_pitch = max(1, round(duration / TUMBLE_PITCH_PERIOD_S))
+    k_yaw = max(1, round(duration / TUMBLE_YAW_PERIOD_S))
+    w = 2.0 * math.pi / duration
+    phi = phi0 + k_roll * tau
+    theta = theta0 + TUMBLE_PITCH_AMP * math.sin(k_pitch * tau)
+    psi = psi0 + k_yaw * tau
+    dphi, dpsi = k_roll * w, k_yaw * w
+    dtheta = TUMBLE_PITCH_AMP * k_pitch * w * math.cos(k_pitch * tau)
+    p = dphi - dpsi * math.sin(theta)
+    q = dtheta * math.cos(phi) + dpsi * math.sin(phi) * math.cos(theta)
+    r = -dtheta * math.sin(phi) + dpsi * math.cos(phi) * math.cos(theta)
+    return phi, theta, psi, p, q, r
 
 
 def make_mag_push(mag) -> bytes:
@@ -921,21 +977,19 @@ class _Checks:
         self.baro_miss = 0
         self.baro_last_count = 0
 
-        # GPS cannot use the bit-exact comparison above: NMEA quantises the
-        # coordinate to 5 decimal places of a minute (~1.9 cm), so what comes
-        # back is what the wire could represent, not what the FDM held. These
-        # are the post-quantisation values, compared within GPS_COORD_EPS -
-        # tight enough that narrowing the chain back to float32 (~2.2e-6 deg at
-        # this latitude) fails, loose enough to absorb double rounding.
+        # GPS cannot use the bit-exact comparison above: NAV-PVT quantises the
+        # coordinate to 1e-7 deg, so what comes back is what the wire could
+        # represent, not what the FDM held. These are the post-quantisation
+        # values, compared within GPS_COORD_EPS.
         self.gps_sent = collections.deque(maxlen=32)
-        self.gps_sentences = 0
+        self.gps_fixes = 0
         self.gps_echoed = 0
         self.gps_miss = 0
         self.gps_last_count = 0
         # Set once --gps-stop cuts the wire. After that the FC is expected to
         # report the fix lost exactly once (sats -> 0), which is a correct
         # report rather than a decode mismatch - but only after the cut. The
-        # same value arriving while NMEA is still streaming IS a fault.
+        # same value arriving while NAV-PVT is still streaming IS a fault.
         self.gps_stopped = False
         self.gps_lost_reports = 0
         # Ticks on which the FDM handed back a non-finite position, so GPS could
@@ -972,6 +1026,11 @@ class _Checks:
         self.nav_vel_err_max = 0.0
 
         self.nav_valid_seen = 0      # union of every bitmask observed
+
+        # Telemetry frames, airborne, whose mixer_sat says the mixer scaled an
+        # axis back in the 20 ms before the frame (MIXER_SAT_* in mixer.h).
+        self.sat_frames = 0
+        self.sat_frames_n = 0
 
     def motors(self, values):
         self.motor_frames += 1
@@ -1027,16 +1086,10 @@ class _Checks:
             self.baro_miss += 1
 
     def gps_tx(self, lat, lon, sats):
-        """Record a positional sentence as the wire will actually carry it.
-
-        Called for GGA *and* RMC: both carry a position, so the FC publishes on
-        both, and counting only fixes would report half as many sent as echoed.
-        RMC has no satellite field, so the count it echoes is the one the last
-        GGA set - which is why the same `sats` is recorded for both.
-        """
-        self.gps_sentences += 1
-        self.gps_sent.append((nmea.coord_on_wire(lat, True),
-                              nmea.coord_on_wire(lon, False),
+        """Record a fix as the wire will actually carry it."""
+        self.gps_fixes += 1
+        self.gps_sent.append((ubx.coord_on_wire(lat),
+                              ubx.coord_on_wire(lon),
                               sats))
 
     def gps_rx(self, telemetry):
@@ -1050,7 +1103,7 @@ class _Checks:
         # A fix-loss report: the FC republishes the last known position with the
         # quality fields cleared once the fix goes stale. Expected after the wire
         # is cut, and a fault before it - sats never legitimately reaches 0 while
-        # sentences carrying a fix are still arriving.
+        # frames carrying a fix are still arriving.
         if telemetry.gps_sats == 0:
             if self.gps_stopped:
                 self.gps_lost_reports += 1
@@ -1064,6 +1117,11 @@ class _Checks:
                     and telemetry.gps_sats == sats):
                 return
         self.gps_miss += 1
+
+    def sat_rx(self, telemetry):
+        if self.alt_agl_ft is not None and self.alt_agl_ft >= ATTITUDE_AIRBORNE_FT:
+            self.sat_frames_n += 1
+            self.sat_frames += telemetry.mixer_sat != 0
 
     def nav_rx(self, telemetry, fdm):
         """Compare the FC's position/velocity estimate against the FDM."""
@@ -1215,17 +1273,17 @@ class _Checks:
             elif self.baro_miss:
                 fails.append(f"baro loopback mismatch on {self.baro_miss}/{self.baro_echoed} "
                              f"echoes - the FC reported a pressure that was never sent")
-        if self.gps_sentences:
+        if self.gps_fixes:
             if self.gps_echoed == 0:
-                fails.append(f"gps: {self.gps_sentences} sentences sent, FC decoded none "
-                             f"(check Gps_Task / the NMEA wire on USART2)")
+                fails.append(f"gps: {self.gps_fixes} fixes sent, FC decoded none "
+                             f"(check Gps_Task / the UBX wire on USART2)")
             elif self.gps_miss:
                 fails.append(f"gps loopback mismatch on {self.gps_miss}/{self.gps_echoed} "
                              f"echoes - the FC reported a fix that was never sent")
             # --gps-stop asserts the failsafe: the FC must announce the loss, not
             # leave a stale fix sitting in every subscriber's cache looking live.
             if self.gps_stopped and self.gps_lost_reports == 0:
-                fails.append("gps: NMEA was cut but the FC never reported the fix lost "
+                fails.append("gps: NAV-PVT was cut but the FC never reported the fix lost "
                              "(check GPS_FIX_TIMEOUT_US / Gps_HasFix)")
 
         # Attitude gates - see ATTITUDE_MAX_DEG / ATTITUDE_SETTLE_PKPK_DEG.
@@ -1255,7 +1313,7 @@ class _Checks:
             elif self.nav_vz_err_max > NAV_VZ_EPS_MPS:
                 fails.append(f"nav climb rate off by {self.nav_vz_err_max:.2f} m/s "
                              f"(limit {NAV_VZ_EPS_MPS:.1f})")
-        if self.gps_sentences and not self.gps_stopped:
+        if self.gps_fixes and not self.gps_stopped:
             if not (self.nav_valid_seen & NAV_VALID_POSITION):
                 fails.append("nav: GPS streamed but NAV_VALID_POSITION never set - "
                              "the fix reached the topic but not the estimate")
@@ -1278,12 +1336,14 @@ class _Checks:
         if self.servo_act_n and self.motor_act_n:
             print(f"[checks] activity     servo {1000.0 * self.servo_act / self.servo_act_n:.3f} mrad/frame, "
                   f"motor {1000.0 * self.motor_act / self.motor_act_n:.3f} e-3/frame (airborne mean |delta|)")
+        if self.sat_frames_n:
+            print(f"[checks] saturation   {self.sat_frames} of {self.sat_frames_n} airborne telemetry frames")
         if self.baro_frames:
             print(f"[checks] baro         {self.baro_frames} sent, {self.baro_echoed} echoed, "
                   f"{self.baro_miss} mismatched")
-        if self.gps_sentences:
+        if self.gps_fixes:
             lost = f", {self.gps_lost_reports} fix-loss report(s)" if self.gps_stopped else ""
-            print(f"[checks] gps          {self.gps_sentences} sent, {self.gps_echoed} echoed, "
+            print(f"[checks] gps          {self.gps_fixes} sent, {self.gps_echoed} echoed, "
                   f"{self.gps_miss} mismatched{lost}")
         if self.nav_alt_samples:
             print(f"[checks] nav alt      {self.nav_alt_samples} samples, "
@@ -1295,7 +1355,7 @@ class _Checks:
         if self.nav_vel_samples:
             print(f"[checks] nav vel      {self.nav_vel_samples} samples, "
                   f"max err {self.nav_vel_err_max:.2f} m/s")
-        if self.baro_frames or self.gps_sentences:
+        if self.baro_frames or self.gps_fixes:
             print(f"[checks] nav valid    0x{self.nav_valid_seen:02x} "
                   f"(attitude={bool(self.nav_valid_seen & NAV_VALID_ATTITUDE)} "
                   f"baro_alt={bool(self.nav_valid_seen & NAV_VALID_BARO_ALT)} "
@@ -1409,23 +1469,22 @@ def main(argv=None):
                          "sample lands, so this really does pace Baro_Task. 0 "
                          "disables baro entirely.")
     ap.add_argument("--gps-port", default=None,
-                    help=f"port carrying NMEA sentences to the FC's GPS UART (USART2). "
+                    help=f"port carrying UBX NAV-PVT to the FC's GPS UART (USART2). "
                          f"Defaults to {sil_url(SIL_GPS_PORT)} on a SIL run. Like "
                          "--rc-port this is the only GPS path: the sim link carries no "
-                         "GPS frame, so the SIL exercises the real byte assembler and "
-                         "minmea.")
-    ap.add_argument("--gps-baud", type=int, default=9600,
+                         "GPS frame, so the SIL exercises the real frame assembler and "
+                         "NAV-PVT decode.")
+    ap.add_argument("--gps-baud", type=int, default=38400,
                     help="GPS baud (matches GPS_BAUD_RATE); ignored for a socket:// URL")
     ap.add_argument("--gps-stop", type=float, default=None, metavar="SECONDS",
-                    help="stop sending NMEA this many seconds in, imitating a dead "
+                    help="stop sending NAV-PVT this many seconds in, imitating a dead "
                          "antenna or an unplugged receiver. The FC should report the "
                          "fix lost (sats -> 0) about GPS_FIX_TIMEOUT_US later, rather "
                          "than leaving a stale fix looking current.")
     ap.add_argument("--gps-rate", type=float, default=10.0,
-                    help="GPS fix rate (Hz). Each fix is a GGA and an RMC, emitted "
-                         "half a period apart rather than back to back - the driver "
-                         "holds only one assembled sentence, so a burst would lose "
-                         "the first. 0 disables GPS entirely.")
+                    help="GPS fix rate (Hz), one NAV-PVT per fix. Default 10, the rate "
+                         "drivers/gps/gps.c configures the BN-880 to. 0 disables GPS "
+                         "entirely.")
     ap.add_argument("--model", default="tiltrotor", help="JSBSim aircraft model name")
     ap.add_argument("--seed", type=int, default=None,
                     help="JSBSim sensor-noise seed. Lock-stepped runs otherwise "
@@ -1465,6 +1524,12 @@ def main(argv=None):
                          "GUI's stick overrides in reply; 0 disables")
     ap.add_argument("--dry-run", action="store_true",
                     help="no JSBSim: emit a fixed 20deg-roll attitude to validate the link")
+    ap.add_argument("--tumble", type=float, default=0.0, metavar="SECONDS",
+                    help="sweep the synthesized attitude through every orientation for "
+                         "the first SECONDS of a run, before arming, for a mag "
+                         "calibration capture (`board.py magcal` on the log of a build "
+                         "with CFG_MAG_RAW_LOG_HZ set); the FDM itself stays held, so the "
+                         "nav-vs-truth checks see the sweep too and are not meaningful")
     ap.add_argument("--send-pid", metavar="AXIS:GAIN:VALUE", default=None,
                     help="send one shell set_pid command over the same link, e.g. "
                          "roll:kp:0.5 - exercises logging, sim frames and the shell together")
@@ -1520,12 +1585,11 @@ def main(argv=None):
     next_baro = 0.0
     next_mag = 0.0
 
-    # NMEA on its own wire drives Gps_DataReceivedHandler -> minmea ->
-    # Gps_Update_, i.e. the path a real receiver drives. No sim-link shortcut.
+    # NAV-PVT on its own wire drives Gps_DataReceivedHandler -> the NAV-PVT
+    # decode, i.e. the path a real receiver drives. No sim-link shortcut.
     gps_ser = open_port(args.gps_port, args.gps_baud, timeout=0) if args.gps_port else None
     gps_period = 1.0 / args.gps_rate if args.gps_rate > 0 else 0.0
     next_gps = 0.0
-    gps_send_rmc = False   # alternate GGA / RMC, half a period apart
 
     clock = None
     if args.lockstep:
@@ -1655,6 +1719,7 @@ def main(argv=None):
                     checks.baro_rx(tm)
                     checks.gps_rx(tm)
                     checks.nav_rx(tm, fdm)
+                    checks.sat_rx(tm)
                     if now - last_print > 0.5:
                         last_print = now
                         print(f"[FC] euler(deg)={tm.euler[0]:+6.1f} {tm.euler[1]:+6.1f} "
@@ -1735,6 +1800,8 @@ def main(argv=None):
                 u = fdm[PROP_U]; v = fdm[PROP_V]; w = fdm[PROP_W]
                 udot = fdm[PROP_UDOT]; vdot = fdm[PROP_VDOT]; wdot = fdm[PROP_WDOT]
 
+        if args.tumble and not fc_armed and sim_t < args.tumble:
+            phi, theta, psi, gp, gq, gr = tumble(sim_t, args.tumble, phi, theta, psi)
         accel, gyro, mag = synthesize_sensors(phi, theta, psi, gp, gq, gr, u, v, w, udot, vdot, wdot)
         # Same divergence guard the GPS path has below, and for the same reason:
         # a diverged FDM hands back inf/NaN, struct.pack("<f") RAISES on inf,
@@ -1782,58 +1849,50 @@ def main(argv=None):
                 acks_due[baro_ser] += 1
                 checks.baro_tx(baro_pa)
 
-        # --- GPS: real NMEA on its own wire ---
-        # GGA and RMC go out half a fix period apart rather than back to back.
-        # drivers/gps/gps.c holds exactly one assembled sentence, and Renode does
-        # not pace bytes at the baud rate, so a burst of two would land together
-        # and the second would overwrite the first before Gps_Task polled.
-        #
+        # --- GPS: real UBX NAV-PVT on its own wire, one frame per fix ---
         # Nothing goes out before the FC's first telemetry frame. At sim t=0 the
         # FC has only just left reset and its GPS UART is not receiving yet (it
-        # comes up ~18 ms in), so the first GGA was dropped on the floor and the
-        # FC's first fix was an RMC, which carries no satellite count. A real
-        # receiver never starts talking at the FC's reset instant. Telemetry
+        # comes up ~18 ms in), so the first fix would be dropped on the floor. A
+        # real receiver never starts talking at the FC's reset instant. Telemetry
         # rather than a fixed delay: it only flows once the scheduler runs, and
         # Gps_Task outranks the telemetry task, so Gps_Init has the UART up by
         # then however long boot takes. Holding next_gps at now rather than
-        # skipping keeps the backlog from bursting out one sentence per tick.
+        # skipping keeps the backlog from bursting out one frame per tick.
         if gps_ser is not None and last_tm is None:
             next_gps = due_t
         if gps_ser is not None and gps_period and due_t >= next_gps and last_tm is not None:
-            next_gps += gps_period / 2.0
+            next_gps += gps_period
             if args.dry_run:
                 # Fixed position; the sweep that makes the baro check meaningful
                 # is not needed here because the fix carries a satellite count
                 # and both coordinates, so a stale echo cannot match by accident.
                 gps_lat, gps_lon, gps_alt = 37.6189, -122.3750, 100.0
-                gps_vn = gps_ve = 0.0
+                gps_vn = gps_ve = gps_vd = 0.0
             else:
                 gps_lat = fdm[PROP_GPS_LAT_RAD] * RAD2DEG
                 gps_lon = fdm[PROP_GPS_LON_RAD] * RAD2DEG
                 gps_alt = fdm[PROP_GPS_ALT_M]
                 gps_vn = fdm[PROP_GPS_VN]
                 gps_ve = fdm[PROP_GPS_VE]
-            # A diverged FDM hands back NaN, and nmea's ddmm.mmmmm encoder does
-            # int(degrees) on it - which raises, kills the bridge mid-run and
+                gps_vd = fdm[PROP_GPS_VD]
+            # A diverged FDM hands back NaN, and ubx's integer encoder does
+            # round() on it - which raises, kills the bridge mid-run and
             # takes Checks.report() with it, hiding the actual failure behind a
             # crash in the sensor encoder. Go quiet instead: a receiver that has
             # stopped producing fixes is a real thing the FC already handles
             # (GPS_FIX_TIMEOUT_US -> Gps_HasFix), and staying alive means the run
             # still reaches its verdict.
-            if not packs_as_f32((gps_lat, gps_lon, gps_alt, gps_vn, gps_ve)):
+            if not packs_as_f32((gps_lat, gps_lon, gps_alt, gps_vn, gps_ve, gps_vd)):
                 if not checks.gps_nonfinite:
                     print("[bridge] WARNING: FDM position is not finite - GPS has gone "
                           "silent for the rest of this run (the FDM has diverged)")
                 checks.gps_nonfinite += 1
             else:
-                if gps_send_rmc:
-                    speed = math.hypot(gps_vn, gps_ve)
-                    course = math.degrees(math.atan2(gps_ve, gps_vn)) % 360.0
-                    gps_ser.write(nmea.rmc(gps_lat, gps_lon, speed, course).encode("ascii"))
-                else:
-                    gps_ser.write(nmea.gga(gps_lat, gps_lon, gps_alt, sats=GPS_SATS).encode("ascii"))
+                gps_ser.write(ubx.nav_pvt(gps_lat, gps_lon, gps_alt, (gps_vn, gps_ve, gps_vd),
+                                          sats=GPS_SATS, h_acc_m=GPS_H_ACC_M,
+                                          v_acc_m=GPS_V_ACC_M, s_acc_mps=GPS_S_ACC_MPS,
+                                          itow_ms=round(sim_t * 1000.0)))
                 checks.gps_tx(gps_lat, gps_lon, GPS_SATS)
-            gps_send_rmc = not gps_send_rmc
 
         # --- sticks from the GUI, when someone is flying this run by hand ---
         if gui_sock is not None:
@@ -1926,7 +1985,7 @@ def main(argv=None):
             rc_ser = None
 
         if args.gps_stop is not None and gps_ser is not None and sim_t >= args.gps_stop:
-            print(f"[bridge] cutting NMEA at t={sim_t:.1f}s - dead receiver")
+            print(f"[bridge] cutting NAV-PVT at t={sim_t:.1f}s - dead receiver")
             gps_ser.close()
             gps_ser = None
             checks.gps_stopped = True

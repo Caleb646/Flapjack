@@ -1,4 +1,5 @@
 #include "tasks/mission/mission.h"
+#include "common/maths.h"
 
 #include "umsg_rc.h"
 #include "umsg_mission.h"
@@ -45,7 +46,7 @@ typedef struct {
     bool                rcArmedRegion;
     bool                rcArmPending;
     umsg_rc_manual_t    lastRc;
-    umsg_nav_state_t    lastNav;
+    umsg_nav_attitude_t lastNav;
     // Attitude-settle tracking (see ARM_ATTITUDE_* above).
     bool                haveSettleRef;
     float               settleEuler[3];
@@ -88,7 +89,13 @@ static void Mission_TrackAttitudeSettle(void) {
         return;
     }
 
-    float const* pEuler = s_Mission.lastNav.euler;
+    /* Euler is derived here rather than published: the quaternion is Nav's
+     * answer, and this is the only place that wants it as three angles. */
+    float const* pQ = s_Mission.lastNav.quat;
+    Vec4f q = { .q1 = pQ[0], .q2 = pQ[1], .q3 = pQ[2], .q4 = pQ[3] };
+    Vec3f euler;
+    Quat_ToEulerDeg (&q, &euler);
+    float const pEuler[3] = { euler.roll, euler.pitch, euler.yaw };
     for (uint32_t i = 0; i < 3U; ++i) {
         if (!Mission_IsFinite(pEuler[i])) {
             s_Mission.haveSettleRef = false;
@@ -122,7 +129,7 @@ static bool Mission_IsAttitudeSettled(void) {
 eSTATUS_t Mission_Init(void) {
     s_Mission.rc_sub        = umsg_rc_manual_subscribe(1, 4);
     s_Mission.arm_req_sub   = umsg_arming_request_subscribe(1, 4);
-    s_Mission.nav_sub       = umsg_nav_state_subscribe(1, 1);
+    s_Mission.nav_sub       = umsg_nav_attitude_subscribe(1, 1);
     s_Mission.mode          = EMISSION_MODE_ALTITUDE_HOLD;
     s_Mission.isArmed       = false;
     s_Mission.haveRc        = false;
@@ -159,10 +166,10 @@ eSTATUS_t Mission_Update(void) {
         s_Mission.haveRc = true;
     }
 
-    // Latest nav state; cached so armability does not depend on a nav message
+    // Latest attitude; cached so armability does not depend on a nav message
     // landing in this exact iteration.
-    umsg_nav_state_t nav;
-    if (umsg_nav_state_receive(s_Mission.nav_sub, &nav, 0)) {
+    umsg_nav_attitude_t nav;
+    if (umsg_nav_attitude_receive(s_Mission.nav_sub, &nav, 0)) {
         s_Mission.lastNav = nav;
         s_Mission.haveNav = true;
     }

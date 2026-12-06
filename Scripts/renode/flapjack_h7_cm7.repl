@@ -32,7 +32,7 @@ timer2:                         // Platform_GetMicroseconds() (platform.c), pres
 usart1:                         // debug log / sim link
     frequency: 64000000
 
-usart2:                         // NMEA GPS receiver (BRD_GET_UART_ID(GPS))
+usart2:                         // UBX GPS receiver (BRD_GET_UART_ID(GPS))
     frequency: 64000000
 
 usart3:                         // CRSF RC receiver (BRD_GET_UART_ID(RX))

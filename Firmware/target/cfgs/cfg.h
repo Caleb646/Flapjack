@@ -37,6 +37,7 @@
 #define LOG_DATA_TYPE_IMU_DATA               "imu_data"
 #define LOG_DATA_TYPE_RAW_IMU_DATA           "imu_raw_data"
 #define LOG_DATA_TYPE_ACTUATORS              "actuators"
+#define LOG_DATA_TYPE_MAG_RAW                "mag_raw"
 
 /*
  * How the flight controller is bolted into the airframe (common/align.h),
@@ -50,6 +51,40 @@
  * the IMU and mag drift out of agreement is exactly what breaks heading.
  */
 #define CFG_BOARD_ALIGN                      eALIGN_CW0
+
+/*
+ * Magnetometer hard/soft-iron calibration: devices/mag.c publishes
+ * W * (raw - b), in uT, where raw is the BODY-frame field after the die and
+ * board rotations. Body frame because the iron doing the distorting (motors,
+ * battery, wiring) is bolted to the airframe, so a remount of the board alone
+ * keeps the calibration valid as long as CFG_BOARD_ALIGN is updated with it.
+ *
+ * Fit with `python Scripts/board.py magcal` from a hand-tumble of the complete
+ * airframe, logged by setting CFG_MAG_RAW_LOG_HZ below. Identity until that has
+ * been done on the real vehicle.
+ *
+ * The SIL bridge distorts its field with a known hard/soft-iron model
+ * (MAG_HARD_IRON_G / MAG_SOFT_IRON in Scripts/sim/bridge.py); the sim build
+ * carries its exact inverse, so every SIL flight runs the calibrated path.
+ */
+#ifdef SIM_HIL
+#define CFG_MAG_HARD_IRON_UT                 { 8.0F, -5.0F, 12.0F }
+#define CFG_MAG_SOFT_IRON                    { { 0.953635F, -0.030630F, 0.019900F }, \
+                                               { -0.030630F, 1.044355F, -0.041556F }, \
+                                               { 0.019900F, -0.041556F, 0.982412F } }
+#else
+#define CFG_MAG_HARD_IRON_UT                 { 0.0F, 0.0F, 0.0F }
+#define CFG_MAG_SOFT_IRON                    { { 1.0F, 0.0F, 0.0F }, \
+                                               { 0.0F, 1.0F, 0.0F }, \
+                                               { 0.0F, 0.0F, 1.0F } }
+#endif
+
+/*
+ * Rate of the uncalibrated body-frame mag log (LOG_DATA_TYPE_MAG_RAW) that
+ * `board.py magcal` fits. 0 = off: it is one JSON line per sample on the debug
+ * link, wanted only for a calibration capture. Needs --log-level debug.
+ */
+#define CFG_MAG_RAW_LOG_HZ                   0U
 
 /*
  * Madgwick beta, as the gyro measurement error it is derived from:
@@ -152,6 +187,17 @@
 #define CFG_NAV_HORIZ_MAX_BIAS_MPS2          5.0F
 #define CFG_NAV_HORIZ_AID_MAX_AGE_MS         500U
 #define CFG_NAV_HORIZ_AID_MIN_SPEED_MPS      1.0F
+
+/*
+ * The worst 1-sigma accuracy (NAV-PVT hAcc / vAcc, metres) at which Nav still
+ * uses a fix, horizontally and for the baro offset. An M8 under open sky
+ * reports ~1-2 m horizontal and ~2-4 m vertical; it reports tens of metres
+ * while acquiring and when it is losing satellites, which is what these keep
+ * out of the estimate. The SIL's receiver reports 2 and 4 (bridge.py
+ * GPS_H_ACC_M), so the SIL never trips these gates.
+ */
+#define CFG_NAV_GPS_MAX_H_ACC_M              5.0F
+#define CFG_NAV_GPS_MAX_V_ACC_M              8.0F
 
 /*
  * The translational-acceleration correction for that error, differenced
@@ -259,7 +305,7 @@
  * minutes rather than white, so hardware may want it longer.
  *
  * The datum window averages that noise out of the GPS altitude of the boot
- * datum: 10 s is 50 fixes from the BN-880 at 5 Hz, ~0.4 m on white 3 m noise.
+ * datum: 10 s is 100 fixes from the BN-880 at 10 Hz, ~0.3 m on white 3 m noise.
  */
 #define CFG_BARO_OFFSET_TAU_S                100.0F
 #define CFG_BARO_OFFSET_DATUM_S              10.0F
@@ -394,11 +440,12 @@
  * outer P loop turns the angle error into the rate setpoint the rate PIDs above
  * already close on (guidance.c). Centre stick therefore means LEVEL rather than
  * "stop rotating", and the bank a pilot can reach - and so the vertical thrust
- * it costs - is bounded. Yaw stays a rate command; there is no attitude to
- * level to.
+ * it costs - is bounded. The yaw stick walks a heading target instead
+ * (altitude_control.c), which CFG_ANGLE_YAW_P below holds.
  *
- * Units: deg/s of rate demand per deg of angle error. Error is in DEGREES
- * because nav euler is (filter.c converts on the way out).
+ * Units: rad/s of rate demand per rad of attitude error, the same number as
+ * deg/s per deg. The error is the quaternion error in the body frame
+ * (attitude_control.c), which matches the Euler angle error for small angles.
  *
  * Swept on the host against the JSBSim tiltrotor at 100/200/400 Hz (the loop is
  * IMU-paced, so one rate proves nothing), driving the real pid.c and mixer.c
@@ -421,6 +468,23 @@
  */
 #define CFG_ANGLE_ROLL_P                     4.0F
 #define CFG_ANGLE_PITCH_P                    2.0F
+
+/*
+ * Heading hold, 1/s: a 1 s time constant. Slow on purpose. It only has to
+ * remove drift and bring the heading back after a disturbance, since a
+ * commanded turn is carried by the yaw-rate feedforward, and yaw acts through
+ * differential rotor tilt, the weakest axis. It also sets how much a combined
+ * error weights heading against tilt (ATTITUDE_YAW_WEIGHT, attitude_control.c).
+ */
+#define CFG_ANGLE_YAW_P                      1.0F
+
+/*
+ * How far the heading target may run ahead of the vehicle, in degrees. At
+ * CFG_ANGLE_YAW_P that is at most 0.52 rad/s of catch-up on top of the
+ * feedforward, which the yaw axis can deliver; a target allowed to run further
+ * would keep the vehicle turning after the stick centred.
+ */
+#define CFG_YAW_MAX_LEAD_DEG                 30.0F
 
 /*
  * Bank/pitch ceiling in angle mode, in degrees. Full stick commands exactly

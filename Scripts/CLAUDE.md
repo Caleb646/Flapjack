@@ -34,7 +34,7 @@ python3 Scripts/board.py sim --port /dev/ttyUSB0 --dry-run
 # SIL: emulate the CM7 in Renode instead of using a board (two terminals).
 # `renode` takes the place of `flash`. USART1 -> port 4000 (sim link: actuators,
 # telemetry, logs, shell), USART3 -> port 4001 (CRSF RC; without it the FC never
-# arms), USART2 -> port 4002 (NMEA GPS; optional - without it the FC just never
+# arms), USART2 -> port 4002 (UBX GPS; optional - without it the FC just never
 # sees a fix), and 4010/4011/4012 carry samples into the emulated IMU, mag and
 # baro, which the FC reads through its real drivers over emulated SPI.
 # All six wires default to the SIL sockets, so the bridge needs no flags at all.
@@ -45,6 +45,9 @@ python3 Scripts/board.py sim --port /dev/ttyUSB0 --dry-run
 python3 Scripts/board.py build -b flapjack-v1 -f r -D sim --single-core
 python3 Scripts/board.py renode -b flapjack-v1
 python3 Scripts/board.py sim
+
+# Fit the mag hard/soft-iron calibration from a logged tumble (prints the cfg.h constants)
+python3 Scripts/board.py magcal --port COM4 --seconds 90
 
 # Fly a scripted flight plan (exits 0 on pass, 1 on failed checks)
 python3 Scripts/board.py sim --plan Scripts/sim/plans/hover.yaml
@@ -79,20 +82,20 @@ Build artifacts land in `Build/<board>/<config>/` as `cm7.elf` and `cm4.elf`. CM
 
 ### Script roles
 
-`Scripts/` is the home for all of the project's Python tooling. `board.py` is the single CLI entry point (`python Scripts/board.py <cmd>`); it runs with `Scripts/` on `sys.path`, so the subpackages import as top-level (`proto`, `link`, `sim`, `gui`). Dependencies are pinned in the repo-root `pyproject.toml` (base + `[sim]`/`[gui]`/`[gen]` extras).
+`Scripts/` is the home for all of the project's Python tooling. `board.py` is the single CLI entry point (`python Scripts/board.py <cmd>`); it runs with `Scripts/` on `sys.path`, so the subpackages import as top-level (`proto`, `link`, `sim`, `gui`, `cal`). Dependencies are pinned in the repo-root `pyproject.toml` (base + `[sim]`/`[gui]`/`[gen]` extras).
 
-- **`board.py`** — single CLI entry point. Subcommands: `install`, `build`, `flash` (firmware); `gen` (regenerate proto + umsg, no toolchain/build); `renode` (boot the firmware under the Renode CM7 emulator); `sim` (JSBSim HIL bridge — remaining args are forwarded to it); `gui` (PyQt flight GUI). `sim`/`gui` imports are lazy so `build`/`flash` never require their heavy deps. `build` calls `install` automatically if the toolchain is missing.
-- **`renode/`** — Renode platform overlay (`flapjack_h7_cm7.repl`), machine script (`flapjack_sil.resc`) and the emulated sensor parts (`BMI323.cs`, `MMC5983.cs`, `BMP390.cs`, sharing `SamplePushListener.cs`) for the single-core CM7 SIL. Driven by `board.py renode`, which exposes USART1 as the sim link on port 4000, USART3 as the CRSF RC link on 4001, and USART2 as the NMEA GPS link on 4002. The three sensor models open their own sockets (4010/4011/4012) from their `port:` properties in the `.repl`; mag and baro share SPI5 behind an `SPIMultiplexer`.
+- **`board.py`** — single CLI entry point. Subcommands: `install`, `build`, `flash` (firmware); `gen` (regenerate proto + umsg, no toolchain/build); `renode` (boot the firmware under the Renode CM7 emulator); `sim` (JSBSim HIL bridge — remaining args are forwarded to it); `gui` (PyQt flight GUI); `magcal` (mag calibration fit). `sim`/`gui`/`magcal` imports are lazy so `build`/`flash` never require their heavy deps. `build` calls `install` automatically if the toolchain is missing.
+- **`renode/`** — Renode platform overlay (`flapjack_h7_cm7.repl`), machine script (`flapjack_sil.resc`) and the emulated sensor parts (`BMI323.cs`, `MMC5983.cs`, `BMP390.cs`, sharing `SamplePushListener.cs`) for the single-core CM7 SIL. Driven by `board.py renode`, which exposes USART1 as the sim link on port 4000, USART3 as the CRSF RC link on 4001, and USART2 as the UBX GPS link on 4002. The three sensor models open their own sockets (4010/4011/4012) from their `port:` properties in the `.repl`; mag and baro share SPI5 behind an `SPIMultiplexer`.
 - **`sil/`** — parallel Renode SIL on Linux servers with Docker: one container per flight, so every flight keeps the default ports. `remote.sh run|build|stop` is the entry point: each call snapshots this working tree, goes to the reachable server from the ssh aliases `flapjack-sil-primary`/`-secondary` with the most free flight slots, builds and flies there through `sil.sh` (sent along with every call), streams each flight's logs back into `Build/sil-runs/`, and leaves nothing behind, so several callers can share the servers. Exit 3 = none reachable or all full, fall back to a local `renode` + `sim`. Inside the container it is still `board.py renode` and `board.py sim`. See `sil/README.md`.
 - **`proto/`** — the single home for generated protobuf Python stubs (`flapjack_pb2.py`, `sim_pb2.py`), emitted here by `build -f g`; all tools import `from proto import …`.
 - **`link/`** — shared host-side link plumbing: `framing.py` (crc8/frame/deframe, mirrors `sim_link.c`) and `serial_io.py` (pyserial helpers).
-- **`sim/`** — the JSBSim HIL bridge (`bridge.py`), the CRSF encoder (`crsf.py`), the NMEA encoder
-  (`nmea.py`), the flight-plan loader (`plan.py`) with its plans in `sim/plans/*.yaml`, plus the
+- **`sim/`** — the JSBSim HIL bridge (`bridge.py`), the CRSF encoder (`crsf.py`), the UBX encoder
+  (`ubx.py`), the flight-plan loader (`plan.py`) with its plans in `sim/plans/*.yaml`, plus the
   `jsbsim/` models and the sensor systems vendored into `jsbsim/systems/`. See `sim/README.md`.
   **Nothing reaches the FC pre-decoded any more**, so the SIL exercises the real parse and
   driver paths instead of injecting values. RC arrives as CRSF on the RX UART (`--rc-port`, the
-  only RC path — without it the FC never arms) and GPS as NMEA on the GPS UART (`--gps-port`,
-  optional). IMU, mag and baro are pushed into emulated parts (`--imu-port`/`--mag-port`/
+  only RC path — without it the FC never arms) and GPS as UBX NAV-PVT on the GPS UART
+  (`--gps-port`, optional). IMU, mag and baro are pushed into emulated parts (`--imu-port`/`--mag-port`/
   `--baro-port`) and read back through the real `bmi323`, `mmc5983` and `bmp390` drivers over
   emulated SPI. The sim link itself is now FC→PC only, apart from the shell.
   **All six wires default to their SIL sockets** (4000/4001/4002 and 4010/4011/4012, see
@@ -113,6 +116,11 @@ Build artifacts land in `Build/<board>/<config>/` as `cm7.elf` and `cm4.elf`. CM
   the old one. The sim link is bidirectional: the GUI answers the feed with
   stick positions, which the bridge folds into the CRSF it is already sending. Arming is not
   among them - that stays with the bridge's own gesture.
+- **`cal/`** — `magcal.py`, behind `board.py magcal`: fits the mag hard/soft-iron calibration
+  (`CFG_MAG_HARD_IRON_UT` / `CFG_MAG_SOFT_IRON`) to a logged tumble, from a capture file or the
+  FC's debug UART. `board.py sim --tumble 60` against a build with `CFG_MAG_RAW_LOG_HZ` set makes
+  a SIL capture, and the fit recovers the bridge's own distortion model from it. See "Mag
+  calibration" in `Firmware/CLAUDE.md`.
 - **`utils.py`** — two helpers used by other scripts: `is_installed(binary)` (shutil.which) and `run_command(cmd, ...)` (subprocess, exits on failure).
 - **`stm32h747_dual_core.cfg`** — OpenOCD config for the dual-core STM32H747, used by `flash -b flapjack-v1`. Enables `DUAL_BANK` and `DUAL_CORE`, resets with the stock SYSRESETREQ (no NRST: `srst_only` times out on the H7 with the HLA ST-Link driver), flashes both CM7 and CM4 banks.
 - **`nucleo_h747zi.cfg`** — used by `flash -b nucleo-h747zi`. Sources `stm32h747_dual_core.cfg` and adds `reset_config srst_only srst_nogate connect_assert_srst` (connect under reset).

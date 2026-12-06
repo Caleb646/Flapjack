@@ -10,7 +10,7 @@ binary) debug UART:
                          ◄──Telemetry────────────  (validation + sensor loopback)
 
                          ──CRSF 0x16────────────►  FC RX UART  (USART3)
-                         ──NMEA GGA/RMC─────────►  FC GPS UART (USART2)
+                         ──UBX NAV-PVT──────────►  FC GPS UART (USART2)
 
                          ──accel, gyro──────────►  emulated BMI323  (tcp 4010) ─► SPI1
                          ──field────────────────►  emulated MMC5983 (tcp 4011) ─┐
@@ -18,7 +18,7 @@ binary) debug UART:
 ```
 
 **Nothing reaches the FC pre-decoded.** RC and GPS go down separate wires as real
-CRSF and real NMEA, exactly as the parts would drive them, so a SIL run exercises
+CRSF and real UBX, exactly as the parts would drive them, so a SIL run exercises
 the UART ISRs, the deframing, the checksums and the parsers. There used to be an
 `RcInput` sim-link message that wrote `g_Rx.channels` directly; it bypassed all
 of that and has been removed.
@@ -38,16 +38,24 @@ not reuse them.** The sim link is FC→PC only now, apart from the shell.
 
 - **PC → FC:** IMU (accel m/s², gyro deg/s) and mag (**gauss**) pushed at 400 Hz,
   baro (Pa, °C) at 50 Hz, each into its own emulated part; RC channels as CRSF
-  `0x16` frames on the RX UART; GPS as NMEA `GGA`/`RMC` on the GPS UART.
+  `0x16` frames on the RX UART; GPS as one UBX `NAV-PVT` per fix, 10 Hz, on the GPS UART.
 - **FC → PC:** per-servo tilt **angle** (rad) and per-motor **throttle** (0–1),
   plus a `Telemetry` frame (nav euler, armed, IMU sample count, RC link state,
   and the baro/GPS **loopback** described below).
 
 Mag is pushed in gauss, not as a unit vector, because the MMC5983 has a real
-±8 G full scale that `mmc5983.c` divides by — a unit vector would assert that
-Earth's field saturates the part. Nothing downstream depends on the magnitude
+±8 G full scale - a unit vector would assert that Earth's field saturates the
+part. The firmware publishes it in µT. Nothing downstream depends on the magnitude
 (Madgwick renormalises), but the scale is now a testable property rather than an
 assumption.
+
+The field is also distorted on the way out by a fixed airframe hard/soft-iron
+model (`MAG_HARD_IRON_G` / `MAG_SOFT_IRON`), whose exact inverse the sim build
+carries as its calibration, so the SIL flies the calibrated path. `--tumble 60`
+sweeps the synthesized attitude through every orientation before arming, which,
+on a build with `CFG_MAG_RAW_LOG_HZ` set, gives `board.py magcal` a capture with
+a known answer. The nav-vs-truth checks see that sweep too, so a tumble run's
+verdict says nothing about the plan.
 
 ### The sensor loopback
 
@@ -58,10 +66,10 @@ bridge asserts every echo matches something it actually sent:
 - **baro: bit-exact.** Both hops are IEEE 754 binary32, so a correct chain
   reproduces the sent value exactly — no tolerance, and under `--dry-run` the
   pressure is *swept* so a latched or stale value cannot pass by accident.
-- **GPS: within ~1.1 cm.** NMEA quantises the coordinate to 5 decimal places of a
-  minute (~1.9 cm), so the check compares against the post-quantisation value.
-  The tolerance is tight enough that narrowing the chain back to `float`
-  (~2.2e-6 deg at mid latitudes) fails.
+- **GPS: to the wire's own resolution.** NAV-PVT carries the coordinate as an
+  integer number of 1e-7 degrees (~1.1 cm), so the check compares against that
+  rounded value. The tolerance is tight enough that narrowing the chain back to
+  `float` (~2.2e-6 deg at mid latitudes) fails.
 
 This covers the whole chain — wire, driver, device, umsg publish — in one
 comparison. It is specifically the check that catches a parser which succeeds
@@ -154,9 +162,9 @@ the "no receiver" and "no fix" paths stay testable. Useful flags:
 | `--mag-rate` | 100 | magnetometer push rate (Hz). The emulated part raises drdy on every push, so this **is** the FC's mag interrupt rate — it matches the 100 Hz `mmc5983.c` programs, and pushing faster models a part the board does not have |
 | `--baro-port` | `socket://localhost:4012` | socket carrying Pa/°C to the emulated BMP390. **The only baro path** |
 | `--baro-rate` | 50 | barometer push rate (Hz), matching the ODR `bmp390.c` programs; also the FC's baro interrupt rate. 0 disables baro |
-| `--gps-port` | `socket://localhost:4002` | port carrying NMEA to the FC's GPS UART. **The only GPS path** |
-| `--gps-baud` | 9600 | matches `GPS_BAUD_RATE`; ignored for a `socket://` URL. On a real port, 10 Hz GGA + RMC exceeds 9600 baud, so pass `--gps-rate 5` or lower |
-| `--gps-rate` | 10 | fix rate (Hz). GGA and RMC go out half a period apart — the driver holds one sentence, so a burst would lose the first |
+| `--gps-port` | `socket://localhost:4002` | port carrying UBX NAV-PVT to the FC's GPS UART. **The only GPS path** |
+| `--gps-baud` | 38400 | matches `GPS_BAUD_RATE`; ignored for a `socket://` URL. A 100-byte NAV-PVT at 10 Hz is more than 9600 baud carries |
+| `--gps-rate` | 10 | fix rate (Hz), one NAV-PVT per fix: the rate `drivers/gps/gps.c` configures the BN-880 to. Keep the two equal - KnownIssues §1.24 is what a mismatch hid |
 | `--plan` | (none) | YAML flight plan to fly once armed |
 | `--rc-stop` | (none) | stop sending CRSF after N seconds, imitating a receiver failsafe |
 | `--hold-until-armed` | on | freeze the FDM at its IC until the FC arms |
@@ -303,11 +311,11 @@ record the spread in a comment — the treatment `ATTITUDE_SETTLE_PKPK_DEG` in
   the firmware's deframer, CRC, channel unpack and tick→µs mapping against the spec,
   and asserts a golden frame produced by `Scripts/sim/crsf.py` byte for byte, so the
   encoder here and the decoder there cannot drift apart.
-- **The NMEA path is too.** `Tests/UnitTest/test_gps.c` does the same job for GPS
-  against golden sentences from `Scripts/sim/nmea.py`: the byte assembler
-  (resync, partial sentences, one-byte-at-a-time delivery), the coordinate and
-  knots→m/s conversions, checksum rejection, and that a void RMC or a
-  `fix_quality` 0 GGA is **not** reported as a fix.
+- **The UBX path is too.** `Tests/UnitTest/test_gps.c` does the same job for GPS
+  against golden frames from `Scripts/sim/ubx.py`: the byte assembler (resync,
+  partial frames, one-byte-at-a-time delivery), the NAV-PVT decode and its unit
+  conversions, checksum rejection, and that a frame without `gnssFixOK` is **not**
+  reported as a fix.
 - **The sensor models come from JSBSim.** `SensorBaro.xml` and `SensorGps.xml` are
   vendored into `jsbsim/systems/` from the JSBSim distribution and included by
   `tiltrotor.xml`. Their `<noise>`/`<bias>`/`<drift_rate>` terms are **on**.
