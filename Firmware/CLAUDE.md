@@ -27,7 +27,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
-| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_rate_gyro_t` (first), `umsg_sensors_imu_t` |
+| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_rate_gyro_t` (first, PT1-filtered), `umsg_sensors_imu_t` |
 | **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per NMEA sentence, 10 ms timeout | - | `umsg_sensors_gps_t` |
@@ -324,7 +324,7 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 
 | Header | Struct | Key fields |
 |---|---|---|
-| `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, rate-loop filtered; pass-through today) |
+| `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, through a `CFG_GYRO_LPF_HZ` PT1, 150 Hz) |
 | `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s, unfiltered), `accel[3]` (m/s²), `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (normalised) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |

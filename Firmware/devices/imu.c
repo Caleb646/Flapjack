@@ -67,7 +67,6 @@ eSTATUS_t Imu_Update (Imu_t* pSensor) {
 
     // TODO: apply low-pass filtering (common/filter.h). Pass-through for now.
     pSensor->accelFiltered = pSensor->data.accel;
-    pSensor->gyroFiltered  = pSensor->data.gyro;
     pSensor->usLastUpdate  = GetMicroseconds ();
 
     return eSTATUS_SUCCESS;

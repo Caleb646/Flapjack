@@ -15,7 +15,6 @@ typedef struct {
     eSensorAlign_t align;
     ImuData_t data;
     Vec3f accelFiltered;
-    Vec3f gyroFiltered;
     uint32_t usLastUpdate;
 } Imu_t;
 

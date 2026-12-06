@@ -375,12 +375,20 @@
  * 60 Hz takes most of the available noise rejection while leaving the phase
  * budget mostly intact; going lower needs a model that can price the cost.
  *
- * The SIL cannot show any of this. Scripts/sim/jsbsim/systems models baro and
- * GPS noise but there is no IMU noise model at all, so the emulated gyro arrives
- * clean and the filter has nothing to remove. Re-tune against a real gyro's
- * noise spectrum on the bench.
+ * The SIL's gyro noise (Scripts/sim/jsbsim/systems/SensorGyro.xml) is white and
+ * representative, so it shows the filter working but not where the cutoff
+ * belongs. Re-tune against a real gyro's noise spectrum on the bench.
  */
 #define CFG_PID_DTERM_LPF_HZ                 60.0F
+/*
+ * PT1 on rate.gyro only (tasks/imu/imu_task.c); Nav's sensors.imu stays
+ * wideband. It sits ahead of P and I, which the D-term filter above leaves raw
+ * on purpose, so it is set well above 60 Hz: 1.9 deg of lag at 5 Hz. Its job is
+ * the noise on P, not the D filter's job a second time. No notch: at an 800 Hz
+ * sample rate most prop noise is above Nyquist (ControlResearch section 2.4).
+ * Same caveat as the D cutoff: re-tune against a bench gyro spectrum.
+ */
+#define CFG_GYRO_LPF_HZ                      150.0F
 /*
  * Angle mode. The roll and pitch sticks command a BANK ANGLE, not a rate: an
  * outer P loop turns the angle error into the rate setpoint the rate PIDs above

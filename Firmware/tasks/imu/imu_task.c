@@ -1,5 +1,7 @@
 #include "tasks/imu/imu_task.h"
 
+#include "common/filter.h"
+
 #include "devices/imu.h"
 
 #include "drivers/device.h"
@@ -39,6 +41,10 @@ STATIC_ASSERT (IMU_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIO
 #define IMU_DRDY_TIMEOUT_MS 3U
 
 static Imu_t s_imu;
+
+/* rate.gyro's conditioning, here rather than in devices/imu.c so dt comes from
+ * the data-ready stamps instead of the read times. */
+static LowPassFilter_t s_gyroLpf[3];
 
 /* Taken at the data-ready edge rather than after the SPI read, so neither the
  * task's wake latency nor the read itself lands in the sample time. */
@@ -86,6 +92,12 @@ void Imu_Task (void* args) {
      */
     umsg_sensors_imu_status_t status = { 0 };
 
+    for (uint32_t i = 0; i < 3U; ++i) {
+        s_gyroLpf[i].cfg.cutoffHz = CFG_GYRO_LPF_HZ;
+        LowPassFilter_Init (&s_gyroLpf[i]);
+    }
+    uint32_t usPrevSample = 0U;
+
     while (true) {
 
         bool const woken = ulTaskNotifyTake (pdTRUE, pdMS_TO_TICKS (IMU_DRDY_TIMEOUT_MS)) != 0U;
@@ -93,12 +105,18 @@ void Imu_Task (void* args) {
         if (STATUS_OK (Imu_Update (&s_imu))) {
             /* The timeout path has no edge to point at, so it stamps the read. */
             uint32_t const usSample = woken ? s_usDataReady : s_imu.usLastUpdate;
+            /* The first interval is measured from boot; the filter seeds from
+             * that sample instead of using it. */
+            float const dt = (float)(usSample - usPrevSample) * 1.0e-6F;
+            usPrevSample   = usSample;
 
             /* Rate loop first: Control sits above this task, so it runs the
              * moment this publish lands, before Nav's copy goes out. */
             umsg_rate_gyro_t rate = {
                 .timestamp_us = usSample,
-                .xyz_dps      = { s_imu.gyroFiltered.x, s_imu.gyroFiltered.y, s_imu.gyroFiltered.z },
+                .xyz_dps      = { LowPassFilter_Update (&s_gyroLpf[0], s_imu.data.gyro.x, dt),
+                                  LowPassFilter_Update (&s_gyroLpf[1], s_imu.data.gyro.y, dt),
+                                  LowPassFilter_Update (&s_gyroLpf[2], s_imu.data.gyro.z, dt) },
             };
             umsg_rate_gyro_publish (&rate);
 
