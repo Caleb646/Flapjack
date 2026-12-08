@@ -1,0 +1,149 @@
+---
+name: flapjack-bench
+description: How to work with the real flapjack-v1 board on the bench - the safety rules for arming and flashing, driving the FC over the debug-UART shell (arm, disarm, set_pid, crash_report), and seeing inside the running CM7 over the ST-Link without halting it (live variable reads, RAM buffer dumps, CPU profiling by halt sampling). Use for any test that powers, flashes, arms or spins motors/servos on hardware, for "the board went quiet / won't arm / motor won't spin / motor shakes", and before writing a bench script. For build/flash command syntax use flapjack-tooling; for SIL-only bugs use flapjack-sil-debugging.
+---
+
+# Working with the flapjack-v1 bench
+
+Command syntax lives in **flapjack-tooling**. This skill covers method: what is safe, how to
+see inside the running board, and what the symptoms seen so far actually meant.
+
+## Rules that are not negotiable
+
+- **Never arm unless the user asked for that specific arm in the current turn.** An earlier
+  approval does not carry over. Before the first spin of a session, confirm that the props are
+  off. Debug without arming wherever you can (code, disarmed captures, SWD reads, SIL), and when
+  an arm would settle a question, say so and ask.
+- **Give a command summary before running anything, and a heads-up before every flash** (the
+  user may need to power the board).
+- **Every arm script must guarantee the disarm.** Send it on every exit path, after a bounded
+  hold (8-15 s). A script that arms and then crashes leaves a live motor behind.
+- **A reset re-runs the IMU's offset calibration, which needs the vehicle completely still.**
+  Before a reset (`openocd ... -c "reset run"`, a flash, or a power cycle), ask the user to keep
+  it still. Then check the gyro bias (below) before arming. To clear a RAM capture counter, write
+  it over SWD (`mww`) instead of resetting.
+- **Bench orientation:** only about 25 deg of tilt, never inverted (see the bench-tilt memory).
+
+## The hardware
+
+| What | Where |
+|---|---|
+| Debug UART | COM4, CP210x, 460800 8N1. Log lines are `<{json}>`. The shell rides the same wire |
+| ST-Link | STLINK-V3 (its VCP is COM3, unused). OpenOCD with `Scripts/stm32h747_dual_core.cfg` |
+| Motors | DShot bit-banged on PH6 (M1, the left ESC) and PH9 (M2): TIM6 paces DMA into GPIOH BSRR. Buffer `g_DShotBB` in SRAM4 (0x38000000) |
+| Servos | PA0 (TIM5, servo 1) and PC6 (TIM8 CH1, servo 2) |
+| RC | CRSF on USART3. The GUI's stick panel only reaches the SIL bridge, never the board |
+
+"Access is denied" on COM4 means something else has the port open, usually `board.py gui`.
+Don't kill it; ask the user to disconnect. OpenOCD and COM4 can be used at the same time.
+
+## Talking to the FC: the shell
+
+Frames are `link.framing.frame(6, Command.SerializeToString())`, with `Command` from
+`proto.flapjack_pb2`. Run from the repo root with `Scripts` on `sys.path` and the venv Python:
+
+```python
+import sys; sys.path.insert(0, 'Scripts')
+from proto import flapjack_pb2
+from link.framing import frame
+def arm_frame(arm):
+    c = flapjack_pb2.Command(); c.arm_disarm.arm = arm
+    return frame(6, c.SerializeToString())
+def set_pid_frame(axis, gain, value):   # flapjack_pb2.ROLL/PITCH/YAW, KP/KI/KD/INTEGRAL_LIMIT
+    c = flapjack_pb2.Command(); c.set_pid.axis = axis; c.set_pid.gain = gain; c.set_pid.value = value
+    return frame(6, c.SerializeToString())
+```
+
+- **Arming is a one-shot request, and the gate usually refuses it at first.** `mission.c` wants
+  roll, pitch and yaw all within 1 deg for 3 s. Heading converges slowly, so expect about
+  45-60 s after boot. It logs `arm blocked - <reason>` **only when the reason changes**, so one
+  line can stand for minutes of refusals. Re-send the arm every 10 s until `Motors armed`
+  appears, then hold, then disarm.
+- **`set_pid` changes live gains in RAM only.** A reset brings back the `cfg.h` values. Each one
+  is acknowledged as `Shell: set pid axis=A gain=G value=V e-6`.
+- **`crash_report`** re-logs the crash record held since power-on.
+
+**Zeroing roll/pitch/yaw P, I and D is the open-loop test.** It holds both motors at a constant
+idle (`CFG_MIXER_IDLE_THROTTLE`) with no feedback. A motor that is smooth there and shakes
+closed-loop is a control problem, not an ESC or motor one. Raising one gain back at a time
+isolates the term.
+
+## Seeing inside the running board over SWD
+
+Attaching does not halt or reset the CM7. `read_memory` works on a running target:
+
+```
+openocd -f Scripts/stm32h747_dual_core.cfg -c init -c "targets stm32h7x.cpu0" \
+        -c 'echo "V [read_memory 0xADDR 32 N]"' -c exit
+```
+
+- **Symbol addresses:** `Tools/msys/mingw64/bin/arm-none-eabi-nm.exe -S <elf> | grep -w sym`.
+  Statics show up too (`b`/`d`). Use the ELF that was **actually flashed** (Debug and Release
+  differ), and redo the lookup after every rebuild.
+- **Struct layouts:** Release builds have no `-g`, so gdb's `ptype` has nothing to work with.
+  Read the struct in the source and find fields by their shape: a unit quaternion is 4 floats
+  with norm 1, timestamps grow by about 1250 per 800 Hz sample.
+- **Bulk reads:** `dump_image <C:/path/file.bin> 0xADDR 0xLEN`. OpenOCD is a native Windows
+  program, so give it `C:/...` paths, not `/c/...`. It moves about 120 KiB/s.
+- **Torn reads:** a buffer the CPU rewrites at 800 Hz (the DShot buffer, the mixer outputs) can
+  change in the middle of a read. Words the code cannot produce, or bit timings that fit no
+  frame, mean a torn read. Halt briefly (`halt`, read, `resume`) when it has to be exact.
+- **Writes:** `mww 0xADDR value` writes to a running target. Use it to reset a capture counter
+  without a reboot.
+- `hla does not support multicore debugging` is a harmless warning. Only cpu0 (the CM7) matters,
+  since the CM4 runs no tasks.
+
+### Useful reads
+
+- **Gyro bias, before any arm:** average about 20 reads of `s_Control.gyro.xyz_dps`
+  (`Control_t` in `tasks/control/control.c`; the gyro follows 4 handles and `usLastUpdateTime`).
+  At rest it should be within about 0.1 deg/s. One case read **-3.7 deg/s** on z after a reset
+  while the vehicle was being moved. The estimate then drifted 3.7 deg/s and the arm gate (rightly)
+  never opened.
+- **Attitude and settle state:** `s_Mission` (`lastNav.quat`, `settleEuler`, `usSettleSince`).
+- **What the ESC receives:** decode `g_DShotBB.buffer`. There are 144 words, 8 samples per
+  bit; a sample's set bit is `pin`, its reset bit is `pin << 16`; 6 of 8 high = 1, 3 of 8
+  high = 0. Then check the DShot checksum per pin.
+
+### CPU profiling by halt sampling
+
+When the board goes quiet without crashing, sample which task is running. Repeat about 120
+times: `halt`, read the task name from `pxCurrentTCB` (name at offset 0x34), `resume`,
+`sleep 23`. The share of `IDLE` is the headroom. Resolve `pc` with
+`arm-none-eabi-addr2line -f -s -e <elf>` to see which function is hot.
+
+### High-rate capture (more than the UART can carry)
+
+The UART can't carry 800 Hz data. Add a **temporary** static buffer in the loop of interest,
+filled while armed (back the file up to `Build/` first and mark it `TEMPORARY DIAGNOSTIC -
+remove`). After the disarm, `dump_image` it and analyse it with numpy. 4096 samples of
+{timestamp, 3 gyro, 3 PID outputs} is 112 KiB, which fits easily in RAM_D1. Restore the file
+and rebuild before anything is committed, then check the symbol is gone from the ELF.
+
+## Build choice
+
+**Debug is fine for armed work** (on main since 3426bc0, 2026-12-07). The CM7 runs at 400 MHz
+from PLL1 with the I-cache on, and Debug builds at `-Og`. Disarmed it idles at 89%. At `-O0`
+it idled at 83% disarmed and 76% armed (props off, 240 samples), and the disarm landed at once.
+
+Before that, the Debug build (`-O0`, 64 MHz HSI, no caches) was about 20% idle disarmed and
+saturated the CPU when armed (first row below). If an armed board goes quiet again,
+halt-sample before suspecting anything else. Halting distorts the heartbeat while you sample:
+rates drop to 540-730 Hz and GPS can report a lost fix. Read the heartbeat before or after
+sampling, never during.
+
+Release (`-f r` on both build and flash) is still the image to use when its timing has to
+match the SIL, which flies Release.
+
+## What symptoms have meant
+
+| Symptom | What it was |
+|---|---|
+| Log stops mid-line on arm, no heartbeats, disarm ignored, empty crash report | CPU starvation (the 64 MHz `-O0` Debug build, before a5775f4). Nothing faulted, so nothing was recorded. Halt-sample to confirm |
+| ESC plays its arm tone, motor never spins | The arm frame is all zeros and survives anything. Throttle frames were corrupt (both motors' packets OR'd onto every pin, fixed in 5377767). Decode the live buffer |
+| Motor shakes violently once armed, smooth open-loop | Rate-loop D term exciting a ~47 Hz structural mode of the bench setup. Roll/pitch D halved in 3154443 |
+| `arm blocked - attitude estimate still settling` for minutes | Bad boot gyro offset (vehicle moved during calibration) or the vehicle being handled. Check the bias |
+| `GPS fix lost` repeating | Usually the vehicle or antenna being moved |
+
+The SIL never exercises DShot, CPU time, structural modes or real sensor calibration, so a
+clean SIL run says nothing about any of these. Bench-check them.
