@@ -10,16 +10,16 @@
  *
  *      h = (T0 / L) * (1 - (P/P0)^(1/5.255))
  *
- * referencePa/referenceTempC are the DATUM - the pressure and temperature
- * measured where altitude should read zero - so the result is height above that
+ * referencePa and referenceTempC are the DATUM: the pressure and temperature
+ * measured where altitude should read zero. The result is height above that
  * point. Pass 101325 / 15.0 to get ISA pressure altitude instead.
  *
  * The familiar "44330" constant is not a constant at all: 288.15 K / 0.0065 K/m
- * IS 44330, i.e. the sea-level special case of T0/L. Using it at a datum that
+ * IS 44330, the sea-level special case of T0/L. Using it at a datum that
  * is not at sea level leaves a pure SCALE error, because the air column being
  * measured is colder and therefore denser than the formula assumes. Substituting
- * the measured datum temperature removes it exactly - verified to below a
- * millimetre from 0 to 2000 m of field elevation, where the fixed constant was
+ * the measured datum temperature removes it exactly. That was verified to below
+ * a millimetre from 0 to 2000 m of field elevation, where the fixed constant was
  * over-reading by up to 4.7 %.
  *
  * THE TRADE THIS MAKES. Accuracy now depends on the temperature reading instead
@@ -34,9 +34,9 @@
  * So this is a clear win at altitude and a WASH near sea level, and it becomes a
  * net loss if the temperature is off by more than the right-hand column. That
  * matters because a barometer reports its own DIE temperature, not ambient, and
- * a part sitting in a warm enclosure reads high. Two things keep it honest here:
- * the datum is taken at boot, when the board is closest to ambient, and the SIL
- * cannot see this failure at all (JSBSim reports true air temperature), so do
+ * a part sitting in a warm enclosure reads high. Two things follow. The datum is
+ * taken at boot, when the board is closest to ambient. And the SIL cannot see
+ * this failure at all, because JSBSim reports the true air temperature, so do
  * not read a clean SIL result as evidence the sensor is good enough.
  */
 float Baro_PressureToAltitude (float pressurePa, float referencePa, float referenceTempC) {

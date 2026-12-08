@@ -50,7 +50,7 @@ void Uart_IrqHandler (uart_id_t id) {
     Uart_t* pUart = Uart_GetById (id);
     if (pUart) {
         USART_TypeDef* pInstance = pUart->hardware.pInstance;
-        /* while, not if: with cfg.rxFifo set, several bytes can be waiting. */
+        /* A while, not an if, because with cfg.rxFifo set several bytes can be waiting. */
         while (__HAL_UART_GET_FLAG (&pUart->handle, UART_FLAG_RXNE) != RESET && pUart->rxCallback) {
             uint8_t data = (uint8_t)(pInstance->RDR);
             pUart->rxCallback (&data, 1U);
@@ -58,9 +58,9 @@ void Uart_IrqHandler (uart_id_t id) {
         /*
          * HAL treats an overrun as a blocking error: HAL_UART_IRQHandler clears
          * RXNEIE and nothing re-enables it, so one late byte used to silence the
-         * port until reboot - on the RC link, a lost link that never recovers.
-         * Clearing it first keeps HAL off that path; the dropped byte costs one
-         * frame its CRC. RDR was just read, so another overrun needs two more
+         * port until reboot. On the RC link, that was a lost link that never
+         * recovered. Clearing the flag first keeps HAL off that path, and the
+         * dropped byte costs one frame its CRC. RDR was just read, so another overrun needs two more
          * byte-times, far longer than HAL takes to sample the flags.
          */
         if (pUart->rxCallback && __HAL_UART_GET_FLAG (&pUart->handle, UART_FLAG_ORE) != RESET) {

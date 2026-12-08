@@ -35,14 +35,14 @@ typedef struct {
     uint32_t channels[RC_MAX_CHANNELS];
     UartPort_t port;
     // Timestamp of the last frame that decoded cleanly, and whether one has ever
-    // arrived - so a freshly booted FC reads as link-DOWN rather than link-up.
+    // arrived. haveFrame makes a freshly booted FC read as link-DOWN, not link-up.
     uint32_t usLastFrameTime;
     bool haveFrame;
     /*
-     * volatile: written by Rc_Task inside Rx_Update and read by other tasks
-     * through Rx_IsLinkUp() - SimTelemetry_Task does exactly that. Same core, so
-     * a context switch already orders the accesses; this is belt and braces on a
-     * flag whose whole purpose is to be polled from elsewhere.
+     * volatile because Rc_Task writes it inside Rx_Update and other tasks, such
+     * as SimTelemetry_Task, read it through Rx_IsLinkUp(). Both run on the same
+     * core, so a context switch already orders the accesses. volatile is extra
+     * insurance on a flag whose whole purpose is to be polled from elsewhere.
      */
     bool volatile linkUp;
 } Rx_t;
@@ -60,11 +60,10 @@ static inline uint32_t const* Rx_GetChannels (void) {
 }
 
 /*
- * True while RC frames are still arriving. Reporting only - nothing acts on it
- * yet, so a lost link leaves the vehicle flying its last commanded rates. The
- * channels themselves are NOT scrubbed when this goes false; deciding what a
- * failsafe should actually do is a separate piece of work, and a controlled
- * descent needs an altitude estimate the navigation filter does not produce.
+ * True while RC frames are still arriving. It is only reported. Nothing acts on
+ * it yet, so a lost link leaves the vehicle flying its last stick commands. The
+ * channels themselves are NOT scrubbed when this goes false. Deciding what a
+ * failsafe should actually do is a separate piece of work.
  */
 static inline bool Rx_IsLinkUp (void) {
     return g_Rx.linkUp;

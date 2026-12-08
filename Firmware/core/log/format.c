@@ -137,8 +137,8 @@ void tfp_format (void* putp, putcf putf, char const* fmt, va_list va) {
                 ch = a2i (ch, &fmt, 10, &w);
             }
             /*
-             * Required, not optional: arm-none-eabi makes uint32_t an unsigned
-             * long, so PRIu32 is "lu". Without this, "%lu" prints a literal 'u'
+             * This is required, not optional. arm-none-eabi makes uint32_t an
+             * unsigned long, so PRIu32 is "lu". Without this, "%lu" prints a literal 'u'
              * and leaves its argument on the va_list for the next specifier.
              */
             if (ch == 'l') {

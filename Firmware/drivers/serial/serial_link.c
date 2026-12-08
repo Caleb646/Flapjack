@@ -15,7 +15,7 @@
 
 #include <string.h>
 
-/* One baud for every build - the board owns it. It used to be overridden under
+/* One baud rate for every build, owned by the board. It used to be overridden under
  * SIM_HIL, which meant the same number lived in two places and could drift. */
 #define SERIAL_LINK_BAUD BRD_GET_BAUD_RATE (SERIAL_LINK)
 
@@ -27,7 +27,7 @@
 
 /*
  * Text is written in small chunks, releasing the TX mutex between each one.
- * This is the bound on how long a log line can make an actuator frame wait:
+ * The chunk size bounds how long a log line can make an actuator frame wait:
  * draining a full 2 KB block under the mutex would block the control task for
  * ~44 ms at 460800. 32 bytes is ~0.7 ms, inside the 1.25 ms control
  * period at 800 Hz.
@@ -48,7 +48,8 @@ static RingBuff s_textRing;
 static SerialLink_Handler_t s_handlers[SERIAL_LINK_MAX_MSG_ID];
 static volatile uint32_t s_droppedBytes;
 
-/* CRC8 (poly 0x07, init 0x00) over (msg_id, len, payload). Mirrors the PC. */
+/* CRC-8 (polynomial 0x07, initial value 0) over msg_id, len and payload. It
+ * matches the CRC on the PC side. */
 static uint8_t SerialCrc8 (uint8_t const* pData, uint32_t len) {
     uint8_t crc = 0U;
     for (uint32_t i = 0; i < len; ++i) {
@@ -95,13 +96,14 @@ eSTATUS_t SerialLink_Init (void) {
     s_textMutex = xSemaphoreCreateMutex ();
     s_txMutex   = xSemaphoreCreateMutex ();
 
-    /* Undo the BASEPRI mask the three creates above leave behind - see the
-     * comment in Spi_InitSystem() for why a pre-scheduler critical section
-     * never unmasks on exit. This function only survived without it by running
-     * after the last pre-scheduler HAL_Delay; that is not a property worth
-     * depending on, since the next thing added to main() can silently break it.
-     * Before the check below, so a failed create still returns with interrupts
-     * on and CriticalErrorHandler() can use the tick. */
+    /* Undo the BASEPRI mask that the three creates above leave behind. See the
+     * comment in Spi_InitSystem() for why a critical section taken before the
+     * scheduler starts never unmasks on exit. This function only survived
+     * without it by running after the last pre-scheduler HAL_Delay. That is not
+     * a property worth depending on, since the next thing added to main() can
+     * silently break it. It comes before the check below so that a failed
+     * create still returns with interrupts on, and CriticalErrorHandler() can
+     * use the tick. */
     portENABLE_INTERRUPTS ();
 
     if (!s_rxStream || !s_textMutex || !s_txMutex) {
@@ -150,10 +152,10 @@ void SerialLink_SendText (uint8_t const* pData, uint32_t len) {
     }
 
     /*
-     * Timeout 0: a logging task must never block on the link. A large write
-     * (LoggerWriteToSinks can hand us a full 4 KB linear block) is why this is
-     * a mutex rather than a critical section - masking interrupts that long
-     * would overrun the UART RX, which has no FIFO.
+     * The timeout is 0 because a logging task must never block on the link.
+     * This is a mutex rather than a critical section because a write can be
+     * large (LoggerWriteToSinks can hand us a full 4 KB linear block). Masking
+     * interrupts that long would overrun the UART RX, which has no FIFO.
      */
     if (xSemaphoreTake (s_textMutex, 0U) != pdTRUE) {
         s_droppedBytes += len;
@@ -242,12 +244,12 @@ static bool SerialLink_DrainTextChunk (bool lock) {
 
 /*
  * Blocks until there is buffered log text, then writes it out. Frames do NOT
- * come through here - they are written synchronously by their producer (see
+ * come through here. Their producer writes them synchronously (see
  * SerialLink_SendFrame), so this path only ever carries traffic that can
  * afford to wait.
  *
- * MUST NOT LOG. The logger feeds the ring this drains, so a LOG_* from here is
- * a self-deadlock - the same discipline as vApplicationStackOverflowHook.
+ * MUST NOT LOG. The logger feeds the ring this drains, so a LOG_* from here
+ * deadlocks on itself. vApplicationStackOverflowHook follows the same rule.
  */
 void SerialLink_TxUpdate (void) {
 
@@ -271,8 +273,8 @@ void SerialLink_TxUpdate (void) {
 /*
  * Panic path: flush synchronously so a halt does not swallow the diagnosis that
  * explains it. Overrides the weak no-op in core_shared.c, which lets core/ stay
- * free of any dependency on drivers/. Frames need no flush - they were already
- * written synchronously.
+ * free of any dependency on drivers/. Frames need no flush, because they were
+ * already written synchronously.
  */
 void CriticalErrorFlushHook (void) {
 
@@ -285,8 +287,8 @@ void CriticalErrorFlushHook (void) {
 typedef enum { ST_MAGIC0, ST_MAGIC1, ST_ID, ST_LEN, ST_PAYLOAD, ST_CRC } RxState_t;
 
 /*
- * Deframer state. File scope rather than local because the loop that drives it
- * lives in tasks/serial_link/ now; there is exactly one consumer of the RX
+ * Deframer state. It is at file scope rather than local because the loop that
+ * drives it lives in tasks/serial_link/. There is exactly one consumer of the RX
  * stream, so a single instance is correct.
  */
 static RxState_t s_rxState = ST_MAGIC0;

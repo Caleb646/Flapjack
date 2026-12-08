@@ -8,17 +8,18 @@
 #include <stdint.h>
 
 /*
- * First-order (PT1) low-pass, parameterised by CUTOFF rather than by a fixed
- * coefficient.
+ * A first-order (PT1) low-pass filter, set by its CUTOFF frequency rather than
+ * by a fixed coefficient.
  *
- * The obvious form - y += alpha * (x - y) with a constant alpha, which is what
- * this struct used to hold - pins the corner to the SAMPLE RATE:
- * f_c = alpha / (2*pi*dt*(1 - alpha)). Every loop here is sensor-paced rather
- * than fixed; the rate PID follows the IMU and the same build has been measured
- * between 250 and 366 Hz depending only on host load in the SIL. A constant
- * alpha would let the corner wander with that, which is the same class of bug
- * a hard-coded loop period invites. Taking dt
- * per call and deriving alpha from it keeps the corner where it was configured.
+ * The obvious form is y += alpha * (x - y) with a constant alpha, which is what
+ * this struct used to hold. That ties the corner frequency to the SAMPLE RATE:
+ * f_c = alpha / (2*pi*dt*(1 - alpha)). Every loop here is paced by its sensor
+ * rather than by a fixed clock. The rate PID follows the IMU, and in the SIL the
+ * same build has been measured running anywhere from 250 to 366 Hz, depending
+ * only on host load. A constant alpha would let the corner wander with that
+ * rate, which is the same class of bug a hard-coded loop period invites. Taking
+ * dt on every call and deriving alpha from it keeps the corner where it was
+ * configured.
  *
  * cutoffHz <= 0 disables the filter and Update passes its input straight
  * through, so a configured 0 means "no filtering" rather than "filter
@@ -26,7 +27,7 @@
  */
 typedef struct {
     struct {
-        float cutoffHz; // -3 dB corner, Hz. <= 0 disables (pass-through).
+        float cutoffHz; // -3 dB corner in Hz. A value <= 0 disables the filter (pass-through).
     } cfg;
     float state;
     bool  hasState;
@@ -36,22 +37,22 @@ typedef struct {
  * Vertical estimator: a third-order complementary filter fusing baro-derived
  * altitude with the vertical acceleration recovered from the IMU.
  *
- * Baro alone is quiet in the long run but laggy and metre-noisy sample to
- * sample; integrated accel is smooth and instantaneous but drifts without
- * bound. So predict from accel at the IMU rate, and correct towards the baro at
- * the (much slower) baro rate - which is why predict and correct are separate
- * calls rather than one update: they are driven by different sensors arriving
- * on different clocks, 800 Hz against ~50 Hz.
+ * Baro alone is steady in the long run, but it lags and is noisy by about a
+ * metre from one sample to the next. Integrated accel is smooth and immediate,
+ * but it drifts without bound. So the filter predicts from accel at the IMU
+ * rate and corrects towards the baro at the much slower baro rate. That is why
+ * predict and correct are separate calls rather than one update: different
+ * sensors drive them, arriving on different clocks (800 Hz against ~50 Hz).
  *
  * The third state is the accelerometer's vertical bias. Without it a constant
- * offset of even 0.05 m/s^2 - well inside a good part's spec - integrates into
+ * offset of even 0.05 m/s^2, well inside a good part's spec, integrates into
  * a standing velocity error that the altitude correction can only fight, never
  * cancel, leaving a permanent climb-rate bias. Estimating it costs one gain and
  * one float.
  *
  * Sign convention: alt and vz are UP-positive metres and metres/second, because
- * that is what an altitude reads like. NED down-positive is the publish
- * boundary's problem (nav.c negates), not this filter's.
+ * that is what an altitude reads like. Converting to NED's down-positive
+ * convention happens where nav.c publishes (it negates), not in this filter.
  */
 typedef struct {
     struct {
@@ -68,16 +69,17 @@ typedef struct {
 /*
  * The baro's slow offset, estimated against GPS altitude, for nav to subtract
  * before AltitudeFilter_Correct. Baro is precise over seconds but drifts over
- * minutes with weather and temperature; GPS altitude does not drift, but is
- * metres noisy. A low-pass of their difference with a long time constant keeps
- * the GPS's accuracy without letting its noise through: in the SIL, 3 m of
- * GGA noise becomes ~0.07 m of offset noise at tau = 100 s. The cost is lag on
- * drift: a steady drift is tracked rate * tau behind.
+ * minutes with weather and temperature. GPS altitude does not drift, but it is
+ * noisy by metres. A low-pass of their difference with a long time constant
+ * keeps the GPS's accuracy without letting its noise through. In the SIL, 3 m
+ * of GPS altitude noise becomes ~0.07 m of offset noise at tau = 100 s. The cost is lag:
+ * a steady drift is tracked rate * tau behind.
  *
- * GPS reports MSL and nav reports height above the boot baro datum, so the
- * GPS altitude of that datum comes first, averaged over the datum window. One
- * fix carries the receiver's full altitude noise, and the offset would then
- * walk nav's altitude by that much. No offset is estimated until it is set.
+ * GPS reports MSL altitude, and nav reports height above the boot baro datum.
+ * So the first step is the GPS altitude of that datum, averaged over the datum
+ * window. A single fix carries the receiver's full altitude noise, and the
+ * offset would then shift nav's altitude by that much. No offset is estimated
+ * until the datum is set.
  *
  * navAlt is the filter's own altitude, which already has this offset taken
  * out. The update therefore integrates the remaining error (navAlt against
@@ -102,31 +104,31 @@ typedef struct {
  * AltitudeFilter, one axis each for North and East, fusing GPS with the
  * horizontal acceleration recovered from the IMU.
  *
- * Same shape and the same reasoning as the vertical channel next door. GPS is
- * quiet in the long run but arrives at ~10 Hz and carries metres of position
- * noise; integrated accel is smooth and instantaneous but drifts without
- * bound. So predict from accel at the IMU rate and correct towards GPS at the
- * receiver's rate, as two calls rather than one, because they are driven by
- * different sensors on different clocks.
+ * It has the same shape, for the same reasons, as the vertical channel. GPS is
+ * steady in the long run, but it arrives at only ~10 Hz and carries metres of
+ * position noise. Integrated accel is smooth and immediate but drifts without
+ * bound. So the filter predicts from accel at the IMU rate and corrects towards
+ * GPS at the receiver's rate. These are two calls rather than one because
+ * different sensors on different clocks drive them.
  *
- * WHAT THE BIAS STATE IS FOR HERE, and it is not what the vertical one is for.
- * On that axis it absorbs a sensor offset. On these two it absorbs any standing
- * horizontal specific force the vehicle is not actually accelerating with -
- * which is dominated by ATTITUDE ERROR, not by the part. A tilt error of theta
- * leaks g*sin(theta) into the rotated horizontal accel, so 1 deg of it is
- * 0.17 m/s^2, and GPS is what says the vehicle is not really accelerating that
- * way. That is why maxBias is far larger than the vertical filter's: it has to
+ * WHAT THE BIAS STATE IS FOR HERE. It is not what the vertical one is for. On
+ * the vertical axis it absorbs a sensor offset. On these two it absorbs any
+ * standing horizontal specific force that does not come from real acceleration.
+ * That force is dominated by ATTITUDE ERROR, not by the part. A tilt error of
+ * theta leaks g*sin(theta) into the rotated horizontal accel, so 1 deg of tilt
+ * error is 0.17 m/s^2. GPS is what shows that the vehicle is not really
+ * accelerating that way. That is why maxBias is far larger than the vertical filter's: it has to
  * accommodate the tilt errors it exists to absorb, not just a healthy part.
  *
- * WHY THE CORRECTION TAKES BOTH POSITION AND VELOCITY, where the baro gives
- * only the one. The receiver reports both, and velocity is much the better
- * conditioned of the two - the SIL's own model puts 0.1 m/s on velocity against
- * metres on position (SensorGps.xml) - so velocity drives the bias, which is
- * the state that matters, and position only trims position. Differentiating the
+ * WHY THE CORRECTION TAKES BOTH POSITION AND VELOCITY, when the baro gives only
+ * one measurement. The receiver reports both, and velocity is much the less
+ * noisy of the two. The SIL's own model puts 0.1 m/s of noise on velocity
+ * against metres on position (SensorGps.xml). So velocity drives the bias,
+ * which is the state that matters, and position only trims position. Differentiating the
  * position instead would hand the bias the noisiest signal available.
  *
- * Sign convention: NED, north and east positive, index 0 = North, 1 = East.
- * Down is the AltitudeFilter's problem, not this one's.
+ * Sign convention: NED, with north and east positive. Index 0 is North and 1 is
+ * East. The down axis belongs to AltitudeFilter, not to this filter.
  */
 #define HORIZ_AXES 2
 
@@ -143,7 +145,7 @@ typedef struct {
 } HorizontalFilter_t;
 
 typedef struct {
-    // estimated orientation quaternion elements with initial conditions
+    // estimated orientation quaternion
     Vec4f qEst;
     // gyro bias error
     Vec3f gbias;
@@ -151,28 +153,29 @@ typedef struct {
         float gyroMeasureErrorDegs;
         float gyroMeasureDriftDegs;
     } cfg;
-    // Gamma_t (γt)
+    // Beta (β), the gain on the gradient correction [rad/s]
     float beta;
     float zeta;
     /*
      * How far the ACCELEROMETER is allowed to drag the estimate on the next
-     * update. 1.0 is "as configured"; Init leaves it there, so a caller that
+     * update. 1.0 means "as configured". Init sets it to 1.0, so a caller that
      * never touches it gets the unmodified filter.
      *
      * It exists because the caller sometimes knows something about the
      * accelerometer that this filter cannot see. nav.c can subtract the
-     * vehicle's own translational acceleration when it has GPS velocity, and
-     * when it cannot, the reading is a false vertical the filter would converge
+     * vehicle's own translational acceleration when it has GPS velocity. When
+     * it cannot, the reading is a false vertical that the filter would converge
      * on at full rate.
      *
-     * Accelerometer only, in BOTH paths - it must never slow the heading
-     * correction. The two get there differently and filter.c says why at each
-     * site: 9DOF scales the accel rows of the gradient, 6DOF has to scale beta,
-     * because with no mag rows to weigh against, normalising the gradient
+     * It applies to the accelerometer only, in BOTH paths. It must never slow
+     * the heading correction. The two paths do this differently, and filter.c
+     * explains why at each site. The 9DOF path (with the magnetometer) scales the
+     * accel rows of the gradient. The 6DOF path (no magnetometer) has to scale
+     * beta instead: with no mag rows to weigh against, normalising the gradient
      * divides a common factor on the accel rows straight back out.
      */
     float accelTrust;
-    // reference direction of flux in earth frame
+    // reference direction of the magnetic field in the earth frame
     float bx;
     float bz;
     uint32_t usLastUpdateTime;

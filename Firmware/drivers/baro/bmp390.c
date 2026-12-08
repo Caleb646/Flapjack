@@ -4,15 +4,16 @@
  *
  * Configured from the "Drone" row of datasheet Table 10 (recommended settings
  * per use case): normal mode, pressure oversampling x8, temperature x1, IIR
- * filter 2, ODR 50 Hz. That table's filter column is a register value, not a
- * coefficient - the coefficient set is {0,1,3,7,15,...}, so 2 means coef_3.
- * The x8/x1 pair takes ~18.9 ms to convert against the 20 ms ODR period, which
- * is the margin Bosch's own driver requires; raising oversampling without also
- * slowing the ODR would make the part flag conf_err and silently drop samples.
+ * filter 2, output data rate (ODR) 50 Hz. That table's filter column is a
+ * register value, not a coefficient. The coefficient set is {0,1,3,7,15,...},
+ * so 2 means coef_3. The x8/x1 pair takes ~18.9 ms to convert, against the
+ * 20 ms ODR period, which is the margin Bosch's own driver requires. Raising
+ * oversampling without also slowing the ODR would make the part flag conf_err
+ * and silently drop samples.
  *
- * The part free-runs in normal mode and Read never waits on it: it checks drdy
- * once and reports eSTATUS_BUSY when the newest sample is one it has already
- * returned. Sampling rate is Baro_Task's to choose, not the driver's.
+ * The part free-runs in normal mode and Read never waits on it. Read checks
+ * data-ready (drdy) once and reports eSTATUS_BUSY when the newest sample is one
+ * it has already returned. Baro_Task chooses the sampling rate, not the driver.
  */
 
 #include "hal.h"
@@ -48,9 +49,9 @@
 
 #define BMP390_DRDY_PRESS     (1U << 5U)
 
-/* INT_CTRL. int_latch (bit 2) deliberately left clear: a pulsed interrupt
- * self-clears, so nothing has to read INT_STATUS to re-arm the line. int_od
- * (bit 0) clear selects push-pull. */
+/* INT_CTRL. int_latch (bit 2) is deliberately left clear. A pulsed interrupt
+ * clears itself, so nothing has to read INT_STATUS to re-arm the line. Leaving
+ * int_od (bit 0) clear selects a push-pull output. */
 #define BMP390_INT_LEVEL_HIGH (1U << 1U)
 #define BMP390_INT_DRDY_EN    (1U << 6U)
 
@@ -89,8 +90,8 @@ typedef struct Bmp390_s {
 /*
  * A BMP390 SPI read returns a dummy byte before the register contents, so the
  * transfer is one byte longer than the caller asked for. SpiDev_ReadRegister
- * has no notion of that, hence the local buffer - same shape as IMUReadReg in
- * drivers/imu/bmi323.c.
+ * does not know about that byte, hence the local buffer. This is the same shape
+ * as IMUReadReg in drivers/imu/bmi323.c.
  */
 STATIC eSTATUS_t BaroRead (Bmp390_t* pBaro, uint8_t reg, uint8_t* pData, uint16_t size) {
 
@@ -124,7 +125,7 @@ STATIC eSTATUS_t BaroReadCalibration (Bmp390_t* pBaro) {
         return status;
     }
 
-    // Widths and signs are Table 24; every coefficient is little-endian.
+    // Widths and signs come from Table 24. Every coefficient is little-endian.
     uint16_t nvmT1 = (uint16_t)(((uint16_t)raw[1] << 8U) | raw[0]);
     uint16_t nvmT2 = (uint16_t)(((uint16_t)raw[3] << 8U) | raw[2]);
     int8_t nvmT3   = (int8_t)raw[4];
@@ -143,7 +144,7 @@ STATIC eSTATUS_t BaroReadCalibration (Bmp390_t* pBaro) {
     /*
      * Datasheet 8.4 scales each NVM word into its float coefficient by a power
      * of two. They are applied here as exact hex-float multipliers (0x1pN is
-     * 2^N) rather than decimal divisors, because the largest of them - 2^65 -
+     * 2^N) rather than decimal divisors, because the largest of them, 2^65,
      * has no decimal literal a reader can check by eye.
      */
     Bmp390Calib_t* pCal = &pBaro->calib;
@@ -244,8 +245,8 @@ STATIC eSTATUS_t Bmp390_HwInit (Bmp390_t* pBaro, DataReadySignal_t const* pSigna
         GOTO_IF (BaroWrite (pBaro, BMP390_REG_INT_CTRL, intCtrl) != eSTATUS_SUCCESS, error, "Failed to configure BARO interrupt output");
     }
 
-    // Last: leaving sleep starts conversions, so the rate settings above have to
-    // already be in place or the part runs at its reset defaults.
+    // This must come last. Leaving sleep starts conversions, so the rate settings
+    // above have to be in place already, or the part runs at its reset defaults.
     uint8_t pwrCtrl = BMP390_PRESS_EN | BMP390_TEMP_EN | BMP390_MODE_NORMAL;
     GOTO_IF (BaroWrite (pBaro, BMP390_REG_PWR_CTRL, pwrCtrl) != eSTATUS_SUCCESS, error, "Failed to enable BARO measurement");
 
@@ -254,7 +255,7 @@ STATIC eSTATUS_t Bmp390_HwInit (Bmp390_t* pBaro, DataReadySignal_t const* pSigna
         ExtiConf_t extiConf = {
             .pPort       = BRD_GET_GPIO_PORT (BARO, INT),
             .pin         = BRD_GET_GPIO_PIN (BARO, INT),
-            .trigger     = GPIO_MODE_IT_RISING,   // int_level high, pulsed - see BMP390_INT_LEVEL_HIGH
+            .trigger     = GPIO_MODE_IT_RISING,   // active-high pulse; see BMP390_INT_LEVEL_HIGH
             .pull        = GPIO_NOPULL,
             .irqPriority = pSignal->irqPriority,
             .callback    = pSignal->Notify,
@@ -284,15 +285,17 @@ STATIC eSTATUS_t Bmp390_Read (void* ctx, bool forcePolling, BaroData_t* pOutData
         return eSTATUS_NULL_ARG;
     }
 
-    // One drdy check, no wait. Reporting BUSY rather than re-reading stops a
-    // sample being published twice: Nav_Update applies its baro correction once
-    // per arriving sample, so a duplicate would double that sample's gain.
+    // Check drdy once, without waiting. Reporting BUSY rather than re-reading
+    // stops a sample from being published twice. Nav_Update applies its baro
+    // correction once per arriving sample, so a duplicate would double that
+    // sample's gain.
     if (Bmp390_IsDataReady (pBaro) == false) {
         return eSTATUS_BUSY;
     }
 
-    // One burst: the part only shadows the data registers for the length of a
-    // single read, so splitting this up can mix two measurements (3.10.1).
+    // Read everything in one burst. The part only shadows the data registers for
+    // the length of a single read, so splitting this up can mix two
+    // measurements (datasheet 3.10.1).
     uint8_t raw[DATA_LEN] = { 0 };
     eSTATUS_t status      = BaroRead (pBaro, BMP390_REG_DATA_0, raw, DATA_LEN);
     if (status != eSTATUS_SUCCESS) {
@@ -303,7 +306,8 @@ STATIC eSTATUS_t Bmp390_Read (void* ctx, bool forcePolling, BaroData_t* pOutData
     uint32_t rawPress = ((uint32_t)raw[2] << 16U) | ((uint32_t)raw[1] << 8U) | raw[0];
     uint32_t rawTemp  = ((uint32_t)raw[5] << 16U) | ((uint32_t)raw[4] << 8U) | raw[3];
 
-    // Temperature first - it sets the tLin that pressure compensation reads.
+    // Temperature must come first, because it sets the tLin that pressure
+    // compensation reads.
     pOutData->temperatureC = BaroCompensateTemperature (&pBaro->calib, rawTemp);
     pOutData->pressurePa   = BaroCompensatePressure (&pBaro->calib, rawPress);
     return eSTATUS_SUCCESS;
@@ -315,7 +319,7 @@ eSTATUS_t BaroDrv_Init (BaroDriver_t* pOutDriver) {
         return eSTATUS_NULL_ARG;
     }
 
-    /* No memset of pOutDriver: cfg is the caller's input and lives in the same
+    /* Do not memset pOutDriver. cfg is the caller's input and lives in the same
      * struct, so clearing it here would erase what this function is reading. */
     pOutDriver->ctx = Allocate (sizeof (Bmp390_t));
     if (!pOutDriver->ctx) {

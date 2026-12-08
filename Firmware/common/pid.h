@@ -18,12 +18,12 @@
 
 typedef struct {
     float p, i, d;
-    /* Maximum magnitude the I-term may contribute to the OUTPUT, in the same
-     * normalised units the controller returns (so 0.3 lets the integrator claim
-     * at most 30% of actuator travel). It used to bound the raw accumulated
+    /* The largest magnitude the I-term may contribute to the OUTPUT. It is in the
+     * same normalised units the controller returns, so 0.3 lets the integrator
+     * claim at most 30% of actuator travel. It used to bound the raw accumulated
      * error instead, which made the ceiling depend on the I gain. */
     float integralLimit;
-    /* The FILTERED measurement from last iteration, not the raw one - both
+    /* The FILTERED measurement from the last iteration, not the raw one. Both
      * sides of the derivative's difference have to come from the same signal. */
     float prevMeasurement;
     float prevIntegral;
@@ -33,11 +33,11 @@ typedef struct {
      * is checked separately; these cover limits it cannot see. */
     bool  limitHigh;
     bool  limitLow;
-    /* D path only. P and I deliberately close on the raw measurement: this
-     * filter buys noise rejection with phase lag, and the D term is the only
-     * one whose noise gain rises with frequency, so it is the only one worth
-     * paying for. Filtering the shared input instead would spend the same phase
-     * on P, which is the dominant term. */
+    /* This filter is on the D path only. P and I deliberately close on the raw
+     * measurement. The filter buys noise rejection at the cost of phase lag. The
+     * D term is the only one whose noise gain rises with frequency, so it is the
+     * only one worth paying that cost for. Filtering the shared input instead
+     * would spend the same phase lag on P, which is the dominant term. */
     LowPassFilter_t dLpf;
 } PidAxis_t;
 
@@ -54,10 +54,11 @@ void Pid_LogData (Pid_t* pPid);
 eSTATUS_t Pid_Init (Pid_t* pOutPid);
 
 /*
- * Drop every piece of history one axis carries: the integrator, the derivative's
+ * Clears every piece of history one axis carries: the integrator, the derivative's
  * previous sample, and the D filter's state. Callers reset on arming and on
- * mode entry; going through here rather than poking the fields keeps a newly
- * added piece of state from being silently left stale at those sites.
+ * mode entry. Resetting through this function, rather than setting the fields
+ * directly, means a newly added piece of state cannot be silently left stale at
+ * those call sites.
  */
 void Pid_ResetAxis (PidAxis_t* pAxis);
 

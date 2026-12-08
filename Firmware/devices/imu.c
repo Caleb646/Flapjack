@@ -46,22 +46,22 @@ eSTATUS_t Imu_Update (Imu_t* pSensor) {
     /*
      * Backends report specific force as the part measures it (a - g), so a
      * level sensor with its z axis pointing down reads -9.81 there. This
-     * project's convention is the opposite sign - level and still is
-     * (0, 0, +9.81) in FRD - see msgs/proto/defs/sim.proto and the Madgwick
-     * filter's own comment in common/filter.c. Hence the whole-vector negation.
+     * project's convention is the opposite sign: level and still reads
+     * (0, 0, +9.81) in FRD (see msgs/proto/defs/sim.proto and the Madgwick
+     * filter's own comment in common/filter.c). Hence the whole-vector negation.
      *
-     * ACCEL ONLY. This is a reflection (det = -1), not a rotation, and pushing
-     * a reflection through a gyro inverts the sense of every rotation about a
-     * mirrored axis. That is also why
-     * it cannot be folded into `align`: eSensorAlign_t can only express proper
-     * rotations, which makes the mistake unrepresentable rather than merely
-     * discouraged.
+     * Only the accel is negated. This is a reflection (det = -1), not a
+     * rotation, and pushing a reflection through a gyro inverts the sense of
+     * every rotation about a mirrored axis. That is also why it cannot be folded
+     * into `align`: eSensorAlign_t can only express proper rotations, which
+     * makes the mistake impossible to write rather than merely discouraged.
      */
     pSensor->data.accel.x = -pSensor->data.accel.x;
     pSensor->data.accel.y = -pSensor->data.accel.y;
     pSensor->data.accel.z = -pSensor->data.accel.z;
 
-    // Die frame -> body FRD. Same rotation for both, applied in place.
+    // Rotate from the sensor die frame to body FRD (forward-right-down). Accel and gyro
+    // share the same rotation, applied in place.
     Align_Apply (pSensor->align, &pSensor->data.accel, &pSensor->data.accel);
     Align_Apply (pSensor->align, &pSensor->data.gyro, &pSensor->data.gyro);
 

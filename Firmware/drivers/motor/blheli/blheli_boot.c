@@ -20,8 +20,9 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 19200 baud, the only rate the SiLabs BLHeli bootloader accepts. The 0.08 us
- * truncation is 0.8 us over a 10-bit frame, against a 26 us sampling margin. */
+/* 19200 baud, the only rate the SiLabs BLHeli bootloader accepts. The true bit
+ * time is 52.08 us. Truncating it to 52 us drifts 0.8 us over a 10-bit frame,
+ * well inside the 26 us sampling margin. */
 #define BIT_US               52U
 #define START_BIT_TIMEOUT_US 2000U
 
@@ -240,7 +241,8 @@ static bool Connect (Line_t const* p, uint16_t* pOutSignature) {
     static uint8_t const bootInit[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 'B', 'L', 'H', 'e', 'l', 'i', 0xF4, 0x7D };
     SendBuf (p, bootInit, sizeof (bootInit), false);
 
-    /* "471x" boot message, signature high/low, boot version, boot pages. */
+    /* The reply is the "471x" boot message, the signature (high byte, then low),
+     * the boot version and the number of boot pages. */
     uint8_t info[8] = { 0 };
     if (!ReadBuf (p, info, sizeof (info), false) || memcmp (info, "471", 3U) != 0) {
         return false;
@@ -335,8 +337,9 @@ static eSTATUS_t ApplyOne (Line_t const* p, BLHeliSettings_t const* pWanted, uin
     eSTATUS_t const status = Configure (p, pWanted, escNum);
 
     /* PutByte returns as the last stop bit starts, and the caller pulls the
-     * line low next - which would turn that stop bit into a framing error.
-     * The pull-up carries it while the bootloader takes the command. */
+     * line low next, which would turn that stop bit into a framing error.
+     * The settle wait lets the pull-up hold the stop bit high while the
+     * bootloader takes the command. */
     uint8_t const run[] = { CMD_RUN, 0U };
     SendBuf (p, run, sizeof (run), true);
     WaitUntil (GetMicroseconds () + RUN_SETTLE_US);

@@ -17,9 +17,8 @@ eSTATUS_t QueueInit (Queue_t* pQueue, void* pBuffer, uint16_t capacity, uint16_t
     }
     memset (pQueue, 0, sizeof (Queue_t));
     memset (pBuffer, 0, (uint32_t)capacity * (uint32_t)elementSize);
-    // Check if capacity is a power of 2
+    // Push and pop wrap their indices with a bitwise AND, which needs a power-of-2 capacity.
     if ((capacity & (capacity - 1U)) != 0U) {
-        // Not a power of 2
         return eSTATUS_FAILURE;
     }
 
@@ -94,8 +93,7 @@ eSTATUS_t Queue_Push (Queue_t* pQueue, void const* pElement) {
     // Copy the element to the tail position
     memcpy (pTailLocation, pElement, pQueue->elementSize);
 
-    // Update tail index (circular)
-    pQueue->tail = (pQueue->tail + 1U) & (pQueue->capacity - 1U); // Use bitwise AND for circular indexing
+    pQueue->tail = (pQueue->tail + 1U) & (pQueue->capacity - 1U);
     pQueue->count++;
     return eSTATUS_SUCCESS;
 }
@@ -117,8 +115,7 @@ eSTATUS_t Queue_Pop (Queue_t* pQueue, void* pOutElement) {
     memcpy (pOutElement, pHeadLocation, pQueue->elementSize);
 
     pQueue->count--;
-    // Update head index (circular)
-    pQueue->head = (pQueue->head + 1U) & (pQueue->capacity - 1U); // Use bitwise AND for circular indexing
+    pQueue->head = (pQueue->head + 1U) & (pQueue->capacity - 1U);
     return eSTATUS_SUCCESS;
 }
 

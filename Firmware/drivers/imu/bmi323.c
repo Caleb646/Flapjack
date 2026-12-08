@@ -16,9 +16,10 @@
 
 #define IMU_CHIP_ID            ((uint8_t)0x0043U)
 #define RW_BUFFER_SZ           16U
-/* Consecutive passes with no new sample before the part is treated as stuck
- * rather than just slower than the task. 50 at the 800 Hz ODR is ~60 ms,
- * far longer than any legitimate gap at the ODRs this driver configures. */
+/* The number of consecutive passes with no new sample before the part is
+ * treated as stuck, rather than just slower than the task. At the 800 Hz ODR,
+ * 50 passes is ~60 ms, far longer than any legitimate gap at the output data
+ * rates this driver configures. */
 #define DATA_MISS_LIMIT        50U
 #define SPI_DEFAULT_TIMEOUT_MS 100U
 #define IMU_VALID(pIMU)        ((pIMU) != NULL && (pIMU)->isInitialized == true)
@@ -408,7 +409,6 @@ STATIC eSTATUS_t IMUReadReg (vIMU_t* pIMU, uint8_t reg, uint8_t* pBuf, uint32_t 
     if (status != eSTATUS_SUCCESS) {
         return (eSTATUS_t)eIMU_COM_FAILURE;
     }
-    // Add 2 microsecond delay after vIMU_t read operation
     DelayMicroseconds (2);
     memcpy (pBuf, &(pRx[pIMU->nBusDummyBytes]), len);
     return eSTATUS_SUCCESS;
@@ -420,7 +420,6 @@ STATIC eSTATUS_t IMUWriteReg (vIMU_t* pIMU, uint8_t reg, uint8_t* pBuf, uint32_t
     if (status != eSTATUS_SUCCESS) {
         return (eSTATUS_t)eIMU_COM_FAILURE;
     }
-    // Add 2 microsecond delay after vIMU_t write operation
     DelayMicroseconds (2);
     return eSTATUS_SUCCESS;
 }
@@ -464,7 +463,6 @@ STATIC eSTATUS_t IMUUpdateRawAccel (vIMU_t* pIMU) {
 }
 
 STATIC eSTATUS_t IMUSoftReset (vIMU_t* pIMU) {
-    /* Send soft reset command to BMI323 */
     eSTATUS_t status = IMUSendCmd (pIMU, BMI3_CMD_SOFT_RESET);
 
     if (status != eSTATUS_SUCCESS) {
@@ -473,7 +471,7 @@ STATIC eSTATUS_t IMUSoftReset (vIMU_t* pIMU) {
     }
 
     Delay (100);
-    /* Perform dummy read to switch from I3C/I2C to SPI */
+    /* A dummy read switches the interface from I3C/I2C to SPI */
     if (status == eSTATUS_SUCCESS) {
         uint8_t dummyBytes[2] = { 0 };
         status                = IMUReadReg (pIMU, BMI3_REG_CHIP_ID, dummyBytes, 2);
@@ -729,7 +727,7 @@ STATIC eSTATUS_t IMUCalibrate (vIMU_t* pIMU, uint8_t calibSelection, uint8_t app
     /* Get self calibration result */
     {
         for (uint8_t idx = 0; idx < 10U; idx++) {
-            /* A delay of 1000ms (100ms * 10(limit)) is required to perform self calibration */
+            /* Self-calibration requires a 1000 ms wait: 10 polls, 100 ms apart */
             Delay (100);
             IMU_INTStatusReg_t INTStatus = { 0 };
             status                       = IMUGetINTStatus (pIMU, &INTStatus);
@@ -808,9 +806,9 @@ STATIC eSTATUS_t IMUEnableInterrupts (vIMU_t* pIMU) {
         return (eSTATUS_t)eIMU_NULL_PTR;
     }
 
-    /* INT1 only: output enable (bit 2) and active high (bit 0), push-pull.
-     * INT2 stays off - nothing is wired to it on this board, and driving an
-     * unconnected pin just burns current. */
+    /* Configure INT1 only: output enable (bit 2), active high (bit 0) and
+     * push-pull. INT2 stays off. Nothing is wired to it on this board, and
+     * driving an unconnected pin just wastes current. */
     uint8_t pEnableInterrupts[2] = { (1U << 2U | 1U << 0U), 0U };
     return IMUWriteReg (pIMU, BMI3_REG_IO_INT_CTRL, pEnableInterrupts, 2);
 }
@@ -821,7 +819,7 @@ STATIC eSTATUS_t IMUDisableInterrupts (vIMU_t* pIMU) {
         return (eSTATUS_t)eIMU_NULL_PTR;
     }
 
-    // Enable INT1 and INT2 with active high
+    // Disable the INT1 and INT2 outputs.
     uint8_t pDisableInterrupts[2] = { 0, 0 };
     eSTATUS_t status              = IMUWriteReg (pIMU, BMI3_REG_IO_INT_CTRL, pDisableInterrupts, 2);
 
@@ -958,15 +956,15 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
     }
 
     /*
-     * Data-ready interrupt, only if the caller gave us a way to signal it.
-     * Without one the part's INT1 pin is left alone and IMUUpdate_ polls, which
-     * is what every caller did before this existed.
+     * Set up the data-ready interrupt, but only if the caller gave us a way to
+     * signal it. Without one, the part's INT1 pin is left alone and IMUUpdate_
+     * polls, which is what every caller did before this existed.
      *
-     * Deliberately does NOT set usingEXTIInterrupt: that flag makes IMUUpdate_
-     * skip the register read entirely, which belongs to a different (unfinished)
-     * design where an ISR fills the sample buffers. The interrupt here decides
-     * WHEN the caller reads, not where the data comes from, so the read path is
-     * unchanged and the BUSY contract still covers "no new sample".
+     * This deliberately does NOT set usingEXTIInterrupt. That flag makes
+     * IMUUpdate_ skip the register read entirely. It belongs to a different,
+     * unfinished design in which an ISR fills the sample buffers. The interrupt
+     * here decides WHEN the caller reads, not where the data comes from, so the
+     * read path is unchanged and the BUSY contract still covers "no new sample".
      */
 #if BRD_IS_ENABLED (IMU_INT)
     if (conf.signal.Notify) {
@@ -980,7 +978,7 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
         ExtiConf_t extiConf = {
             .pPort       = BRD_GET_GPIO_PORT (IMU, INT),
             .pin         = BRD_GET_GPIO_PIN (IMU, INT),
-            .trigger     = GPIO_MODE_IT_RISING,   // INT1 is push-pull active high above
+            .trigger     = GPIO_MODE_IT_RISING,   // INT1 is set up above as push-pull, active high
             .pull        = GPIO_NOPULL,
             .irqPriority = conf.signal.irqPriority,
             .callback    = conf.signal.Notify,
@@ -1011,7 +1009,8 @@ error:
 }
 
 /*
- * Called by the interrupt handler
+ * Currently unused: nothing calls this. The data-ready interrupt only signals
+ * the task, which reads the part through the driver's Read path.
  */
 STATIC UNUSED_FN_DECL bool IMUUpdatefromINT (vIMU_t* pIMU) {
 
@@ -1046,24 +1045,24 @@ static Vec3i IMUDecodeVec3i (uint8_t const* pBuf) {
 }
 
 /*
- * One burst from STATUS through GYR_DATA_Z, then keep whichever of accel and
- * gyro STATUS reports ready. Returns false only on a bus error - "no new
- * sample yet" is normal whenever the task runs faster than the configured
- * ODR, so it is the caller's business, not an error, and it is not logged here.
+ * Reads STATUS through GYR_DATA_Z in one burst, then keeps whichever of accel
+ * and gyro STATUS reports as ready. Returns false only on a bus error. "No new
+ * sample yet" is normal whenever the task runs faster than the configured ODR,
+ * so it is for the caller to handle. It is not an error and is not logged here.
  *
- * One burst, not STATUS, accel and gyro as three reads: the registers are
- * adjacent and the part auto-increments, and every separate read costs a bus
- * lock, two HAL calls and a 2 us settle on top of its bytes - at 800 Hz, most
- * of what the read cost. Reading a data block STATUS calls stale is harmless;
- * it is simply not kept.
+ * It is one burst rather than three reads (STATUS, accel, gyro) because the
+ * registers are adjacent and the part auto-increments the address. Every
+ * separate read costs a bus lock, two HAL calls and a 2 us settle on top of its
+ * bytes. At 800 Hz that overhead was most of the cost of the read. Reading a
+ * data block that STATUS says is stale is harmless; it is simply not kept.
  *
  * This used to spin for up to 1000 iterations with DelayMicroseconds (10)
  * between them. That is a busy-wait on DWT CYCCNT with no yield point, so a
- * miss held the CPU for >10 ms at TASK_PRIORITY_SENSOR_IMU and starved every
- * priority-1 task under it - the log drain, mag and baro.
+ * miss held the CPU for >10 ms at TASK_PRIORITY_SENSOR_IMU. It starved every
+ * priority-1 task below it: the log drain, mag and baro.
  *
  * The *DataUpdated flags live in the struct and are cleared only once a sample
- * has been converted, so accel arriving on one pass and gyro on the next is
+ * has been converted. So accel arriving on one pass and gyro on the next is
  * handled without holding the CPU across both.
  */
 STATIC bool IMUUpdatefromPolling (vIMU_t* pIMU) {
@@ -1112,13 +1111,14 @@ static eSTATUS_t IMUUpdate_ (vIMU_t* pIMU, bool forcePolling, Vec3f* pOutputAcce
     }
 
     /*
-     * No new sample this pass. Expected whenever the task runs faster than the
-     * ODR, so it is reported as BUSY and the caller simply publishes nothing.
+     * No new sample this pass. This is expected whenever the task runs faster
+     * than the ODR, so it is reported as BUSY and the caller simply publishes
+     * nothing.
      *
-     * NOTE: for some reason the IMU will lose the ACCEL configuration after a
-     * few data reads. Re-applying the configuration seems to fix the issue.
-     * A run of misses is how that shows up, so it takes DATA_MISS_LIMIT of them
-     * to tell it apart from an ordinary rate mismatch.
+     * NOTE: for an unknown reason, the IMU loses its ACCEL configuration after
+     * a few data reads. Re-applying the configuration seems to fix it. The
+     * fault shows up as a run of misses, so it takes DATA_MISS_LIMIT of them to
+     * tell it apart from an ordinary rate mismatch.
      */
     if (++pIMU->nDataMisses < DATA_MISS_LIMIT) {
         return eSTATUS_BUSY;
@@ -1253,14 +1253,14 @@ eSTATUS_t ImuDrv_Init (ImuDriver_t* pOutDriver) {
     }
 
     /*
-     * There is one IMU, and Allocate() is a bump allocator with no free - so a
-     * static instance rather than a fresh block per call. Imu_Task retries init
-     * until it succeeds, which against Allocate() would consume the shared pool
-     * one Bmi323_t at a time until nothing was left to hand out.
+     * There is one IMU, and Allocate() is a bump allocator with no free, so
+     * this uses a static instance rather than a fresh block per call. Imu_Task
+     * retries init until it succeeds. With Allocate(), each retry would take
+     * another Bmi323_t from the shared pool until nothing was left.
      */
     static Bmi323_t s_bmi323;
 
-    /* No memset of pOutDriver: cfg is the caller's input and lives in the same
+    /* Do not memset pOutDriver. cfg is the caller's input and lives in the same
      * struct, so clearing it here would erase what this function is reading. */
     pOutDriver->ctx         = &s_bmi323;
     pOutDriver->IsDataReady = Bmi323_IsDataReady;

@@ -12,14 +12,16 @@ FJ_DEFINE_SHARED (Rx_t, g_Rx) = {
             .id = BRD_GET_UART_ID(RX),
             .baudRate = BRD_GET_BAUD_RATE(RX),
             /*
-             * Above configMAX_SYSCALL_INTERRUPT_PRIORITY (5), so neither kernel
-             * critical sections nor the four other priority-5 ISRs can delay it.
-             * CRSF streams a byte every 24 us: with a one-byte buffer at 5 it
-             * overran ~10x a second. Priority 4 and the FIFO each fixed that on
-             * their own (0 overruns either way, measured on the bench); both
-             * stay, for margin. The cost of 4 is that this ISR must never call
-             * a FreeRTOS API - it only assembles bytes, and Rc_Task polls the
-             * result. With the FIFO it could drop back to 5 if it ever needs to.
+             * Priority 4 ranks above configMAX_SYSCALL_INTERRUPT_PRIORITY (5;
+             * lower numbers are more urgent), so neither kernel critical
+             * sections nor the four other priority-5 ISRs can delay it.
+             * CRSF streams a byte every 24 us, and with a one-byte buffer at
+             * priority 5 it overran ~10 times a second. Priority 4 and the FIFO
+             * each fixed that on their own (0 overruns either way, measured on
+             * the bench). Both stay, for margin. The cost of priority 4 is that
+             * this ISR must never call a FreeRTOS API. It only assembles bytes,
+             * and Rc_Task polls the result. With the FIFO it could drop back to
+             * 5 if it ever needs to.
              */
             .irqPriority = 4,
             .rxFifo      = true,
@@ -47,8 +49,8 @@ eSTATUS_t Rx_Update (uint32_t usCurrentTime, uint32_t usDeltaTime) {
     Rx_t* pRx = &g_Rx;
 
     /* A failure here is the ordinary case, not an error: this polls at 50 Hz
-     * and most calls find no completed frame waiting. Only success is a
-     * heartbeat. */
+     * and most calls find no completed frame waiting. Only a success shows
+     * that the link is alive. */
     eSTATUS_t const status = Crsf_ProcessFrame (pRx->channels);
     if (!STATUS_FAIL (status)) {
         pRx->usLastFrameTime = usCurrentTime;

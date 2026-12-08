@@ -17,10 +17,11 @@
 #include "task.h"
 
 /*
- * Deep enough that a drain per 50 Hz iteration never misses a publish: baro
- * runs at the bridge's baro rate (~50 Hz) against this task's 50 Hz, so with a
- * depth of 1 ordinary jitter would silently drop samples and under-report the
- * count. The counts below are the pacing metric - they have to be exact.
+ * Deep enough that draining once per 50 Hz iteration never misses a publish.
+ * Baro runs at the bridge's baro rate (~50 Hz) against this task's 50 Hz, so
+ * with a depth of 1 ordinary jitter would silently drop samples and
+ * under-report the count. The counts below are the pacing metric, so they have
+ * to be exact.
  */
 #define SIMTLM_SENSOR_QUEUE_DEPTH 8U
 
@@ -79,7 +80,8 @@ void SimTelemetry_Task (void* args) {
         umsg_mission_state_receive (mission_sub, &mission, 0);
         umsg_attitude_setpoint_receive (sp_sub, &sp, 0);
 
-        // Drain rather than take-one: an exact count, whatever the rate ratio.
+        // Drain each queue rather than take one message, so the count is exact
+        // whatever the ratio between the two rates.
         umsg_sensors_baro_t baroRx;
         while (umsg_sensors_baro_receive (baro_sub, &baroRx, 0)) {
             baro = baroRx;
@@ -96,11 +98,6 @@ void SimTelemetry_Task (void* args) {
             mixerSat |= actRx.saturation;
         }
 
-        /* Element-wise rather than a memcpy after the fact: C cannot copy one
-         * array into another inside a designated initializer, and splitting the
-         * copies out below would mean a forgotten one leaves the field silently
-         * zeroed by the initializer. Spelled out here, every field is visible in
-         * one place and the compiler checks the counts. */
         Vec4f q = { .q1 = att.quat[0], .q2 = att.quat[1], .q3 = att.quat[2], .q4 = att.quat[3] };
         Vec3f euler;
         Quat_ToEulerDeg (&q, &euler);
@@ -108,6 +105,12 @@ void SimTelemetry_Task (void* args) {
         Vec3f spEuler;
         Quat_ToEulerDeg (&qSp, &spEuler);
 
+        /* The array fields are copied element-wise rather than by a memcpy
+         * after the fact: C cannot copy one array into another inside a
+         * designated initializer, and splitting the copies out below would mean
+         * a forgotten one leaves the field silently zeroed by the initializer.
+         * Spelled out here, every field is visible in one place and the
+         * compiler checks the counts. */
         SimLinkTelemetry_t tlm = {
             .eulerDeg  = { euler.roll, euler.pitch, euler.yaw },
             .armed     = mission.armed != 0U,

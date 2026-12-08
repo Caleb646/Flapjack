@@ -1,7 +1,7 @@
 #ifndef TARGETS_TARGET_H
 #define TARGETS_TARGET_H
 
-// to disable redefinition warnings for default target macros
+// Silences redefinition warnings when a board header overrides the default target macros.
 #pragma GCC system_header
 
 // #define BRD_STRINGIFY(x)                                  "" #x

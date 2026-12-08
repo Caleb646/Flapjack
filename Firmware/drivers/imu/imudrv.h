@@ -4,20 +4,21 @@
 /*
  * Generic, device-agnostic IMU driver interface.
  *
- * The application layer (sensors/imu.c) talks to the hardware only through the
- * ImuDriver_t vtable below, so a BMI323 backend and a simulation backend are
- * interchangeable at runtime. A backend implements `init`/`read` and exposes a
- * `*_GetDriver()` accessor returning an ImuDriver_t bound to its private state.
+ * The application layer (devices/imu.c) talks to the hardware only through the
+ * ImuDriver_t vtable below, so backends are interchangeable. The driver profile
+ * (drivers/profiles/<profile>.cmake) picks one at compile time with
+ * select_driver(). A backend implements `Read`/`IsDataReady` and `ImuDrv_Init`,
+ * which binds an ImuDriver_t to its private state.
  *
- * `read` returns samples converted to engineering units (accel m/s2, gyro
- * deg/s) in the SENSOR's own frame and sign convention - a backend applies only
- * what the part itself dictates, i.e. range-dependent scaling. Mounting
- * rotation and this project's accelerometer sign convention are NOT backend
- * concerns: devices/imu.c owns both, so every backend reports the same thing
- * and the conversion is written once (common/align.h).
+ * `Read` returns samples in engineering units (accel in m/s2, gyro in deg/s),
+ * in the SENSOR's own frame and sign convention. A backend applies only what
+ * the part itself dictates, which is the range-dependent scaling. Mounting
+ * rotation and this project's accelerometer sign convention are NOT the
+ * backend's job. devices/imu.c owns both, so every backend reports the same
+ * thing and the conversion is written once (common/align.h).
  *
  * This header is the boundary: it must not depend on any backend header
- * (bmi323.h / bmixxx.h).
+ * (bmixxx.h).
  */
 
 #include "common/maths.h"
@@ -71,17 +72,17 @@ typedef struct ImuDriver_s {
         eImuAccRange_t accRange;
         eImuGyroRange_t gyroRange;
         eImuOdr_t odr;
-        /* Optional. With a Notify set the backend routes the part's data-ready
-         * output to its INT pin and wires the EXTI line; leave it zeroed to
-         * poll. Kept here rather than consumed at init so a caller can still
-         * see whether the interrupt path was asked for. */
+        /* Optional. If Notify is set, the backend routes the part's data-ready
+         * output to its INT pin and wires up the EXTI line. Leave it zeroed to
+         * poll. It is kept here, rather than consumed at init, so a caller can
+         * still see whether the interrupt path was requested. */
         DataReadySignal_t signal;
     } cfg;
 } ImuDriver_t;
 
 /*
- * Fill pOutDriver->cfg first; this reads it and does NOT clear the struct, the
- * same contract UartPort_Init and SpiDev_Init keep.
+ * Fill in pOutDriver->cfg first. This function reads it and does NOT clear the
+ * struct, which is the same contract UartPort_Init and SpiDev_Init follow.
  */
 eSTATUS_t ImuDrv_Init (ImuDriver_t* pOutDriver);
 

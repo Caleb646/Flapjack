@@ -13,7 +13,8 @@
 #include <string.h>
 
 
-// Macro to extract filename from __FILE__ at compile time
+// Strips the directory from __FILE__. strrchr is a runtime call; GCC can fold
+// it to a constant because __FILE__ is a literal, but only as an optimisation.
 #ifdef _WIN32
 #define __FILENAME__ (strrchr (__FILE__, '\\') ? strrchr (__FILE__, '\\') + 1 : __FILE__)
 #else
@@ -36,7 +37,7 @@
 #define PRINT printf
 #endif
 
-/* < and > delimits a message */
+/* '<' and '>' delimit each message */
 #define LOG_(lvl, ...)                                                                                                  \
     do {                                                                                                                \
         PRINT ("<{\"type\":\"debug\",\"lvl\":\"%s\",\"core\":\"%s\",\"function\":\"%s\",\"line\":%u,\"msg\":\"", lvl, __CORE_NAME__, __func__, __LINE__); \
@@ -45,7 +46,8 @@
     } while (0)
 
 /*
- * Compiled-out stand-in, selected by CFG_LOG_LEVEL (target/cfgs/cfg.h).
+ * The compiled-out stand-in for a log call, selected by CFG_LOG_LEVEL
+ * (target/cfgs/cfg.h).
  *
  * The `if (0)` is deliberate and must stay: it keeps the arguments referenced,
  * so a variable used ONLY inside log calls does not become -Wunused, and it
@@ -118,10 +120,10 @@
 #define GOTO_IF_NULL(ptr, label, ...) GOTO_IF ((ptr) == NULL, label, __VA_ARGS__)
 
 /*
- * Data streams (and every LOG_DATA_* / LOG_n_FLOATS below, which expand to
- * this) gate at DEBUG. They carry no severity of their own, they are the
- * heaviest users of the link, and they are what the GUI plots - so a build
- * below DEBUG stops those plots updating.
+ * Data streams are enabled only at DEBUG, and so is every LOG_DATA_* /
+ * LOG_n_FLOATS below, because they expand to this. They carry no severity of
+ * their own and are the heaviest users of the link. They are also what the GUI
+ * plots, so a build below DEBUG stops those plots updating.
  */
 // Example usage: LOG_DATA("imu", "{\"roll\":%d,\"pitch\":%d,\"yaw\":%d}", roll, pitch, yaw);
 #if CFG_LOG_LEVEL >= CFG_LOG_LEVEL_DEBUG
@@ -143,9 +145,9 @@
 
 
 /*
- * Floats go out as int32 milli-units because tfp_format has no %f. int32, not
- * int16: an int16 wrapped above 32.767, which gyro rates in deg/s pass in
- * ordinary flight.
+ * Floats go out as int32 milli-units because tfp_format has no %f. They are
+ * int32 rather than int16 because an int16 wrapped above 32.767, and gyro rates
+ * in deg/s pass that in ordinary flight.
  */
 #define _LOG_MILLI(v)        ((int32_t)((v) * 1000.0F))
 #define _LOG_JSON_MILLI(key) "\"" #key "\":%" PRId32

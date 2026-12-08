@@ -53,7 +53,7 @@ enum {
 
 eSTATUS_t CoreShared_Init (void);
 
-/* Faults last: everything from eCRIT_HARDFAULT on is reported as a fault, by PC rather than file:line. */
+/* Faults come last. Every value from eCRIT_HARDFAULT on is reported as a fault, by PC rather than file:line. */
 typedef enum {
     eCRIT_INIT = 1,
     eCRIT_ASSERT,
@@ -73,13 +73,14 @@ typedef enum {
 __attribute__ ((noreturn)) void CriticalErrorHandler (eCRIT_t reason, char const* pFile, uint32_t line);
 /*
  * Must be the first thing main() does on each core. A power-on reset leaves the
- * crash record as garbage RAM, and this clears it before anything can read it -
- * and before a crash early in boot could write a record this would then discard.
+ * crash record full of garbage, and this clears it before anything can read it.
+ * Calling it first also means a crash early in boot cannot write a record that
+ * this call would then discard.
  */
 void CriticalErrorInit (void);
 /*
- * Logs the record of the last crash. onlyIfUnreported is the boot call's: it
- * logs a crash once, whereas the shell's call logs whatever is held.
+ * Logs the record of the last crash. The boot call sets onlyIfUnreported, so it
+ * logs each crash once. The shell's call logs whatever record is held.
  */
 void CriticalErrorReport (bool onlyIfUnreported);
 /*
@@ -97,8 +98,8 @@ uint32_t GetMicroseconds (void);
  * settling times, which are minimums.
  *
  * DelayBusyWait always spins. Use it only where the scheduler must not stretch
- * the wait - a protocol whose frame cadence the far end is timing, say - and
- * keep it short: it holds the core at the caller's priority throughout.
+ * the wait, such as a protocol whose frame timing the far end is measuring.
+ * Keep it short, because it holds the core at the caller's priority throughout.
  */
 void Delay (uint32_t ms);
 void DelayBusyWait (uint32_t ms);

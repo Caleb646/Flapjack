@@ -174,8 +174,11 @@ first 10 s of altitude fixes before any offset is estimated. A single fix would 
 as an altitude fix. Tuning is `CFG_BARO_OFFSET_*` in `cfg.h`: `tau` trades GPS noise (~0.07 m in the SIL) against lag on drift (rate x tau).
 
 **Horizontal (GPS).** Flat-earth projection of lat/lon onto NED about an origin captured at the
-first usable fix, with velocity straight from NAV-PVT's NED velocity. Corrections land at the
-receiver's 10 Hz, while the vertical channel next door runs at 800 Hz.
+first usable fix. `HorizontalFilter_t` (`common/filter.c`) carries position and velocity forward
+through the accelerometer, rotated by the full body→NED matrix, on every IMU sample, and each fix
+corrects it with NAV-PVT's position and NED velocity at the receiver's 10 Hz. Nav publishes the
+filter's state, so `pos_ned[0..1]` and `vel_ned[0..1]` move smoothly between fixes instead of
+stepping. Same predict/correct split as the vertical channel, for the same reason.
 
 **Validity bits do not partition the vectors the way their names suggest**, because the sensors do
 not either — baro owns the vertical and GPS owns the horizontal:
@@ -243,7 +246,7 @@ time proves only that the scheduler is not saturated, because the heartbeat runs
 | `up`, `heap` | Uptime in s; free heap in bytes. `heap_1` never frees, so this is also the low-water mark |
 | `armed`, `mode` | From `umsg_mission_state_t`; `mode` is the `umsg_mission_mode_t` value |
 | `nav_valid` | `nav.attitude.valid \| nav.position.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
-| `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, gps 5, rc 50, nav/guid 800, pos 100, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
+| `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, gps 10, rc 50, nav/guid 800, pos 100, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
 | `gps fix`, `sats` | Last `umsg_sensors_gps_t` |
 | `rc link` | `link_ok`: 1 link up, 0 down |
 | `ctl init` | `CONTROL_INIT_*` bits from `umsg_control_status_t`; see below |
@@ -319,13 +322,13 @@ The natural task rates emerge from the blocking receive:
 - **IMU task** → drives Nav at IMU ODR (800 Hz) and paces Control directly
 - **Nav task** → drives Guidance at IMU rate
 - **Guidance task** → updates Control's cached rate setpoint at nav rate
-- **Mission task** → driven by RC link rate (~150 Hz)
+- **Mission task** → driven by `rc.manual`, which publishes at 50 Hz
 
 ### Data-ready interrupts
 
 The IMU, mag and baro tasks all wait on their part's data-ready pin rather than polling, so each
 runs at the rate the part actually produces samples: BMI323 800 Hz, MMC5983 100 Hz, BMP390 50 Hz.
-GPS waits the same way but on its UART RX ISR, one signal per completed UBX frame (5/s). RC still polls at 50 Hz.
+GPS waits the same way but on its UART RX ISR, one signal per completed UBX frame (10/s). RC still polls at 50 Hz.
 
 The wait is `ulTaskNotifyTake (pdTRUE, <timeout>)`, **never `portMAX_DELAY`**. The timeout is the
 old poll period, so a board or an emulator that never toggles the pin degrades to exactly the
@@ -377,7 +380,7 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 ### Unit conventions
 
 - **Gyro rates in `umsg_rate_gyro_t` and `umsg_sensors_imu_t`**: degrees/second — matches the IMU driver and Madgwick filter input.
-- **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (sentence end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
+- **`timestamp_us`** on every sensor message: `GetMicroseconds()` at the sample, taken in the data-ready ISR (frame end for GPS), or at the read on the timeout path. Consumers take `dt` from it, never from when they received the message. It wraps every ~71 min; difference it unsigned, or signed when two stamps can arrive out of order.
 - **Two gyro topics, on purpose**: `rate.gyro` is what the rate loop closes on and is where rate-loop filtering belongs; `sensors.imu` stays wideband for Nav.
 - **Every integrator is held at zero on the gear.** The altitude loop treats the vehicle as
   landed from arming until its altitude estimate is `CFG_TAKEOFF_ALT_M` (0.5 m) above where it
@@ -469,13 +472,7 @@ sensor failures, not modes.
 
 - **RC failsafe behaviour** — the receiver driver *detects* a lost link (`Rx_IsLinkUp()`, 1 s per the
   CRSF spec) and reports it through `rc.manual.link_ok` and a log line, but nothing acts on it: the
-  channels keep their last values and the vehicle keeps flying them. Choosing an action is open, and
-  a controlled descent is blocked on the missing altitude estimate below
-- **Accel-aided horizontal estimation** — `pos_ned[0..1]` / `vel_ned[0..1]` are corrected from the
-  GPS fix at 10 Hz. Position hold wants them propagated through the
-  accelerometer between fixes, the way the vertical channel already is. The vertical filter is the
-  template; the missing piece is that the horizontal channels need the full body→NED rotation
-  rather than just its bottom row
+  channels keep their last values and the vehicle keeps flying them. Choosing an action is open
 - **GPS altitude only trims the baro** - it bounds the baro's slow drift through `BaroOffset_t`,
   but is not a vertical measurement in its own right, so a failed baro still has no cross-check.
   A GPS dropout freezes the offset at its last value

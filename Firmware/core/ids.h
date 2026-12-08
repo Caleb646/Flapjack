@@ -24,10 +24,10 @@ enum {
     eGPIO_PINID_MAX
 };
 
-/* NOTE: because the port ids are not powers of two they
- cannot be or'ed together.
- Also the first port id starts at 1 so 0 can be used
- to indicate an invalid port. */
+/* NOTE: the port IDs are not powers of two, so they
+ cannot be OR'ed together.
+ The first port ID is 1 x eGPIO_PINID_MAX rather than 0,
+ so 0 can mark an invalid port. */
 typedef uint8_t eGPIO_PORTID_t;
 enum {
     eGPIO_PORTID_A = 1U * (eGPIO_PINID_MAX * 1U),

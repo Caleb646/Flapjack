@@ -33,9 +33,9 @@
  * no fix, so this much silence means it is not talking UBX at our baud. */
 #define GPS_SILENCE_US      1000000U
 
-/* The receiver boots at its factory 9600 and is moved to GPS_UBX_BAUD by the
- * CFG-PRT below; GPS_BAUD_RATE in the board header is the port's rate once it
- * has been, and is asserted to match in GpsDrv_Init. */
+/* The receiver boots at its factory 9600 baud, and the CFG-PRT below moves it to
+ * GPS_UBX_BAUD. GPS_BAUD_RATE in the board header is the port's rate after that
+ * move, and GpsDrv_Init asserts that the two match. */
 #define GPS_DEFAULT_BAUD    9600U
 #define GPS_UBX_BAUD        38400U
 
@@ -45,14 +45,15 @@ typedef struct GpsUart_s {
 
 /*
  * u-blox M8 (BN-880): one UBX-NAV-PVT per fix at 10 Hz, and no NMEA. NAV-PVT is
- * 100 bytes on the wire, so 1000 bytes/s: more than the 960 the receiver's
- * default 9600 baud carries, hence 38400 (KnownIssues 1.24 for why 10 Hz).
+ * 100 bytes on the wire, so 10 Hz needs 1000 bytes/s. That is more than the 960
+ * bytes/s the receiver's default 9600 baud carries, hence 38400. KnownIssues
+ * 1.24 explains why 10 Hz.
  *
  * CFG-PRT goes LAST, because it moves the receiver off the baud the frames
  * before it were sent at.
  *
- * The receiver keeps this in RAM and loses it on a power cycle, after which it
- * talks NMEA at 9600 - which, read at 38400, is noise. So the trigger for
+ * The receiver keeps this in RAM and loses it on a power cycle. After that it
+ * talks NMEA at 9600, which reads as noise at 38400. So the trigger for
  * sending it is silence (no valid UBX for GPS_SILENCE_US), not the NMEA itself,
  * and Gps_ConfigureReceiver sends it at both bauds.
  */
@@ -77,8 +78,8 @@ static GpsUbxConfig_t const s_UbxConfig[] = {
 
 /*
  * The ISR assembles into s_AssemblyBuffer, which only it touches, and publishes
- * each finished frame into s_LatestUbxFrame under a sequence lock - the same
- * arrangement as drivers/rx/crsf.c. The next frame can start landing while
+ * each finished frame into s_LatestUbxFrame under a sequence lock. This is the
+ * same arrangement as drivers/rx/crsf.c. The next frame can start landing while
  * Gps_Task is still decoding this one.
  *
  * s_UbxSeq is odd while the ISR is writing s_LatestUbxFrame, and each completed
@@ -90,16 +91,18 @@ FJ_DEFINE_SHARED (uint32_t, s_UbxIndex)                   = 0;
 FJ_DEFINE_SHARED (uint32_t, s_LatestUbxLen)                    = 0;
 FJ_DEFINE_SHARED (uint32_t volatile, s_UbxSeq)            = 0;
 FJ_DEFINE_SHARED (uint32_t, s_ConsumedUbxSeq)             = 0;
-/* Set by the ISR when an NMEA sentence starts: a receiver at our baud that has
- * lost its protocol setting. Cleared by the task when it acts on it. */
+/* The ISR sets this when an NMEA sentence starts, which means a receiver at our
+ * baud that has lost its protocol setting. The task clears it when it acts on it. */
 FJ_DEFINE_SHARED (bool volatile, s_SawNmea) = false;
 
-/* Writer and reader are an ISR and a task on the same core, so ordering only
- * has to survive the compiler: a signal fence, not a hardware barrier. */
+/* The writer is an ISR and the reader is a task on the same core, so the
+ * ordering only has to survive the compiler. A signal fence is enough; no
+ * hardware barrier is needed. */
 #define GPS_FENCE() __atomic_signal_fence (__ATOMIC_SEQ_CST)
 
-/* File scope, not on GpsUart_t, because UartRxCallback_t carries no ctx - the
- * RX handler can only reach state that lives beside the assembler it feeds. */
+/* These live at file scope, not on GpsUart_t, because UartRxCallback_t carries
+ * no ctx. The RX handler can only reach state that lives beside the assembler
+ * it feeds. */
 FJ_DEFINE_SHARED (STATIC DataReadySignal_t, s_Signal) = { 0 };
 FJ_DEFINE_SHARED (STATIC UartPort_t*, s_pGpsPort) = NULL;
 FJ_DEFINE_SHARED (STATIC bool, s_HasSentConfig)   = false;
@@ -109,7 +112,7 @@ FJ_DEFINE_SHARED (STATIC uint32_t, s_usLastUbx) = 0;
 
 STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
     /* The UART ISR currently hands over one byte at a time (uart.c), but the
-     * signature promises a run of them - honour it, or a batching ISR would
+     * signature promises a run of them. Honour it, or a batching ISR would
      * silently drop all but the first byte. */
     for (uint32_t i = 0; i < size; ++i) {
 
@@ -120,9 +123,9 @@ STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
                 s_AssemblyBuffer[s_UbxIndex++] = byte;
             } else if (byte == (uint8_t)GPS_NMEA_START) {
                 /* NMEA is ASCII, so 0xB5 never appears inside it and a '$'
-                 * outside a frame is the start of a sentence. Not signalled:
-                 * the task's poll timeout finds it, and a signal would restamp
-                 * the fix time. */
+                 * outside a frame is the start of a sentence. This does not
+                 * signal the task: its poll timeout finds the flag, and a
+                 * signal would restamp the fix time. */
                 s_SawNmea = true;
             }
             continue;
@@ -154,8 +157,8 @@ STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
             GPS_FENCE ();
             s_UbxSeq++;
             s_UbxIndex = 0;
-            /* A whole frame is this receiver's "a sample landed" - signalling
-             * per byte would wake the task 100 times for one fix. */
+            /* For this receiver, a whole frame is what "a sample landed" means.
+             * Signalling per byte would wake the task 100 times for one fix. */
             if (s_Signal.Notify) {
                 s_Signal.Notify (s_Signal.ctx);
             }
@@ -251,8 +254,8 @@ STATIC eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData) {
         return eSTATUS_NULL_ARG;
     }
 
-    /* Not with a frame waiting: that is the receiver talking again, and it
-     * gets read first. */
+    /* Never reconfigure with a frame waiting. That frame means the receiver is
+     * talking again, and it gets read first. */
     if ((s_UbxSeq == s_ConsumedUbxSeq) && Gps_ConfigDue ()) {
         Gps_ConfigureReceiver ();
     }
@@ -344,17 +347,17 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
         return eSTATUS_FAILURE;
     }
 
-    /* Before UartPort_Init, which enables the RX interrupt: assigning after it
-     * races the first byte, and a frame that completes in that window is
-     * assembled but never signalled. */
+    /* This must come before UartPort_Init, which enables the RX interrupt.
+     * Assigning it afterwards races the first byte, and a frame that completes
+     * in that window is assembled but never signalled. */
     s_Signal = pOutDriver->cfg.signal;
 
     GpsUart_t* pGpsUart = (GpsUart_t*)pOutDriver->ctx;
     pGpsUart->port.cfg.id       = BRD_GET_UART_ID (GPS);
     pGpsUart->port.cfg.baudRate = BRD_GET_BAUD_RATE (GPS);
-    /* The signal owns this: its Notify is what runs at this priority and what
-     * has to stay at or below the kernel's syscall ceiling. 5 with no signal
-     * only keeps the polling build where it already was. */
+    /* The signal owns this priority, because its Notify is what runs at it and
+     * what has to stay at or below the kernel's syscall ceiling. With no
+     * signal, 5 only keeps the polling build where it already was. */
     pGpsUart->port.cfg.irqPriority = s_Signal.Notify ? s_Signal.irqPriority : 5;
     pGpsUart->port.cfg.rxCallback  = Gps_DataReceivedHandler;
     pGpsUart->port.cfg.rxFifo      = true;

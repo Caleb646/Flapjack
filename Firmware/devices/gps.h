@@ -12,8 +12,8 @@
  *
  * A receiver that loses lock says so (NAV-PVT without gnssFixOK) and the
  * driver reports that immediately. One that is unplugged, browns out or loses
- * its antenna says nothing at all - so silence has to be timed out, or the last
- * good fix stays the newest value in every subscriber's cache forever.
+ * its antenna says nothing at all. Silence therefore has to be timed out, or the
+ * last good fix stays the newest value in every subscriber's cache forever.
  *
  * 2 s is 20 missed fixes from the 10 Hz receiver: long enough not to trip on
  * ordinary jitter, short enough that a dead antenna is noticed promptly. The RC
@@ -30,15 +30,15 @@ typedef struct {
 /*
  * pSignal may be NULL, in which case Gps_Update polls the assembler on its own.
  * A non-NULL Notify is raised from the receiver's UART RX ISR, once per
- * complete UBX frame - there is no data-ready pin on this path.
+ * complete UBX frame; there is no data-ready pin on this path.
  */
 eSTATUS_t Gps_Init(Gps_t* pOutGps, DataReadySignal_t const* pSignal);
 eSTATUS_t Gps_Update(Gps_t* pGps);
 
 /*
  * True only if the receiver reports a fix AND that fix is recent. Covers both
- * ways a fix can stop being real - an explicit loss of lock, and a receiver that
- * simply stops talking. The counterpart to Rx_IsLinkUp() on the RC path.
+ * ways a fix can stop being real: an explicit loss of lock, and a receiver that
+ * simply stops talking. This is the counterpart to Rx_IsLinkUp() on the RC path.
  */
 bool Gps_HasFix(Gps_t const* pGps);
 

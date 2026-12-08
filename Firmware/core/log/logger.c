@@ -70,8 +70,9 @@ static eSTATUS_t LoggerWriteToSinks (vRingBuff_t* pRingBuf, uint32_t totalLen) {
     uint32_t maxIterations = 100;
     while (nTotalBytes != 0U && maxIterations-- > 0) {
         /*
-         * Read totalLen bytes from ringbuffer and this will include bytes
-         * that overflowed (wrapped around to the beginning of the buffer)
+         * Hand the sinks the contiguous readable block in place, with no copy,
+         * then skip past it. Data that wraps past the end of the buffer is not
+         * contiguous, so it goes out over two passes.
          */
         // uint32_t toWrite   = MIN_U32 (nTotalBytes, TEMP_BUFFER_SIZE);
         // uint32_t bytesRead = RingBuffRead (pRingBuf, (void*)ga_TempReadBuffer, toWrite);
@@ -109,9 +110,9 @@ static void LoggerWriteChar_Blocking (char ch) {
 
     vRingBuff_t* pMyRingBuf = LoggerGetMyRingBuf ();
     /*
-     * If the char will cause an overwrite in the ring buffer:
-     *   Primary Logger = write what is currently in ring buffer to uart
-     *   Secondary Logger = wait until primary logger writes my ring buffer out to the uart and makes more space.
+     * If this char would overwrite data in the ring buffer:
+     *   The primary logger writes what is currently in its ring buffer to the UART.
+     *   The secondary logger waits until the primary logger writes this ring buffer out to the UART and frees space.
      */
     if (RingBuffGetFree (pMyRingBuf) == 0U) {
         if (PRIMARY_LOGGER_IS_ME () == true) {
@@ -146,7 +147,7 @@ static void LoggerWriteChar_NonBlocking (char ch) {
 }
 
 /*
- * Used by printf impl in format.c
+ * Character output for the printf implementation in format.c
  */
 static void LoggerWriteChar (void* p, char ch) {
 
@@ -191,8 +192,8 @@ eSTATUS_t LoggerRemoveSink (LoggerWriteToSink_t fpSink) {
 eSTATUS_t LoggerInit (void) {
 
     init_printf (NULL, LoggerWriteChar);
-    // Let both cores register this task handler only the primary logger
-    // core will actually write to the UART
+    // Both cores register this task handler, but only the primary logger
+    // core actually writes to the UART
     if (SyncRegisterHandler (eSYNC_TASKID_UART_OUT, LoggerSyncUARTTaskHandler) != eSTATUS_SUCCESS) {
         return eSTATUS_FAILURE;
     }

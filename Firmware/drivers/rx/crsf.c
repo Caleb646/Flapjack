@@ -18,8 +18,9 @@
  * saw the head of one frame on the tail of another and failed its CRC.
  *
  * s_LatestSeq is odd while the ISR is writing s_LatestFrame, and each completed
- * publish bumps it by two. The ISR sits above the FreeRTOS mask (rx.c), so a
- * critical section would not keep it out; the reader retries instead.
+ * publish bumps it by two. The ISR's priority is above the FreeRTOS interrupt
+ * mask (see rx.c), so a critical section would not keep it out. The reader
+ * retries instead.
  */
 FJ_DEFINE_SHARED (CrsfFrame_t, s_CrsfFrame);
 FJ_DEFINE_SHARED (CrsfFrame_t, s_LatestFrame);
@@ -27,8 +28,9 @@ FJ_DEFINE_SHARED (uint32_t volatile, s_LatestSeq)  = 0;
 FJ_DEFINE_SHARED (uint32_t, s_ConsumedSeq)         = 0;
 FJ_DEFINE_SHARED (UartPort_t*, s_pCrsfPort);
 
-/* Writer and reader are an ISR and a task on the same core, so ordering only
- * has to survive the compiler: a signal fence, not a hardware barrier. */
+/* The writer is an ISR and the reader is a task on the same core, so the
+ * ordering only has to survive the compiler. A signal fence is enough; no
+ * hardware barrier is needed. */
 #define CRSF_FENCE() __atomic_signal_fence (__ATOMIC_SEQ_CST)
 
 static uint8_t crc8 (uint8_t const* ptr, uint8_t len);
@@ -111,11 +113,12 @@ eSTATUS_t Crsf_ProcessFrame (uint32_t outChannels[RC_MAX_CHANNELS]) {
 
     switch (pFrame->header.type) {
     case CRSF_FRAME_TYPE_RC_CHANNELS:
-        /* frameLen counts type + payload + crc, so a 22-byte channel payload
-         * arrives as 24. Spec: "Frame size may be bigger than expected frame of
-         * given type. This should not be a reason to count the frame invalid ...
-         * just ignore extra fields." - hence '<' rather than '!=', so a receiver
-         * on a newer protocol version that appends fields still decodes. */
+        /* frameLen counts the type byte, the payload and the CRC, so a 22-byte
+         * channel payload arrives as 24. The spec says: "Frame size may be bigger
+         * than expected frame of given type. This should not be a reason to count
+         * the frame invalid ... just ignore extra fields." That is why this
+         * checks '<' rather than '!=': a receiver on a newer protocol version that
+         * appends fields still decodes. */
         if (frameLen < sizeof (CrsfChannelsPayload_t) + 2U) {
             return eSTATUS_FAILURE;
         }
@@ -153,9 +156,9 @@ void Crsf_DataReceivedHandler_ (uint8_t const* pData, uint32_t len) {
      *
      * Multiply before dividing: this was written as (1000000 / 416666) * ...,
      * where the leading integer division truncates to 2 and yielded 2048 us
-     * instead of 3072. It is the only resync mechanism the spec leaves available
-     * - a sync byte cannot be used for it, since the spec permits 0xC8, 0x00 or
-     * any device address in that position.
+     * instead of 3072. This timeout is the only way to resync that the spec
+     * leaves available. A sync byte cannot be used for it, because the spec
+     * permits 0xC8, 0x00 or any device address in that position.
      */
     static uint32_t const usFrameTimeout =
     (CRSF_MAX_FRAME_SIZE * 10U * 2U * 1000000U) / BRD_GET_BAUD_RATE (RX);
@@ -167,8 +170,8 @@ void Crsf_DataReceivedHandler_ (uint8_t const* pData, uint32_t len) {
     if (!frameByteIdx) {
         usFrameStartTime = GetMicroseconds ();
     } else if ((GetMicroseconds () - usFrameStartTime) > usFrameTimeout || frameByteIdx >= CRSF_MAX_FRAME_SIZE) {
-        // if time since start of frame exceeds timeout,
-        // reset frame byte index to start of new frame
+        // A frame that outlives the timeout or overflows the buffer is dropped,
+        // and this byte starts a new one.
         frameByteIdx     = 0;
         usFrameStartTime = GetMicroseconds ();
     }
@@ -208,7 +211,7 @@ FJ_DEFINE_SHARED (uint8_t, crc8tab[256]) = {
 };
 
 /*
- * \brief CRC includes Type and Payload of each frame (doesn't include sync byte and frame length)
+ * \brief The CRC covers the type and payload of each frame, not the sync byte or the frame length.
  */
 static uint8_t crc8 (uint8_t const* ptr, uint8_t len) {
     uint8_t crc = 0;

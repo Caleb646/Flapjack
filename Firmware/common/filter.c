@@ -15,16 +15,16 @@
  * Accelerometer trust band, as a fraction of 1 g.
  *
  * The accel is only a gravity reference when the vehicle is NOT accelerating.
- * For a rotorcraft in free flight specific force points along the thrust axis
- * whatever the attitude, so the reading stays plausible while carrying no
- * attitude information at all - which is why this is a band and not a validity
- * test. What it does catch is the case where the vehicle is banked far enough
- * that holding altitude needs g/cos(phi) of thrust: at the 1.1 bound that is
- * 24.6 deg, and past there the reading is provably not gravity.
+ * For a rotorcraft in free flight, the specific force (what the accelerometer
+ * measures) points along the thrust axis whatever the attitude. The reading
+ * therefore stays plausible while carrying no attitude information at all. That
+ * is why this is a band and not a validity test. What it does catch is a vehicle
+ * banked far enough that holding altitude needs g/cos(phi) of thrust. At the 1.1
+ * bound that bank is 24.6 deg, and past it the reading is provably not gravity.
  *
- * The band is Betaflight's (imuIsAccelerometerHealthy, imu.c) and is a physical
- * property of "is this reading gravity", not an airframe tune - hence a define
- * here rather than a cfg.h knob.
+ * The band is Betaflight's (imuIsAccelerometerHealthy, imu.c). It is a physical
+ * property of "is this reading gravity", not an airframe tune, so it is a define
+ * here rather than a cfg.h setting.
  */
 #define FILTER_ACCEL_TRUST_MIN_G 0.9F
 #define FILTER_ACCEL_TRUST_MAX_G 1.1F
@@ -39,22 +39,20 @@ STATIC INLINE bool MadgwickFilter_AccelUsable (float magMps2) {
 }
 
 /*
- * The filter expects the accel and gyro data to be in the FRD coordinate
- * system. For example, an accel reading of (0, 0, +1g) means the sensor is
- * stationary and level. So the returned attitude will move towards (0, 0,
- * 0). If the IMU is stationary and level but has an accel reading of (0,
- * 1g, 0) then the returned attitude will move towards (0, -90, 0).
- * Which is incorrect so the IMU data needs to be in FRD frame.
+ * The filter expects the accel and gyro data in the FRD frame. For example, an
+ * accel reading of (0, 0, +1g) means the sensor is stationary and level, so the
+ * returned attitude moves towards (0, 0, 0). If the IMU is stationary and level
+ * but reads (0, 1g, 0), the returned attitude moves towards (0, -90, 0), which
+ * is wrong. So the IMU data must be in the FRD frame.
  */
 static inline void MadgwickFilter_Update_6DOF_ (MadgwickFilter_t* pFilter, Vec3f const* pAccel, Vec3f const* pGyroDegs, float dt) {
     // Source: https://courses.cs.washington.edu/courses/cse474/17wi/labs/l4/madgwick_internal_report.pdf
 
-    // convert degrees per second to radians per second
     float a_x  = pAccel->x;
     float a_y  = pAccel->y;
     float a_z  = pAccel->z;
-    /* Learned only on the 9DOF updates, but those run at the mag's 100 Hz
-     * against an 800 Hz IMU, so most gyro samples integrate through here. */
+    /* The gyro bias is learned only on the 9DOF updates. Those run at the mag's
+     * 100 Hz against an 800 Hz IMU, so most gyro samples integrate through here. */
     float w_x  = DEG2RAD (pGyroDegs->x) - pFilter->gbias.x;
     float w_y  = DEG2RAD (pGyroDegs->y) - pFilter->gbias.y;
     float w_z  = DEG2RAD (pGyroDegs->z) - pFilter->gbias.z;
@@ -69,7 +67,7 @@ static inline void MadgwickFilter_Update_6DOF_ (MadgwickFilter_t* pFilter, Vec3f
     float SEqDot_omega_1 = 0.0F;
     float SEqDot_omega_2 = 0.0F;
     float SEqDot_omega_3 = 0.0F;
-    float SEqDot_omega_4 = 0.0F; // quaternion derrivative from gyroscopes elements float
+    float SEqDot_omega_4 = 0.0F; // quaternion derivative from the gyroscope
     float f_1            = 0.0F;
     float f_2            = 0.0F;
     float f_3            = 0.0F; // objective function elements
@@ -82,7 +80,7 @@ static inline void MadgwickFilter_Update_6DOF_ (MadgwickFilter_t* pFilter, Vec3f
     float SEqHatDot_1    = 0.0F;
     float SEqHatDot_2    = 0.0F;
     float SEqHatDot_3    = 0.0F;
-    float SEqHatDot_4    = 0.0F; // Axulirary variables to avoid reapeated calcualtions
+    float SEqHatDot_4    = 0.0F; // auxiliary variables to avoid repeated calculations
     float halfSEq_1      = 0.5F * SEq_1;
     float halfSEq_2      = 0.5F * SEq_2;
     float halfSEq_3      = 0.5F * SEq_3;
@@ -99,8 +97,9 @@ static inline void MadgwickFilter_Update_6DOF_ (MadgwickFilter_t* pFilter, Vec3f
     a_z *= norm;
 
     /* With no magnetometer the accel is the only correction there is, so an
-     * untrustworthy one leaves nothing to apply - coast on the gyro. The 9DOF
-     * path drops just the accel rows instead, because its mag rows survive. */
+     * untrustworthy one leaves nothing to apply and the filter coasts on the
+     * gyro. The 9DOF path zeroes beta the same way, so a rejected sample drops
+     * its mag correction too, and only the gyro bias keeps learning there. */
     if (!MadgwickFilter_AccelUsable (accelMag)) {
         beta = 0.0F;
     }
@@ -246,15 +245,15 @@ static inline void MadgwickFilter_Update_9DOF_ (MadgwickFilter_t* pFilter, Vec3f
     f_4 = twob_x * (0.5F - SEq_3 * SEq_3 - SEq_4 * SEq_4) + twob_z * (SEq_2SEq_4 - SEq_1SEq_3) - m_x;
     f_5 = twob_x * (SEq_2 * SEq_3 - SEq_1 * SEq_4) + twob_z * (SEq_1 * SEq_2 + SEq_3 * SEq_4) - m_y;
     f_6 = twob_x * (SEq_1SEq_3 + SEq_2SEq_4) + twob_z * (0.5F - SEq_2 * SEq_2 - SEq_3 * SEq_3) - m_z;
-    /* f_1..f_3 are the accel rows of the objective function and f_4..f_6 the mag
-     * rows; the gradient below is linear in both, so scaling or zeroing the
-     * first three moves the accel's contribution and leaves the heading
-     * correction intact. That is the same split Betaflight makes - it gates the
-     * accel term out of the Mahony error while the mag/COG term still reaches
-     * the same gain.
+    /* f_1..f_3 are the accel rows of the objective function and f_4..f_6 are the
+     * mag rows. The gradient below is linear in both, so scaling or zeroing the
+     * first three changes the accel's contribution and leaves the heading
+     * correction intact. Betaflight makes the same split: it gates the accel
+     * term out of the Mahony error while the mag/COG (course over ground) term
+     * still reaches the same gain.
      *
-     * accelTrust therefore rides HERE and not on beta, which is a single gain
-     * over the combined gradient and would drag heading down with it. The 6DOF
+     * accelTrust is therefore applied HERE and not to beta. Beta is a single gain
+     * over the combined gradient, so scaling it would drag heading down too. The 6DOF
      * path has to put the same scaling on beta instead: with only these three
      * rows in the gradient, normalising it divides any common factor straight
      * back out, so scaling them there would do exactly nothing. */
@@ -298,7 +297,7 @@ static inline void MadgwickFilter_Update_9DOF_ (MadgwickFilter_t* pFilter, Vec3f
     w_err_x = twoSEq_1 * SEqHatDot_2 - twoSEq_2 * SEqHatDot_1 - twoSEq_3 * SEqHatDot_4 + twoSEq_4 * SEqHatDot_3;
     w_err_y = twoSEq_1 * SEqHatDot_3 + twoSEq_2 * SEqHatDot_4 - twoSEq_3 * SEqHatDot_1 - twoSEq_4 * SEqHatDot_2;
     w_err_z = twoSEq_1 * SEqHatDot_4 - twoSEq_2 * SEqHatDot_3 + twoSEq_3 * SEqHatDot_2 - twoSEq_4 * SEqHatDot_1;
-    // compute and remove the gyroscope baises
+    // compute and remove the gyroscope biases
     w_bx += w_err_x * dt * zeta;
     w_by += w_err_y * dt * zeta;
     w_bz += w_err_z * dt * zeta;
@@ -323,7 +322,7 @@ static inline void MadgwickFilter_Update_9DOF_ (MadgwickFilter_t* pFilter, Vec3f
     SEq_3 *= norm;
     SEq_4 *= norm;
     // compute flux in the earth frame
-    SEq_1SEq_2 = SEq_1 * SEq_2; // recompute axulirary variables
+    SEq_1SEq_2 = SEq_1 * SEq_2; // recompute auxiliary variables
     SEq_1SEq_3 = SEq_1 * SEq_3;
     SEq_1SEq_4 = SEq_1 * SEq_4;
     SEq_3SEq_4 = SEq_3 * SEq_4;
@@ -417,19 +416,19 @@ eSTATUS_t LowPassFilter_Init (LowPassFilter_t* pFilter) {
 
 float LowPassFilter_Update (LowPassFilter_t* pFilter, float input, float dt) {
 
-    /* Disabled, or a dt that cannot produce a meaningful alpha: pass the input
-     * through rather than invent state from it. `!(x > 0)` rather than `x <= 0`
-     * so NaN takes these branches too - same idiom, and same reason, as the dt
-     * guard in Pid_UpdateAxis. */
+    /* If the filter is disabled, or dt cannot produce a meaningful alpha, pass
+     * the input through rather than invent state from it. The tests are
+     * `!(x > 0)` rather than `x <= 0` so that NaN takes these branches too. This
+     * is the same idiom, for the same reason, as the dt guard in Pid_UpdateAxis. */
     if (!pFilter || !(pFilter->cfg.cutoffHz > 0.0F) || !(dt > 0.0F)) {
         return input;
     }
 
     /* Seed from the first sample rather than from zero. Starting at zero makes
      * the output ramp from the origin over a full time constant, and on the D
-     * path that ramp reads as a large false derivative for exactly as long -
-     * the same spike PidAxis_t.hasPrevMeasurement exists to suppress, just
-     * spread over more frames. */
+     * path that ramp reads as a large false derivative for exactly as long.
+     * That is the same spike PidAxis_t.hasPrevMeasurement exists to suppress,
+     * just spread over more frames. */
     if (!pFilter->hasState) {
         pFilter->state    = input;
         pFilter->hasState = true;
@@ -479,17 +478,17 @@ eSTATUS_t HorizontalFilter_Correct (HorizontalFilter_t* pFilter, float const* po
     for (int i = 0; i < HORIZ_AXES; i++) {
         pFilter->pos[i] += pFilter->cfg.kPos * (posNed[i] - pFilter->pos[i]) * dt;
 
-        /* Velocity carries the bias, not position. Same argument as the header:
-         * the receiver's velocity is the better-conditioned measurement by more
-         * than an order of magnitude, and the bias is the state worth spending
-         * it on. */
+        /* Velocity drives the bias, not position. The argument is the same as in
+         * the header: the receiver's velocity is the less noisy measurement by
+         * more than an order of magnitude, and the bias is the state worth
+         * spending it on. */
         float velError = velNed[i] - pFilter->vel[i];
         pFilter->vel[i] += pFilter->cfg.kVel * velError * dt;
 
         /* Estimated velocity below the measured one (error > 0) means the accel
-         * path is under-integrating, i.e. the bias being subtracted is too
-         * large - so the bias moves opposite the error, exactly as the vertical
-         * filter's does against its altitude error. */
+         * path is under-integrating. In other words, the bias being subtracted
+         * is too large, so the bias moves opposite to the error, exactly as the
+         * vertical filter's does against its altitude error. */
         pFilter->accelBias[i] -= pFilter->cfg.kBias * velError * dt;
 
         if (pFilter->accelBias[i] > pFilter->cfg.maxBias) {
@@ -514,8 +513,8 @@ eSTATUS_t AltitudeFilter_Init (AltitudeFilter_t* pFilter) {
 }
 
 /*
- * Dead-reckon the vertical state forward one IMU sample. accelUp is UP-positive
- * acceleration with gravity already removed - see Nav_VerticalAccelUp(), which
+ * Dead-reckons the vertical state forward by one IMU sample. accelUp is
+ * UP-positive acceleration with gravity already removed. Nav_VerticalAccelUp()
  * owns the frame rotation and the sign convention.
  *
  * The 0.5*a*dt^2 term is not decoration: at 800 Hz it is small, but this is the
@@ -534,8 +533,8 @@ eSTATUS_t AltitudeFilter_Predict (AltitudeFilter_t* pFilter, float accelUp, floa
 }
 
 /*
- * Pull the state towards a fresh baro altitude. dt is the interval since the
- * LAST baro sample, not since the last predict - the gains are per second of
+ * Pulls the state towards a fresh baro altitude. dt is the interval since the
+ * LAST baro sample, not since the last predict. The gains are per second of
  * correction, so feeding the IMU's dt here would scale every gain by the rate
  * ratio and turn a 1 s time constant into an oscillation.
  *
@@ -553,8 +552,8 @@ eSTATUS_t AltitudeFilter_Correct (AltitudeFilter_t* pFilter, float baroAlt, floa
     pFilter->vz += pFilter->cfg.kVel * error * dt;
 
     /* Estimated altitude below the baro's (error > 0) means the accel path is
-     * under-integrating, i.e. the bias being subtracted is too large - so the
-     * bias moves opposite the error. */
+     * under-integrating. In other words, the bias being subtracted is too
+     * large, so the bias moves opposite to the error. */
     pFilter->accelBias -= pFilter->cfg.kBias * error * dt;
 
     if (pFilter->accelBias > pFilter->cfg.maxBias) {
@@ -580,15 +579,16 @@ eSTATUS_t BaroOffset_Init (BaroOffset_t* pOffset) {
 }
 
 /*
- * Call once per FRESH GPS altitude, never on a repeated one: the same argument
- * as AltitudeFilter_Correct. dt is the interval since the previous fresh
- * altitude, and 0 for the first one after boot or a dropout, which then counts
- * towards the datum but moves no offset.
+ * Call this once per FRESH GPS altitude, never on a repeated one, for the same
+ * reason as AltitudeFilter_Correct. dt is the interval since the previous fresh
+ * altitude. It is 0 for the first one after boot or a dropout, which then
+ * counts towards the datum but does not move the offset.
  */
 eSTATUS_t BaroOffset_Update (BaroOffset_t* pOffset, float gpsAlt, float navAlt, float dt) {
 
-    /* GGA sends an empty altitude field when it has none, and minmea reads
-     * empty as NaN. One would stick in the offset until reboot. */
+    /* NAV-PVT carries altitude as integer millimetres, so gpsAlt from the
+     * receiver is always finite, but navAlt is NaN if the altitude filter has
+     * blown up. One NaN would stick in the offset until reboot. */
     if (!pOffset || dt < 0.0F || !isfinite (gpsAlt) || !isfinite (navAlt)) {
         return eSTATUS_FAILURE;
     }

@@ -24,7 +24,8 @@ static ExtiLine_t s_Lines[EXTI_LINE_COUNT];
 
 static IRQn_Type Exti_IrqForLine (uint32_t line) {
 
-    // EXTI0..EXTI4_IRQn are contiguous (6..10); 5-9 and 10-15 share a vector.
+    // EXTI0_IRQn to EXTI4_IRQn are consecutive (6 to 10). Lines 5-9 share one
+    // vector, and lines 10-15 share another.
     if (line <= 4U) {
         return (IRQn_Type)((uint32_t)EXTI0_IRQn + line);
     }
@@ -41,8 +42,8 @@ static void Exti_HandleLine (uint32_t line) {
         return;
     }
 
-    /* Clear before dispatching: an edge arriving while the callback runs must
-     * leave the line pending again, not be swallowed by a later clear. */
+    /* Clear before dispatching. An edge that arrives while the callback runs
+     * must leave the line pending again, not be swallowed by a later clear. */
     __HAL_GPIO_EXTI_CLEAR_IT (pin);
 
     if (s_Lines[line].callback) {
@@ -72,8 +73,8 @@ eSTATUS_t Exti_Register (ExtiConf_t const* pConf) {
         return eSTATUS_NULL_ARG;
     }
 
-    /* One pin per registration: the line is the pin's bit position, so a
-     * multi-bit mask has no single line to dispatch to. */
+    /* Only one pin per registration. The line is the pin's bit position, so a
+     * mask with several bits set has no single line to dispatch to. */
     if (pConf->pin == 0U || (pConf->pin & (uint16_t)(pConf->pin - 1U)) != 0U) {
         return eSTATUS_INVALID_ARG;
     }
@@ -98,8 +99,8 @@ eSTATUS_t Exti_Register (ExtiConf_t const* pConf) {
      * anything to read. */
     __HAL_GPIO_EXTI_CLEAR_IT (pConf->pin);
 
-    /* Callback before NVIC enable: a pending edge fires the vector the moment
-     * it is enabled, and that must not land on an empty slot. */
+    /* Store the callback before enabling the NVIC. A pending edge fires the
+     * vector the moment it is enabled, and it must not find an empty slot. */
     s_Lines[line].callback = pConf->callback;
     s_Lines[line].ctx      = pConf->ctx;
 

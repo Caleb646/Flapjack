@@ -34,10 +34,9 @@ static void SyncIRQHandler (uint16_t myCPUMailBoxId);
 // clang-format on
 
 /*
- * \brief A SEV instruction was executed by CM7
- * and the SEV IRQ handler for CM4 was called.
- * This function was originally defined in CM4/Core/Src/stm32h7xx_it.c
- * by the code generator but I moved it here.
+ * \brief Runs on CM4 when CM7 executes a SEV (send event) instruction.
+ * The code generator originally defined this function in
+ * CM4/Core/Src/stm32h7xx_it.c; it was moved here.
  */
 void CM7_SEV_IRQHandler (void) {
     // CPUID == CM4
@@ -45,10 +44,9 @@ void CM7_SEV_IRQHandler (void) {
 }
 
 /*
- * \brief A sev instruction was executed by CM4
- * and the SEV IRQ handler for CM7 was called.
- * This function was originally defined in CM7/Core/Src/stm32h7xx_it.c
- * by the code generator but I moved it here.
+ * \brief Runs on CM7 when CM4 executes a SEV (send event) instruction.
+ * The code generator originally defined this function in
+ * CM7/Core/Src/stm32h7xx_it.c; it was moved here.
  */
 void CM4_SEV_IRQHandler (void) {
     // CPUID == CM7
@@ -123,11 +121,11 @@ STATIC void SyncIRQHandler (uint16_t myCPUMailBoxId) {
 eSTATUS_t SyncInit (void) {
 
     if (HAL_GetCurrentCPUID () == CM7_CPUID) {
-        // I am running on CM7 so setup the interrupt for CM4 to send me a SEV
+        // On CM7, enable the interrupt that fires when CM4 executes a SEV
         HAL_NVIC_SetPriority (CM4_SEV_IRQn, 10, 10);
         HAL_NVIC_EnableIRQ (CM4_SEV_IRQn);
     } else {
-        // I am running on CM4 so setup the interrupt for CM7 to send me a SEV
+        // On CM4, enable the interrupt that fires when CM7 executes a SEV
         HAL_NVIC_SetPriority (CM7_SEV_IRQn, 10, 10);
         HAL_NVIC_EnableIRQ (CM7_SEV_IRQn);
     }

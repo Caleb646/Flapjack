@@ -18,28 +18,29 @@
 #include <string.h>
 
 /*
- * The loop is clocked by the IMU directly - one iteration per rate.gyro
- * sample, 800 Hz - and the rate PID closes on that sample rather than on nav's
- * copy of it.
+ * The IMU clocks this loop directly: one iteration per rate.gyro sample, at
+ * 800 Hz. The rate PID closes on that sample rather than on nav's copy of it.
  *
- * Not through nav or guidance: blocking on either made their publish rate this
- * loop's clock and put the actuator loop at the mercy of the whole chain above
- * it. Not on its own timer either: a 500 Hz tick against a 400 Hz IMU reused
- * about one gyro sample in five, which the D term reads as zero rate change,
- * and the extra hop through nav added up to a period of latency. The sensor
- * layer sits below control, so subscribing to it directly is within the layer
- * rules; the rate setpoint and mission stay latest-value reads.
+ * The loop does not wait on nav or guidance. Blocking on either made their
+ * publish rate this loop's clock and left the actuator loop at the mercy of the
+ * whole chain above it. It does not run on its own timer either. A 500 Hz tick
+ * against a 400 Hz IMU reused about one gyro sample in five, which the D term
+ * reads as zero rate change, and the extra hop through nav added up to a
+ * period of latency. The sensor layer sits below control, so subscribing to it
+ * directly is within the layer rules. The rate setpoint and mission stay
+ * latest-value reads.
  *
- * A timeout runs no control: the PIDs and mixer step only on a fresh sample,
+ * A timeout runs no control. The PIDs and mixer step only on a fresh sample,
  * and a timed-out iteration just resends the last actuator command. Stepping
- * them on a repeated gyro integrates and differentiates a value nobody measured.
- * What the timeout still buys is a frame clock that survives a stalled IMU, so
- * the ESC handshake and the motor stream keep their cadence.
+ * them on a repeated gyro sample integrates and differentiates a value nobody
+ * measured. What the timeout still provides is a frame clock that survives a
+ * stalled IMU, so the ESC handshake and the motor stream keep their cadence.
  *
- * At most 5 ms, because Dshot_Arm needs a frame at least that often and this
- * loop is its only clock. At least a 400 Hz period plus a tick, because a tick
- * timeout can expire up to a tick early: at 3 ms it fired between 2.5 ms
- * samples ~190 times a second. With the IMU live at 800 Hz it never fires.
+ * The timeout must be at most 5 ms, because Dshot_Arm needs a frame at least
+ * that often and this loop is its only clock. It must be at least a 400 Hz
+ * period plus one tick, because a tick-based timeout can expire up to a tick
+ * early: at 3 ms it fired between 2.5 ms samples ~190 times a second. With the
+ * IMU live at 800 Hz it never fires.
  */
 #define CONTROL_IMU_TIMEOUT_MS 4U
 
@@ -49,8 +50,8 @@ STATIC_ASSERT (BRD_MOTOR_COUNT <= 2, "actuator.outputs motor[] is too short for 
 STATIC_ASSERT (BRD_SERVO_COUNT <= 2, "actuator.outputs servo_us[] is too short for this board");
 
 // Plausible bounds on one control interval. dt is still MEASURED rather than
-// assumed from the period above - an overrun should scale the integral and
-// derivative by the time that actually passed, not by the time intended.
+// assumed from the period above, because an overrun should scale the integral
+// and derivative by the time that actually passed, not by the time intended.
 #define CONTROL_DT_MIN_S 0.0005f
 #define CONTROL_DT_MAX_S 0.02f
 
@@ -63,9 +64,9 @@ typedef struct {
     umsg_rate_gyro_t     gyro;
     umsg_mission_state_t mission;
     umsg_rate_setpoint_t sp;
-    /* Write counts are SUCCESSFUL writes, as running totals: an armed vehicle
+    /* Write counts are running totals of SUCCESSFUL writes. An armed vehicle
      * whose motor count stops climbing is not driving its ESCs, whatever the
-     * reason - including a failed servo write returning before the motor one. */
+     * reason, including a failed servo write returning before the motor one. */
     umsg_control_status_t status;
 } Control_t;
 
@@ -87,8 +88,8 @@ static bool     s_prevArmed = false;
 /* g_Mixer holds a command computed since the motors last went live. Without it
  * a timeout straight after arming would resend the previous flight's outputs. */
 static bool     s_outputsLive = false;
-/* Last mix's MIXER_SAT_* mask, applied to the next sample's PIDs: the mixer
- * runs after them, so a sample late is the soonest it can be known. */
+/* The last mix's MIXER_SAT_* mask, applied to the next sample's PIDs. The mixer
+ * runs after the PIDs, so one sample late is the soonest it can be known. */
 static uint32_t s_mixerSat    = 0U;
 
 static eSTATUS_t Control_WriteOutputs(void) {
@@ -166,8 +167,8 @@ eSTATUS_t Control_Update(void) {
     bool freshImu = umsg_rate_gyro_receive(s_Control.gyro_sub, &s_Control.gyro,
                                            pdMS_TO_TICKS(CONTROL_IMU_TIMEOUT_MS)) != 0U;
 
-    /* Latest-value caches, both: the queues are length 1 (overwrite) and
-     * receive() consumes, so keep the last value for iterations with no new
+    /* Both are latest-value caches. The queues are length 1 (overwrite) and
+     * receive() consumes, so the last value is kept for iterations with no new
      * message. */
     umsg_rate_setpoint_receive(s_Control.setpoint_sub, &s_Control.sp, 0);
     umsg_mission_state_receive(s_Control.mission_sub, &s_Control.mission, 0);
@@ -175,14 +176,16 @@ eSTATUS_t Control_Update(void) {
     bool armed = s_Control.mission.armed != 0;
     if (armed && !s_motors.armed) {
         /*
-         * Called every iteration, not on the arm edge: the ESC arms only after a
-         * continuous run of zero-throttle frames, and Dshot_Arm emits exactly one
-         * per call. This loop is the frame clock, which puts them one IMU sample
-         * apart - 1.25 ms, inside the 5 ms an ESC tolerates - and keeps the handshake
-         * off the CPU. It used to block here for 350 ms.
+         * Called every iteration, not only on the arm edge. The ESC arms only
+         * after a continuous run of zero-throttle frames, and Dshot_Arm emits
+         * exactly one per call. This loop is the frame clock, which puts the
+         * frames one IMU sample apart (1.25 ms, inside the 5 ms an ESC
+         * tolerates) and keeps the handshake from hogging the CPU. It used to
+         * block here for 350 ms.
          *
-         * s_motors.armed rather than the s_prevArmed edge, because the condition
-         * has to stay true for the whole handshake rather than for one iteration.
+         * The test uses s_motors.armed rather than the s_prevArmed edge, because
+         * the condition has to stay true for the whole handshake, not for one
+         * iteration.
          */
         Motors_Arm(&s_motors);
     } else if (!armed && s_prevArmed) {
@@ -207,9 +210,9 @@ eSTATUS_t Control_Update(void) {
         }
     }
 
-    /* Held output, see CONTROL_IMU_TIMEOUT_MS. Returns before dt is taken, so
-     * the next fresh sample's interval spans the whole gap rather than only the
-     * part after the last timeout. */
+    /* Resend the held output (see CONTROL_IMU_TIMEOUT_MS). This returns before
+     * dt is taken, so the next fresh sample's interval spans the whole gap
+     * rather than only the part after the last timeout. */
     if (!freshImu) {
         return (armed && s_motors.armed && s_outputsLive) ? Control_WriteOutputs()
                                                           : eSTATUS_SUCCESS;
@@ -227,28 +230,28 @@ eSTATUS_t Control_Update(void) {
     dt = clipf32(dt, CONTROL_DT_MIN_S, CONTROL_DT_MAX_S);
 
     /*
-     * Disarmed, the loop does no work and every axis is held reset.
+     * While disarmed, the loop does no work and every axis is held reset.
      *
      * It used to run in full and gate only the two actuator WRITES at the
-     * bottom, which meant the rate PIDs spent the whole pre-arm hold
-     * integrating a stick deflection the vehicle cannot answer - nothing moves,
-     * so the error never reduces and the integral is pure stored lag. It landed
-     * as a full-differential twitch in the first frames of flight: two opposite
+     * bottom. That meant the rate PIDs spent the whole pre-arm hold integrating
+     * a stick deflection the vehicle cannot answer. Nothing moves, so the error
+     * never shrinks and the integral is pure stored lag. It showed up as a
+     * full-differential twitch in the first frames of flight: two opposite
      * 1.000/0.050 motor commands about 15 ms after the props spun.
      *
-     * Holding the state reset here rather than clearing it on the arm edge is
-     * the difference between the loop never winding up and unwinding it once
+     * Holding the state reset here, rather than clearing it on the arm edge,
+     * means the loop never winds up at all instead of unwinding once
      * afterwards. It also keeps the mixer from leaving live actuator commands
      * in g_Mixer that nothing is executing.
      *
-     * Placement is deliberate. The message reads, the arm edge and the TUNE
-     * handler are all upstream: a bench `set_pid` over the shell has to work
-     * while disarmed, which is precisely when it would be used. dt is taken
-     * above too, so the first armed interval is one period rather than however
-     * long the vehicle sat on the ground.
+     * The placement is deliberate. The message reads, the arm edge and the TUNE
+     * handler all come before this point, because a bench `set_pid` over the
+     * shell has to work while disarmed, which is exactly when it would be
+     * used. dt is taken above too, so the first armed interval is one period
+     * rather than however long the vehicle sat on the ground.
      */
-    /* Arming counts as disarmed here: the ESC is still being handshaken, so the
-     * loop holds its state reset and writes no actuators until it is live. */
+    /* Arming counts as disarmed here. The ESC handshake is still in progress,
+     * so the loop holds its state reset and writes no actuators until it is live. */
     if (!armed || !s_motors.armed) {
         for (uint32_t i = 0; i < AXIS_IDX_COUNT; ++i) {
             Pid_ResetAxis (&s_pid.axes[i]);
@@ -268,16 +271,16 @@ eSTATUS_t Control_Update(void) {
     };
 
     // Pid_UpdateAxis already returns the normalised mixer command, clipped to
-    // CFG_PID_MIN/MAX_VALUE (-1..+1). Re-clipping to a rate limit and dividing
-    // by it - as this did - made the +/-5 PID clip bind first and capped every
+    // CFG_PID_MIN/MAX_VALUE (-1..+1). This code used to re-clip to a rate limit
+    // and divide by it. That made the +/-5 PID clip bind first and capped every
     // axis at 2.8% of actuator travel.
     /*
      * On the gear the vehicle cannot roll, pitch or turn freely, so a rate
-     * error there never closes and the integrator stores it as pure lag. Both
-     * limits set freezes it at the zero arming left it at, until Guidance sees
-     * the takeoff. Found in the SIL: a roll step on the gear left the motors at
-     * 0.29/0.05 after the stick centred, and that lopsided thrust turned the
-     * vehicle 6 deg.
+     * error there never closes and the integrator stores it as pure lag.
+     * Setting both limits freezes the integrator at the zero that arming left
+     * it at, until Guidance sees the takeoff. Found in the SIL: a roll step on
+     * the gear left the motors at 0.29/0.05 after the stick centred, and that
+     * lopsided thrust turned the vehicle 6 deg.
      */
     bool landed = s_Control.sp.landed != 0U;
     Pid_t* pPid = &s_pid;

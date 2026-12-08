@@ -20,7 +20,7 @@
  * The name reads in APPLICATION ORDER: eALIGN_FLIP_CW270 is the base rotation
  * (flip 180 about x) applied to the sample first, then the yaw (270 clockwise
  * about z, viewed from above). CW is clockwise seen from above, which in FRD is
- * a positive rotation about z - eALIGN_CW90 sends +x to +y.
+ * a positive rotation about z. For example, eALIGN_CW90 sends +x to +y.
  *
  * ONLY PROPER ROTATIONS ARE HERE, and that exclusion is the point. A signed
  * axis permutation with det = -1 is a reflection: it mirrors the frame, and a
@@ -33,9 +33,9 @@
  *
  * This is a rotation and nothing else. The accelerometer's g - a sign
  * convention (level and still reads (0, 0, +9.81); see msgs/proto/defs/sim.proto)
- * is a whole-vector negation, hence det = -1, hence NOT expressible here - it
- * belongs in the driver backend that turns a raw part into the project's units,
- * and it must never reach the gyro.
+ * is a whole-vector negation. That has det = -1, so it is NOT expressible here.
+ * It belongs in the driver backend that turns a raw part into the project's
+ * units, and it must never reach the gyro.
  */
 
 #include "common/maths.h"
@@ -82,11 +82,11 @@ enum {
 void Align_Apply (eSensorAlign_t align, Vec3f const* pIn, Vec3f* pOut);
 
 /*
- * Apply `first`, then `second` - argument order is application order, matching
- * how the entry names read. Used to fold the two alignments a sample actually
- * goes through into the one that gets stored: the die's placement on the PCB
- * (a property of the board) composed with how the board is bolted into the
- * airframe (a property of the build).
+ * Applies `first`, then `second`. The argument order is the application order,
+ * matching how the entry names read. This folds the two alignments a sample
+ * actually goes through into the one that gets stored: the die's placement on
+ * the PCB (a property of the board) composed with how the board is bolted into
+ * the airframe (a property of the build).
  *
  * Always returns a real alignment: these 24 rotations are the rotation group of
  * a cube, so they are closed under composition and no product can fall outside

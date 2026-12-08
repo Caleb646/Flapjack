@@ -34,9 +34,9 @@
  * Stack-overflow trap (configCHECK_FOR_STACK_OVERFLOW == 2).
  *
  * By the time this runs the overflowing task has already scribbled past its
- * stack, so do NOT log from here - the logger is printf-shaped and wants the
- * very stack that just ran out. The crash record takes the task name, and the
- * next boot logs it.
+ * stack, so do NOT log from here. The logger is printf-style and needs the very
+ * stack that just ran out. The crash record takes the task name, and the next
+ * boot logs it.
  */
 void vApplicationStackOverflowHook (TaskHandle_t xTask, char* pcTaskName) {
 
@@ -48,9 +48,10 @@ void vApplicationStackOverflowHook (TaskHandle_t xTask, char* pcTaskName) {
 #if defined(SINGLE_CORE)
 /*
  * Sleep until the next interrupt instead of spinning. Under Renode an idle spin
- * is real host work - every instruction is emulated - and it is what holds the
- * SIL below real time. Single-core (Renode) only: on the board WFI drops the
- * SWD link unless DBGMCU allows debug in sleep, which nothing here sets up.
+ * is real host work, because every instruction is emulated, and it is what holds
+ * the SIL below real time. This is single-core (Renode) only: on the board, WFI
+ * drops the SWD debug link unless DBGMCU allows debug in sleep, and nothing here
+ * sets that up.
  */
 void vApplicationIdleHook (void) {
 
@@ -64,27 +65,28 @@ FJ_DEFINE_SHARED (bool volatile, s_IsSystemInited) = false;
 FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 
 /* ── FreeRTOS task resourcing ───────────────────────────────────────────────
- * main.c is the composition root: every task's XX_Task() lives in its own task
- * file; main() registers them per core below.
+ * main.c is the composition root. Every task's XX_Task() lives in its own task
+ * file, and main() registers them per core below.
  */
 
 /*
- * The gyro -> rate loop chain sits above everything else, Control highest, so
- * the time from a gyro sample to its motor command is two context switches
- * and nothing else's work. Imu_Task publishes rate.gyro first; Control preempts
- * it, steps and blocks again, and only then does Nav's copy go out. Both block
- * on hardware-paced inputs (drdy, a 4 ms timeout), so neither can starve the
- * tasks below them.
+ * The chain from the gyro to the rate loop sits above everything else, with
+ * Control highest. The time from a gyro sample to its motor command is then two
+ * context switches and no other task's work. Imu_Task publishes rate.gyro
+ * first; Control preempts it, steps and blocks again, and only then does Nav's
+ * copy go out. Both block on hardware-paced inputs (the data-ready pin, and a
+ * 4 ms timeout), so neither can starve the tasks below them.
  */
 #define TASK_PRIORITY_SENSOR_IMU 7U
 #define TASK_PRIORITY_SENSOR_MAG 1U
-/* Baro sits with mag at the bottom of the sensor group: it is a ~50 Hz part and
- * nothing consumes it on the flight path yet, so it must never preempt the
- * 800 Hz imu chain. */
+/* Baro sits with mag at the bottom of the sensor group: it is a ~50 Hz part, and
+ * Nav only takes its latest sample, so a late one costs nothing. It must never
+ * preempt the 800 Hz imu chain. */
 #define TASK_PRIORITY_SENSOR_BARO 1U
-/* GPS polls a UART-fed buffer at 100 Hz and nothing on the flight path consumes
- * it yet. One above baro/mag so a poll is not deferred behind them long enough
- * to miss a sentence - the driver only holds one. */
+/* GPS wakes on each UBX frame its UART RX ISR completes (10 ms fallback
+ * timeout). It sits one above baro and mag so that a wake is not deferred behind
+ * them long enough for the next frame to replace this one; the driver holds
+ * only one. */
 #define TASK_PRIORITY_SENSOR_GPS  2U
 #define TASK_PRIORITY_SENSOR_RC  3U
 #define TASK_PRIORITY_NAV        5U
@@ -97,8 +99,8 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 /*
  * The serial TX task sits at the lowest application priority deliberately. A
  * sustained log flood keeps it permanently runnable, and anywhere above 1 that
- * would starve mag and simtlm. At 1 it
- * time-slices with them instead, and the link degrades by dropping text.
+ * would starve mag and simtlm. At 1 it time-slices with them instead, and the
+ * link degrades by dropping text.
  */
 #define TASK_PRIORITY_SERIAL_TX 1U
 /* Lowest too: a late beat costs nothing, and it must never preempt real work. */
@@ -112,17 +114,19 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  *     imu 99   mag 82   rc 82   mission 158   guidance 142
  *     control 253   nav 213   simrx 236   idle 24
  *
- * The mission figure is the smoking gun for the overflow that once wedged the
- * sim link with no diagnostic at all: 158 words used against 128 allocated. Its
- * locals are a umsg_rc_input_t (68 B) plus a umsg_nav_state_t (72 B) plus the
- * arming request and outgoing state - ~170 B of message structs before any call
- * frame - and it logs, which is printf-shaped and stack-hungry.
+ * The mission figure explains the overflow that once wedged the sim link with
+ * no diagnostic at all: 158 words used against 128 allocated. Its locals were
+ * then a umsg_rc_input_t (68 B) and a umsg_nav_state_t (72 B), since replaced by
+ * umsg_rc_manual_t and umsg_nav_attitude_t, plus the arming request and the
+ * outgoing state. That was ~170 B of message structs before any call frame, and
+ * the task also logs, which is printf-style and stack-hungry.
  *
  * Anything that can log is now given roughly 2x its measured peak, because a
- * log call is the largest and rarest frame each task takes. configCHECK_FOR_
- * STACK_OVERFLOW is on (see the hook above), so a regression halts loudly.
+ * log call is the largest and rarest frame each task takes.
+ * configCHECK_FOR_STACK_OVERFLOW is on (see the hook above), so a regression
+ * halts loudly.
  */
-#define STACK_SENSOR   256U   /* imu was at 77% of 128 - one LOG_ERROR from overflow.
+#define STACK_SENSOR   256U   /* imu was at 77% of 128, one LOG_ERROR from overflow.
                                * rc also carries the CRSF decode and its link
                                * up/down logging: measured 129 words peak, 50%. */
 #define STACK_NAV      512U   /* 42% - fine */
@@ -138,11 +142,11 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  * an empty queue and returns immediately. In a dual-core build it runs the
  * logger's sink handler, and that path is deeper and unmeasured.
  */
-#define STACK_SERIAL_RX       512U   /* 285 used - the shell decode and its logs land here now */
+#define STACK_SERIAL_RX       512U   /* 285 used; the shell decode and its logs run on this task */
 #define STACK_SERIAL_TX       256U   /* 51 used single-core; must never log (see serial_link.c) */
 /*
  * simtlm peaked at 247 words over a settle run, yet 256 overflowed mid-flight in
- * another: the deepest frame is a preemption landing inside the telemetry encode
+ * another. The deepest frame is a preemption landing inside the telemetry encode
  * and its blocking UART write (two payload-sized buffers deep), so one run's peak
  * understates it. Hence 2x, although this task never logs.
  */
@@ -151,7 +155,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 
 /*
  * Every task below is required for flight, so a failed creation must not be
- * allowed to pass quietly - the vehicle would boot into a scheduler missing,
+ * allowed to pass quietly: the vehicle would boot into a scheduler missing,
  * say, the control loop. xTaskCreate only fails by returning
  * errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY, i.e. the heap ran out.
  *
@@ -199,7 +203,7 @@ int main (void) {
 #if !defined(SINGLE_CORE)
     s_IsSystemInited = true;
     while (!s_IsCM4Ready) {
-        // allow cm4 to initialize logger
+        // Wait for CM4 to initialize its logger.
     };
 #endif /* !SINGLE_CORE */
 
@@ -266,7 +270,7 @@ int main (void) {
      * task and the logger's sync path keeps working.
      *
      * CM4 is idle capacity. Note that whatever lands here next cannot publish a
-     * umsg topic to a CM7 subscriber - umsg is plain FreeRTOS queues with
+     * umsg topic to a CM7 subscriber. umsg is plain FreeRTOS queues with
      * per-core metadata, so it does not cross cores. Use core/sync.c for that.
      */
     vTaskStartScheduler ();

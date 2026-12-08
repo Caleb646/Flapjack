@@ -14,9 +14,9 @@
 
 #include "FreeRTOS.h"
 
-/* Bounds on the altitude loop's dt, which comes from nav.position stamps: a
- * Nav stall gives an arbitrarily long interval, and that should not scale the
- * target walk or the throttle PID. */
+/* Bounds on the altitude loop's dt, which comes from nav.position timestamps.
+ * A Nav stall gives an arbitrarily long interval, and that should not scale
+ * the target's movement or the throttle PID. */
 #define GUIDANCE_DT_MIN_S 0.0005f
 #define GUIDANCE_DT_MAX_S 0.02f
 
@@ -72,8 +72,9 @@ eSTATUS_t Guidance_Update(void) {
         AltitudeControl_Tune(&tune);
     }
 
-    /* Length-1 queue, so a true return is exactly "a new sample", and the
-     * altitude loop steps once per position sample at that sample's dt. */
+    /* The queue has length 1, so a true return means exactly "a new sample".
+     * The altitude loop therefore steps once per position sample, at that
+     * sample's dt. */
     umsg_nav_position_t pos;
     if (umsg_nav_position_receive(s_Guidance.pos_sub, &pos, 0)) {
         float dt = s_Guidance.havePos

@@ -37,8 +37,9 @@ eSTATUS_t Mag_Update (Mag_t* pSensor) {
         return status;
     }
 
-    // Die frame -> body FRD. No sign convention to undo: the field is a plain
-    // vector, not specific force, so unlike the accel it needs only the rotation.
+    // Rotate from the sensor die frame to body FRD. There is no sign convention to undo:
+    // the field is a plain vector, not specific force, so unlike the accel it needs only
+    // the rotation.
     Align_Apply (pSensor->align, &pSensor->data.field, &pSensor->data.field);
 
     Vec3f const* pRaw = &pSensor->data.field;

@@ -22,8 +22,8 @@ typedef struct {
 } CrashRecord_t;
 
 /*
- * Whole 64-bit words because H7 SRAM ECC is computed per 64 bits: the
- * power-on clear has to leave every word of the record with valid ECC.
+ * The record is whole 64-bit words because H7 SRAM ECC is computed per 64 bits.
+ * The power-on clear has to leave every word of the record with valid ECC.
  */
 STATIC_ASSERT (sizeof (CrashRecord_t) % 8U == 0U, "crash record must be whole 64-bit words");
 
@@ -89,7 +89,7 @@ static void CriticalErrorRecord (eCRIT_t reason, char const* pFile, uint32_t lin
         p->bfar      = pFault->bfar;
     }
 
-    /* __FILE__ is the full build path; the basename is what fits and what reads. */
+    /* __FILE__ is the full build path. Only the basename fits, and it is what a reader wants. */
     char const* pBase = (pFile != NULL) ? pFile : "";
     for (char const* pc = pBase; *pc != '\0'; ++pc) {
         if (*pc == '/' || *pc == '\\') {
@@ -100,8 +100,8 @@ static void CriticalErrorRecord (eCRIT_t reason, char const* pFile, uint32_t lin
     CopyString (p->task, sizeof (p->task), "-");
 
 #ifndef UNIT_TEST
-    /* Also right for a stack overflow: FreeRTOS checks the outgoing task from
-     * PendSV, before it switches, so the current task is the one that overflowed. */
+    /* This is also right for a stack overflow. FreeRTOS checks the outgoing task
+     * from PendSV before it switches, so the current task is the one that overflowed. */
     if (xTaskGetSchedulerState () != taskSCHEDULER_NOT_STARTED) {
         CopyString (p->task, sizeof (p->task), pcTaskGetName (NULL));
     }
@@ -112,13 +112,13 @@ static void CriticalErrorRecord (eCRIT_t reason, char const* pFile, uint32_t lin
 
 __attribute__ ((noreturn)) static void CriticalErrorFinish (eCRIT_t reason, char const* pFile, uint32_t line, PlatformFault_t const* pFault) {
 
-    /* A second failure while handling the first - the flush faulting, say -
+    /* A second failure while handling the first, such as the flush faulting,
      * must not overwrite the record of the one that started it. */
     if (!s_inCriticalError) {
         s_inCriticalError = true;
         CriticalErrorRecord (reason, pFile, line, pFault);
-        /* Not from a fault: a fault is when the log ring is least likely to be
-         * intact, and a HardFault handler that faults locks up rather than resetting. */
+        /* Skip the flush after a fault. That is when the log ring is least likely to
+         * be intact, and a HardFault handler that faults locks up rather than resetting. */
         if (pFault == NULL) {
             CriticalErrorFlushHook ();
         }
@@ -254,14 +254,14 @@ void Delay (uint32_t ms) {
     /*
      * Block rather than spin once there is a scheduler to yield to. A busy-wait
      * holds the core at the caller's priority for the whole delay and starves
-     * everything below it - Imu_Task's init retry spends ~2.5 s per attempt
+     * everything below it. Imu_Task's init retry spends ~2.5 s per attempt
      * inside IMUSoftReset, all of it here.
      *
      * Before vTaskStartScheduler, inside an ISR, or with the scheduler
      * suspended there is nothing to yield to, so spin as before.
      *
      * The +1 tick is not slop. vTaskDelay counts whole ticks from the next tick
-     * boundary, so pdMS_TO_TICKS alone can return up to one tick early; every
+     * boundary, so pdMS_TO_TICKS alone can return up to one tick early. Every
      * caller uses this to satisfy a part's settling time, which is a minimum.
      * At configTICK_RATE_HZ 1000 that costs 1 ms per call.
      */

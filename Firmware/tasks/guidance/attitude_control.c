@@ -22,7 +22,7 @@ static Vec4f Quat_Conj (Vec4f q) {
     return r;
 }
 
-// Body z (down) expressed in NED: the third column of the body->NED matrix.
+// The body's down axis expressed in NED: the third column of the body->NED matrix.
 static Vec3f Quat_BodyZInNed (Vec4f q) {
 
     Vec3f v;
@@ -33,10 +33,12 @@ static Vec3f Quat_BodyZInNed (Vec4f q) {
 }
 
 /*
- * The weight on heading error relative to tilt error, and the yaw gain that
- * restores CFG_ANGLE_YAW_P after it. Same construction as PX4's
- * AttitudeControl::setProportionalGain: a small heading error comes out at
- * exactly CFG_ANGLE_YAW_P, while a large combined error is spent on tilt first.
+ * Heading is corrected with less urgency than tilt. ATTITUDE_YAW_WEIGHT is the
+ * fraction of the heading error kept when the target is built, and
+ * ATTITUDE_YAW_GAIN divides that fraction back out, so a small heading error
+ * still gets exactly CFG_ANGLE_YAW_P. The weight only matters when tilt and
+ * heading are both far off: then the correction goes to tilt first.
+ * Same construction as PX4's AttitudeControl::setProportionalGain.
  */
 #define ATTITUDE_YAW_WEIGHT                                                                        \
     clipf32 ((2.0F * CFG_ANGLE_YAW_P) / (CFG_ANGLE_ROLL_P + CFG_ANGLE_PITCH_P), 0.0F, 1.0F)
@@ -51,12 +53,11 @@ void AttitudeControl_Update (umsg_attitude_setpoint_t const* pSp,
     pOut->landed = pSp->landed;
 
     if ((pAtt->valid & NAV_VALID_ATTITUDE) == 0U) {
-        /* No attitude estimate, so there is no error to close on. Fall back to
-         * the rate command the stick used to mean, full-scale angle mapping to
-         * full-scale rate: worse to fly, but it needs no estimate, where
-         * holding an attitude against a stale one would command one the
-         * vehicle is not in. The setpoint's yaw is a heading target, so only
-         * its roll and pitch are read back. */
+        /* Without an attitude estimate there is no error to correct, so fly
+         * the stick as a rate command instead (full stick angle = full rate).
+         * That is harder to fly, but holding an attitude against a stale
+         * estimate would command one the vehicle is not in. The setpoint's yaw
+         * is a heading, not a stick position, so only roll and pitch are used. */
         Vec3f cmdDeg;
         Quat_ToEulerDeg (&qd, &cmdDeg);
         float const angleToRate = ATTITUDE_MAX_RATE_RAD_S / DEG2RAD (CFG_ANGLE_MAX_DEG);
@@ -70,21 +71,23 @@ void AttitudeControl_Update (umsg_attitude_setpoint_t const* pSp,
 
     /*
      * Tilt first, heading second (Brescianini, Hehn and D'Andrea 2013, as in
-     * PX4's AttitudeControl). This airframe yaws through differential rotor
-     * tilt, far weaker than the roll and pitch it shares the servos with, so a
-     * combined error must not let heading take authority levelling needs.
+     * PX4's AttitudeControl). This airframe yaws by tilting its rotors in
+     * opposite directions, which is much weaker than roll and pitch and uses
+     * the same servos as pitch. When tilt and heading are both wrong,
+     * levelling must not lose authority to turning.
      *
-     * qdRed matches the commanded thrust axis by the smallest rotation from
-     * where the vehicle is now: the shortest arc from the current body z to the
-     * desired one, applied in NED, so on the left of q.
+     * qdRed points the thrust axis where the setpoint wants it, using the
+     * smallest rotation from the current attitude and leaving heading alone.
+     * That rotation is the shortest arc from the current body z to the desired
+     * one. It is expressed in NED, so it multiplies q from the left.
      */
     Vec3f ez  = Quat_BodyZInNed (q);
     Vec3f ezd = Quat_BodyZInNed (qd);
     float dot = (ez.x * ezd.x) + (ez.y * ezd.y) + (ez.z * ezd.z);
     Vec4f qdRed;
     if (dot < (-1.0F + 1e-5F)) {
-        /* Thrust axes opposed: the shortest arc has no unique axis, so take
-         * the full setpoint rather than an arbitrary one. */
+        /* The thrust axes point in opposite directions, so there is no single
+         * shortest arc. Use the full setpoint rather than pick an arbitrary axis. */
         qdRed = qd;
     } else {
         Vec4f arc = { .q1 = 1.0F + dot,
@@ -99,8 +102,8 @@ void AttitudeControl_Update (umsg_attitude_setpoint_t const* pSp,
         qdRed = Quat_Mul (arc, q);
     }
 
-    /* What is left once the thrust axis matches is a pure rotation about it,
-     * the heading error. Keep ATTITUDE_YAW_WEIGHT of it. */
+    /* Once the thrust axis matches, what remains is a rotation about that
+     * axis: the heading error. Keep only ATTITUDE_YAW_WEIGHT of it. */
     Vec4f qMix = Quat_Mul (Quat_Conj (qdRed), qd);
     if (qMix.q1 < 0.0F) {
         qMix.q1 = -qMix.q1;
@@ -112,19 +115,20 @@ void AttitudeControl_Update (umsg_attitude_setpoint_t const* pSp,
                   .q4 = sinf (ATTITUDE_YAW_WEIGHT * asinf (z)) };
     qd        = Quat_Mul (qdRed, yaw);
 
-    /* Body-frame error in radians: twice the vector part of the error
-     * quaternion, taken the short way round. */
+    /* The error in the body frame, in radians: twice the vector part of the
+     * error quaternion, sign-flipped if needed so it goes the short way round. */
     Vec4f qe = Quat_Mul (Quat_Conj (q), qd);
     float s  = (qe.q1 < 0.0F) ? -2.0F : 2.0F;
 
     /*
-     * The gains are 1/s, so radians in, rad/s out. A centred stick means level
-     * at the heading the stick left, rather than "stop rotating".
+     * The gains are in 1/s, so an error in radians becomes a rate in rad/s.
+     * With the stick centred the vehicle holds level at the heading where the
+     * stick was released; it does not merely stop rotating.
      *
-     * The heading target walks at yaw_rate_rads, so that rate is fed forward,
-     * resolved from NED down into the body frame (the bottom row of the
-     * body->NED matrix). Without it the heading loop would lag every commanded
-     * turn by rate / CFG_ANGLE_YAW_P.
+     * During a commanded turn the heading target moves at yaw_rate_rads, so
+     * that rate is added directly (feedforward), rotated from NED into the
+     * body frame with the bottom row of the body->NED matrix. Without it the
+     * heading would trail every turn by yaw_rate_rads / CFG_ANGLE_YAW_P radians.
      */
     float ff = pSp->yaw_rate_rads;
     float dx = 2.0F * ((q.q2 * q.q4) - (q.q1 * q.q3));

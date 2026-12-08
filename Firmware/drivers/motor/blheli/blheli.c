@@ -5,8 +5,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* CRC-16/ARC (reflected 0x8005 = 0xA001, init 0): the bootloader's own CRC, not
- * the XMODEM CRC the 4-way PC protocol wraps around it. */
+/* CRC-16/ARC: polynomial 0x8005 (0xA001 when reflected), initial value 0. This is
+ * the bootloader's own CRC, not the XMODEM CRC that the 4-way PC protocol wraps
+ * around it. */
 uint16_t BLHeli_Crc16 (uint16_t crc, uint8_t const* pData, uint32_t len) {
 
     for (uint32_t i = 0; i < len; ++i) {

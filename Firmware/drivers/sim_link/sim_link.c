@@ -17,9 +17,10 @@ STATIC_ASSERT (Telemetry_size <= SIM_MAX_PAYLOAD, "Telemetry outgrew the serial 
 
 eSTATUS_t SimLink_Init (void) {
 
-    /* Nothing to register: every PC->FC frame is retired, and the FC->PC ids
-     * (3-5) are never expected inbound. Kept as the module's entry point
-     * because main.c calls it under SIM_HIL and a frame may come back. */
+    /* There is nothing to register. Every PC->FC frame is retired, and the
+     * FC->PC ids (3-5) are never expected inbound. It stays as the module's
+     * entry point because main.c calls it under SIM_HIL, and an inbound frame
+     * may come back one day. */
     return eSTATUS_SUCCESS;
 }
 
@@ -31,7 +32,8 @@ static eSTATUS_t SimLink_SendFrame (uint8_t id, pb_msgdesc_t const* fields, void
     if (!pb_encode (&os, fields, msg)) {
         return eSTATUS_FAILURE;
     }
-    /* SerialLink owns the framing, the queueing and the UART. */
+    /* SerialLink owns the framing and the UART, and writes the frame
+     * synchronously before returning. */
     return SerialLink_SendFrame (id, payload, (uint8_t)os.bytes_written);
 }
 

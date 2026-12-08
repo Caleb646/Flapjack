@@ -3,19 +3,20 @@
  * barometer on its own NSS (target/flapjack_v1/flapjack_v1.h).
  *
  * The part runs in continuous measurement mode at 100 Hz, so Read never waits
- * on it: it checks MEAS_M_DONE once and reports eSTATUS_BUSY when no new sample
- * has landed.
+ * on it. Read checks MEAS_M_DONE once and reports eSTATUS_BUSY when no new
+ * sample has arrived.
  *
- * 100 Hz is the die's rate because it is also the consumer's. Heading moves
- * slowly and Mag_Task wants nothing faster, so the 1000 Hz this driver used to
- * run bought nothing and spent nine reads in ten on the SPI5 bus the barometer
- * shares. It also makes MEAS_M_DONE usable as a wake source once SPI5 is
- * mutually excluded - see the note in mag_task.c.
+ * The die runs at 100 Hz because that is also the rate the consumer wants.
+ * Heading changes slowly and Mag_Task needs nothing faster. The 1000 Hz this
+ * driver used to run gained nothing, and nine reads in ten were wasted on the
+ * SPI5 bus that the barometer shares. 100 Hz also makes MEAS_M_DONE usable as a
+ * wake source once SPI5 access is mutually exclusive; see the note in
+ * mag_task.c.
  *
- * Continuous mode is also why there is no one-shot TM_M trigger here. Firing
- * one per read and then waiting out the conversion - which is what this driver
- * used to do - duplicates work the part is already doing on its own clock, and
- * spends the wait hammering the SPI bus the barometer shares.
+ * Continuous mode is also why there is no one-shot TM_M trigger here. This
+ * driver used to fire one per read and then wait out the conversion. That
+ * duplicated work the part already does on its own clock, and it spent the
+ * wait hammering the SPI bus the barometer shares.
  */
 
 #include "hal.h"
@@ -66,7 +67,7 @@
 #define MMC5983_PRD_SET_2      (1U << 6U)
 #define MMC5983_EN_PRD_SET     (1U << 7U)
 
-#define DATA_LEN               7U // X/Y/Z high+low bytes, then their shared low-2-bit byte
+#define DATA_LEN               7U // X/Y/Z high and low bytes, then one byte holding the low 2 bits of each axis
 
 // Output is 18-bit unsigned with zero field at mid-scale.
 #define MAG_SIGNED_POS_MAX     (1U << 17U)
@@ -106,14 +107,15 @@ STATIC Vec3f MagRaw2Microtesla (Vec3u raw) {
     output.x     = ((float)raw.x) - (float)MAG_SIGNED_POS_MAX;
     output.y     = ((float)raw.y) - (float)MAG_SIGNED_POS_MAX;
     /*
-     * The part's raw axes are MIRRORED (det -1), measured on the bench: no
-     * proper rotation fits the data except with the Earth field pointing up,
-     * which the northern hemisphere rules out. eSensorAlign_t cannot express a
-     * reflection, by design, so it is undone here, in the backend that turns
-     * the part into the project's units. Which axis is the reversed one is not
-     * observable from outside the part - any choice gives the same body frame -
-     * so z is negated, which leaves the die z out of the board's top face as
-     * with the BMI323. MAG_ALIGN is measured against this.
+     * The part's raw axes are MIRRORED (determinant -1); this was measured on
+     * the bench. No proper rotation fits the data unless the Earth field points
+     * up, which the northern hemisphere rules out. eSensorAlign_t cannot
+     * express a reflection, by design, so the reflection is undone here, in the
+     * backend that converts the part's output into the project's units. Which
+     * axis is the reversed one cannot be observed from outside the part, since
+     * any choice gives the same body frame. So z is negated, which leaves die z
+     * pointing out of the board's top face, as with the BMI323. MAG_ALIGN is
+     * measured against this.
      */
     output.z     = (float)MAG_SIGNED_POS_MAX - ((float)raw.z);
     output.x *= MAG_UT_PER_COUNT;
@@ -155,31 +157,32 @@ STATIC eSTATUS_t Mmc5983_HwInit (Mmc5983_t* pMag, DataReadySignal_t const* pSign
     GOTO_IF (MagRead (pMag, MMC5983_REG_PROD_ID, &chipId, 1U) != eSTATUS_SUCCESS, error, "Failed to read MAG chip ID");
     GOTO_IF (chipId != MMC5983_PROD_ID, error, "Invalid MAG chip ID");
 
-    /* Automatic set/reset, which cancels the bridge offset the part accumulates.
-     * INT_MDONE_EN joins it only when the caller wants interrupts, so a polling
-     * caller leaves the INT pin undriven exactly as before. */
+    /* Enable automatic set/reset, which cancels the bridge offset the part
+     * accumulates. INT_MDONE_EN is added only when the caller wants interrupts,
+     * so a polling caller leaves the INT pin undriven, exactly as before. */
     uint8_t ctrl0 = MMC5983_AUTO_SR_EN;
     if (useInterrupt) {
         ctrl0 |= MMC5983_INT_MDONE_EN;
     }
     GOTO_IF (MagWrite (pMag, MMC5983_REG_INT_CTRL_0, ctrl0) != eSTATUS_SUCCESS, error, "Failed to configure MAG INT_CTRL_0 register");
 
-    /* BW 00: 8 ms measurement, 100 Hz bandwidth. The datasheet quotes the
-     * CM_Freq rates "based on the assumption that BW[1:0] = 00", and only
-     * 200/1000 Hz demand a faster setting - 8 ms fits the 10 ms period with room
-     * to spare. It is also the right filter for the job: sampling at 100 Hz
-     * through an 800 Hz bandwidth folds wideband noise into the passband, which
-     * is what the old 0.5 ms setting did. */
+    /* BW 00 gives an 8 ms measurement and 100 Hz bandwidth. The datasheet
+     * quotes the CM_Freq rates "based on the assumption that BW[1:0] = 00", and
+     * only the 200 and 1000 Hz rates need a faster setting. 8 ms fits the 10 ms
+     * period with room to spare. It is also the right filter for the job.
+     * Sampling at 100 Hz through an 800 Hz bandwidth folds wideband noise into
+     * the passband, which is what the old 0.5 ms setting did. */
     GOTO_IF (MagWrite (pMag, MMC5983_REG_INT_CTRL_1, 0U) != eSTATUS_SUCCESS, error, "Failed to configure MAG INT_CTRL_1 register");
 
-    /* Last: this starts continuous conversions, so bandwidth and set/reset above
-     * have to already be in place.
+    /* This must come last. It starts continuous conversions, so the bandwidth
+     * and set/reset settings above have to be in place already.
      *
-     * CM_FREQ 101 = 100 Hz. PRD_SET counts MEASUREMENTS, not time, so it has to
-     * move with the rate: 0b100 = 250 measurements holds the automatic
-     * set/reset near the 2 s cadence the old 1000 Hz / 2000-measurement pair
-     * gave, where leaving it at 2000 would stretch it to 20 s and let the
-     * bridge offset drift ten times as far between corrections. */
+     * CM_FREQ 101 selects 100 Hz. PRD_SET counts MEASUREMENTS, not time, so it
+     * has to change with the rate. 0b100 means 250 measurements, which keeps
+     * the automatic set/reset near the 2 s interval that the old pair of
+     * 1000 Hz and 2000 measurements gave. Leaving it at 2000 would stretch the
+     * interval to 20 s and let the bridge offset drift ten times as far between
+     * corrections. */
     uint8_t ctrl2 = MMC5983_CM_FREQ_0 | MMC5983_CM_FREQ_2 | MMC5983_CMM_EN;
     ctrl2 |= MMC5983_PRD_SET_2 | MMC5983_EN_PRD_SET;
     GOTO_IF (MagWrite (pMag, MMC5983_REG_INT_CTRL_2, ctrl2) != eSTATUS_SUCCESS, error, "Failed to configure MAG INT_CTRL_2 register");
@@ -219,14 +222,16 @@ STATIC eSTATUS_t Mmc5983_Read (void* ctx, bool forcePolling, MagData_t* pOutData
         return eSTATUS_NULL_ARG;
     }
 
-    // One drdy check, no wait. Reporting BUSY rather than re-reading stops a
-    // sample being published twice, the same contract bmp390.c keeps.
+    // Check data-ready once, without waiting. Reporting BUSY rather than
+    // re-reading stops a sample from being published twice. bmp390.c follows
+    // the same contract.
     if (Mmc5983_IsDataReady (pMag) == false) {
         return eSTATUS_BUSY;
     }
 
-    // One burst: the low two bits of all three axes share the seventh byte, so
-    // reading it separately can pair them with a different measurement.
+    // Read everything in one burst. The low two bits of all three axes share the
+    // seventh byte, so reading it separately can pair them with a different
+    // measurement.
     uint8_t raw[DATA_LEN] = { 0 };
     eSTATUS_t status      = MagRead (pMag, MMC5983_REG_X_OUT_0, raw, DATA_LEN);
     if (status != eSTATUS_SUCCESS) {
@@ -255,7 +260,7 @@ eSTATUS_t MagDrv_Init (MagDriver_t* pOutDriver) {
         return eSTATUS_NULL_ARG;
     }
 
-    /* No memset of pOutDriver: cfg is the caller's input and lives in the same
+    /* Do not memset pOutDriver. cfg is the caller's input and lives in the same
      * struct, so clearing it here would erase what this function is reading. */
     pOutDriver->ctx = Allocate (sizeof (Mmc5983_t));
     if (!pOutDriver->ctx) {

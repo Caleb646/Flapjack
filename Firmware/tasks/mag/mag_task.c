@@ -14,24 +14,26 @@
 #include <stdbool.h>
 
 /*
- * Fallback timeout, not the clock: with MEAS_M_DONE wired to the INT pin the
- * notification lands first. It stays at the old poll period so a board or an
- * emulator that never toggles the pin degrades to exactly the previous
- * behaviour rather than stalling on portMAX_DELAY with no fault.
+ * This is a fallback timeout, not the clock. With MEAS_M_DONE wired to the INT
+ * pin, the notification arrives first. It stays at the old poll period so a
+ * board or an emulator that never toggles the pin degrades to exactly the
+ * previous behaviour rather than stalling on portMAX_DELAY with no fault.
  *
  * It matches the part's own rate on purpose. Heading is the only consumer and
- * it moves slowly, so mmc5983.c runs the die at 100 Hz and every drdy is a
- * sample this task actually wants - no polling beat, and nothing spent on the
- * SPI5 bus the barometer shares for samples nobody asks for.
+ * it moves slowly, so mmc5983.c runs the die at 100 Hz and every data-ready is
+ * a sample this task actually wants. There is no beat between the poll and the
+ * sample rate, and no time spent on the SPI5 bus (shared with the barometer)
+ * for samples nobody asks for.
  */
 #define MAG_POLL_PERIOD_MS 10U
 
 /*
  * NVIC priority for the MMC5983 data-ready line. Mag_DataReady runs at it and
  * calls vTaskNotifyGiveFromISR, so it must sit at or below the kernel's syscall
- * ceiling - numerically >=, since lower numbers preempt. Asserted here because
- * this is the layer that knows: drivers/io/exti.c takes the number on faith to
- * avoid pulling FreeRTOSConfig.h into drivers/.
+ * ceiling. That means numerically >=, because lower numbers preempt. It is
+ * asserted here because this is the layer that knows the ceiling:
+ * drivers/io/exti.c takes the number on trust to avoid pulling FreeRTOSConfig.h
+ * into drivers/.
  */
 #define MAG_DRDY_IRQ_PRIORITY 5U
 
@@ -40,11 +42,12 @@ STATIC_ASSERT (MAG_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIO
 
 static Mag_t s_mag;
 
-/* Taken at the data-ready edge: the read waits on the SPI5 mutex the baro also
- * holds, so the time after it says when the bus came free, not when the sample did. */
+/* Taken at the data-ready edge. The read waits on the SPI5 mutex the baro also
+ * takes, so a time taken after it says when the bus came free, not when the
+ * sample did. */
 static uint32_t volatile s_usDataReady;
 
-/* ISR context. Signal only - the SPI read happens back in the task. */
+/* Runs in ISR context. It only signals; the SPI read happens in the task. */
 static void Mag_DataReady (void* ctx) {
 
     s_usDataReady = GetMicroseconds ();
@@ -74,13 +77,8 @@ void Mag_Task (void* args) {
 
     /*
      * The notification target is this task, so Mag_Init has to run here rather
-     * than from whoever created it - a task notification has no existence apart
-     * from the task that receives it.
-     */
-    /*
-     * The notification target is this task, so Mag_Init has to run here rather
-     * than from whoever created it - a task notification has no existence apart
-     * from the task that receives it.
+     * than from whoever created it. A task notification exists only as part of
+     * the task that receives it.
      */
     DataReadySignal_t signal = {
         .Notify      = Mag_DataReady,
@@ -90,8 +88,8 @@ void Mag_Task (void* args) {
 
     if (STATUS_FAIL (Mag_Init (&s_mag, &signal))) {
         LOG_ERROR ("MAG unavailable; task exiting");
-        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts -
-         * and a failed configASSERT resets the FC, into the same failure every boot. */
+        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
+         * a failed configASSERT resets the FC into the same failure on every boot. */
         vTaskSuspend (NULL);
         return;
     }

@@ -76,8 +76,8 @@
 #define IMU_SPI_NSS_GPIO_PIN   GPIO_PIN_4
 /*
  * BMI323 INT1, data ready. The EXTI line is the PIN NUMBER, not the port, and
- * SYSCFG_EXTICR routes exactly one port to each line - so the three sensor
- * interrupt pins must differ in pin number even though they sit on different
+ * SYSCFG_EXTICR routes exactly one port to each line. The three sensor interrupt
+ * pins must therefore differ in pin number even though they sit on different
  * ports. They do: 5, 3 and 10.
  *
  * The pin numbers these collide with (PA5 on SPI1, PC10 on SPI3) are
@@ -89,9 +89,9 @@
 /*
  * BMI323 die placement (common/align.h): die x toward the nose, die z out of
  * the board's top face. MEASURED on the bench (2026-11-22, board in the
- * airframe): tilts toward all four horizontal axes, plus gravity propagated
- * through the gyro between holds landing within 1.5 deg of the next accel
- * reading, so the gyro shares this frame and its handedness.
+ * airframe) by tilting toward all four horizontal axes. Gravity propagated
+ * through the gyro between holds landed within 1.5 deg of the next accel
+ * reading, which shows the gyro shares this frame and its handedness.
  *
  * It replaced FLIP_CW270, which came from the BMI323's axis-remap register
  * config in the first IMU commit (4ac42ab). That was 90 deg out in yaw, which

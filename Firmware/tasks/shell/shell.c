@@ -44,10 +44,10 @@ static void Shell_HandleSetPid (SetPidCmd const* pCmd) {
     umsg_tune_pid_publish (&msg);
 
     /*
-     * Micro-units, not %f: tfp_format handles u/d/x/c/s only, so a %f prints
-     * nothing at all (and does not consume its vararg). Scaling to an integer
-     * is the convention the LOG_*_FLOATS macros already use. 1e6 because the
-     * rate gains run to ~1e-6.
+     * Printed in micro-units, not with %f. tfp_format handles only u/d/x/c/s,
+     * so a %f prints nothing at all (and does not consume its vararg). Scaling
+     * to an integer is the convention the LOG_*_FLOATS macros already use. The
+     * scale is 1e6 because the rate gains go as small as ~1e-6.
      */
     LOG_INFO (
     "Shell: set pid axis=%d gain=%d value=%d e-6",

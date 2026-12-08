@@ -10,19 +10,19 @@
 #include <math.h>
 
 /*
- * Baro samples averaged at startup to fix the pressure datum. At the sim link's
- * ~50 Hz that is one second - long enough to average down sample noise, short
- * enough that altitude is available well before the arming gate can open
- * (mission.c wants 3 s of held attitude first).
+ * Number of baro samples averaged at startup to fix the pressure datum. At the
+ * sim link's ~50 Hz that is one second. That is long enough to average out
+ * sample noise, and short enough that altitude is available well before the
+ * arming gate can open (mission.c wants 3 s of held attitude first).
  *
- * The datum is taken at BOOT, not at arming. Arming is the better physical
- * reference - it is the moment the vehicle is known to be sitting on the
- * ground - but nav would have to subscribe to umsg_mission_state_t to see it,
- * and mission already subscribes to nav's topics. That closes a dependency
- * cycle the layer rules forbid (Firmware/CLAUDE.md: no layer reads from a layer
- * above it). Boot costs nothing architecturally, and it makes nav.alt read
- * "height above wherever this was switched on", which is what a hover
- * controller wants anyway.
+ * The datum is taken at BOOT, not at arming. Arming would be the better
+ * physical reference, because it is the moment the vehicle is known to be
+ * sitting on the ground. But nav would have to subscribe to
+ * umsg_mission_state_t to see it, and mission already subscribes to nav's
+ * topics. That closes a dependency cycle the layer rules forbid
+ * (Firmware/CLAUDE.md: no layer reads from a layer above it). Taking it at boot
+ * costs nothing architecturally, and it makes nav.alt read "height above
+ * wherever this was switched on", which is what a hover controller wants anyway.
  */
 #define NAV_BARO_DATUM_SAMPLES 50U
 
@@ -31,8 +31,8 @@
  *
  * Flat-earth error grows with the square of the distance from the origin: it is
  * under a centimetre at 1 km and about a metre at 10 km. This vehicle does not
- * fly far enough for that to be the dominant error - the receiver's own
- * metre-class noise is - so the projection is not worth doing properly here.
+ * fly far enough for that to be the dominant error. The receiver's own noise,
+ * about a metre, dominates instead, so an exact projection is not worth doing.
  */
 #define NAV_EARTH_RADIUS_M 6371000.0F
 
@@ -42,8 +42,8 @@
 /*
  * Below this specific-force magnitude the reading has no direction to compare
  * against, so the residual monitor reports maximal disagreement rather than a
- * number. 0.1 m/s^2 is far under anything a powered vehicle produces and well
- * over the part's noise floor, so it separates free fall from flight.
+ * number. 0.1 m/s^2 is far below anything a powered vehicle produces and well
+ * above the accelerometer's noise floor, so it separates free fall from flight.
  */
 #define NAV_ACCEL_MIN_MPS2 0.1F
 
@@ -58,8 +58,9 @@
 /*
  * nav.position goes out at 100 Hz, nav.attitude on every IMU sample. Position
  * and velocity move far slower than attitude, the GPS behind them runs at 10 Hz,
- * and the altitude loop that reads them does not need 800 Hz either. Timed off
- * the IMU sample stamps, so the decimation follows sample time, not scheduling.
+ * and the altitude loop that reads them does not need 800 Hz either. The period
+ * is measured on the IMU sample timestamps, so the rate reduction follows
+ * sample time, not task scheduling.
  */
 #define NAV_POSITION_PERIOD_US 10000U
 
@@ -80,7 +81,7 @@ typedef struct {
 
     /* Pressure and temperature datum, averaged over the first
      * NAV_BARO_DATUM_SAMPLES samples. The temperature is part of the datum, not
-     * incidental telemetry - Baro_PressureToAltitude scales the whole altitude
+     * incidental telemetry: Baro_PressureToAltitude scales the whole altitude
      * by it. */
     float datumSumPa;
     float datumSumTempC;
@@ -97,9 +98,9 @@ typedef struct {
     bool haveOrigin;
     bool haveFix;
 
-    /* Last fix as decoded, NED metres and metres/second from the origin. These
-     * are the horizontal filter's MEASUREMENT, not the estimate - the estimate
-     * is horizFilter's own pos/vel, and that is what gets published. */
+    /* Last fix as decoded, in NED metres and metres/second from the origin.
+     * These are the horizontal filter's MEASUREMENT, not the estimate. The
+     * estimate is horizFilter's own pos/vel, and that is what gets published. */
     float gpsPosNed[HORIZ_AXES];
     float gpsVelNed[HORIZ_AXES];
     uint32_t usLastFixTime;
@@ -107,9 +108,9 @@ typedef struct {
     bool haveAltFix;
 
     /* Translational acceleration differenced from the GPS velocity, and the
-     * state that recovers it. Deliberately NOT taken from horizFilter - see
-     * CFG_NAV_TRANS_ACCEL_CUTOFF_HZ for why the noisier open-loop source is
-     * the one that can correct attitude. */
+     * state needed to compute it. It is deliberately NOT taken from
+     * horizFilter. CFG_NAV_TRANS_ACCEL_CUTOFF_HZ explains why the noisier
+     * open-loop source is the one that can correct attitude. */
     LowPassFilter_t transAccelFiltN;
     LowPassFilter_t transAccelFiltE;
     float transAccelNorth;
@@ -125,21 +126,20 @@ static Nav_t s_Nav;
 /*
  * Vertical acceleration in m/s^2, UP positive, with gravity removed.
  *
- * The IMU reports specific force in the body frame, and this project's
- * convention - stated in sim.proto and echoed by the Madgwick filter's own
- * comment - is that level and still reads (0, 0, +9.81) in FRD. That is g - a,
- * the NEGATIVE of the physical proper acceleration, so rotating into NED and
- * subtracting g yields the UP-positive acceleration directly, with no further
- * sign flip:
+ * The IMU reports specific force in the body frame. This project's convention,
+ * stated in sim.proto and repeated in the Madgwick filter's own comment, is
+ * that level and still reads (0, 0, +9.81) in FRD. That is g - a, the NEGATIVE
+ * of the physical proper acceleration. So rotating into NED and subtracting g
+ * gives the UP-positive acceleration directly, with no further sign flip:
  *
  *      level & still -> fDown = +9.81 -> 0
  *      free fall     -> fDown =  0    -> -9.81
  *      climbing hard -> fDown > +9.81 -> positive
  *
  * Only the "down" row of the body->NED rotation is needed, so the full matrix
- * is never formed. qEst is (w, x, y, z) - MadgwickFilter_QuatToEuler extracts
- * the standard aerospace Euler angles from it, which fixes it as the body->NED
- * quaternion, so this is that matrix's standard bottom row.
+ * is never formed. qEst is (w, x, y, z). MadgwickFilter_QuatToEuler extracts
+ * the standard aerospace Euler angles from it, which establishes it as the
+ * body->NED quaternion, so this is that matrix's standard bottom row.
  */
 STATIC inline float Nav_VerticalAccelUp (Vec4f const* pQuat, Vec3f const* pAccel) {
 
@@ -156,28 +156,28 @@ STATIC inline float Nav_VerticalAccelUp (Vec4f const* pQuat, Vec3f const* pAccel
 }
 
 /*
- * Whether the horizontal filter's bias estimate is fit to correct attitude
- * with.
+ * Whether the translational acceleration differenced from GPS velocity
+ * (transAccelNorth/East) is fit to correct attitude with.
  *
- * It is only worth anything once a receiver has argued with it. Before the
- * first fix the bias is zero and the "translational acceleration" it yields is
- * just the accelerometer read through the current attitude - so applying it
- * would cancel the horizontal part of the reading in the ESTIMATE's own frame
- * and tell the filter it is already level, freezing whatever error it has.
- * Self-confirming, and worse than no correction at all.
+ * It needs a current fix and at least one velocity difference behind it.
+ * Before that there is no independent measure of the vehicle's acceleration,
+ * and the caller falls back to CFG_NAV_ACCEL_TRUST_UNAIDED instead.
  *
- * The age bound is the same argument one step later: the filter keeps
- * integrating through a dropout, but a bias nothing has corrected for half a
- * second must stop rotating the gravity reference.
+ * The age bound covers a receiver that has gone silent but that Gps_Task has
+ * not yet reported lost (GPS_FIX_TIMEOUT_US, 2 s). transAccel holds its last
+ * value through the gap, and a value
+ * that nothing has refreshed for half a second must stop rotating the gravity
+ * reference.
  */
 STATIC inline bool Nav_HorizAidValid (uint32_t usNow) {
 
     if (!s_Nav.haveFix) {
         return false;
     }
-    /* Signed: the fix is stamped at its sentence end and the IMU sample at its
-     * drdy edge, so a fix can be newer than an IMU sample still draining from
-     * the queue, and an unsigned difference would read that as ancient. */
+    /* Signed on purpose. The fix is stamped at its UBX frame end and the IMU
+     * sample at its data-ready edge, so a fix can be newer than an IMU sample
+     * still draining from the queue. An unsigned difference would read that
+     * as ancient. */
     if ((int32_t)(usNow - s_Nav.usLastFixTime) > (int32_t)(CFG_NAV_HORIZ_AID_MAX_AGE_MS * 1000U)) {
         return false;
     }
@@ -186,19 +186,19 @@ STATIC inline bool Nav_HorizAidValid (uint32_t usNow) {
         return false;
     }
 
-    /* Nothing to correct below this and only noise to inject - see
-     * CFG_NAV_TRANS_ACCEL_MIN_SPEED_MPS. Gated on the FILTER's velocity, which
-     * is the same speed smoothed, so the threshold does not chatter on receiver
-     * noise the way the raw fix would. Compared squared: this runs at the
-     * 800 Hz IMU rate and the root is not needed to order two non-negative
-     * numbers. */
+    /* Below this speed there is nothing to correct and only noise to inject
+     * (see CFG_NAV_TRANS_ACCEL_MIN_SPEED_MPS). The gate uses the FILTER's
+     * velocity, which is the same speed smoothed, so the threshold does not
+     * chatter on receiver noise the way the raw fix would. The speeds are
+     * compared squared because this runs at the 800 Hz IMU rate, and a square
+     * root is not needed to order two non-negative numbers. */
     float speedSq = (s_Nav.horizFilter.vel[0] * s_Nav.horizFilter.vel[0]) +
                     (s_Nav.horizFilter.vel[1] * s_Nav.horizFilter.vel[1]);
     if (speedSq < (CFG_NAV_TRANS_ACCEL_MIN_SPEED_MPS * CFG_NAV_TRANS_ACCEL_MIN_SPEED_MPS)) {
         return false;
     }
 
-    /* Glitch guard: an over-range reading disables the correction for this
+    /* Glitch guard: an out-of-range reading disables the correction for this
      * iteration rather than being clipped into range. */
     return (fabsf (s_Nav.transAccelNorth) <= CFG_NAV_TRANS_ACCEL_MAX_MPS2) &&
            (fabsf (s_Nav.transAccelEast) <= CFG_NAV_TRANS_ACCEL_MAX_MPS2);
@@ -208,19 +208,18 @@ STATIC inline bool Nav_HorizAidValid (uint32_t usNow) {
 /*
  * Horizontal acceleration in NED, m/s^2, north then east.
  *
- * The vertical partner above needs only the bottom row of the body->NED
- * matrix; these two need the top two, which is the whole of what
- * Firmware/CLAUDE.md means by the horizontal channels wanting the full
- * rotation.
+ * The vertical version above needs only the bottom row of the body->NED
+ * matrix. These two axes need the top two rows. That is all Firmware/CLAUDE.md
+ * means when it says the horizontal channels want the full rotation.
  *
- * Same sign trap, and it is worth restating because it looks wrong. The
- * project's accel convention is g - a, so the rotated reading is
- * g_ned - a_ned; gravity has NO horizontal component, so the horizontal
+ * The same sign trap applies, and it is worth restating because the code looks
+ * wrong. The project's accel convention is g - a, so the rotated reading is
+ * g_ned - a_ned. Gravity has NO horizontal component, so the horizontal
  * acceleration is simply the NEGATED rotated specific force. Level and still
- * reads (0, 0, +9.81), which rotates to a horizontal pair of zeros either way -
- * so the sign cannot be checked at rest. Check it in a translation instead:
- * accelerating north reads -1 on body x when level, which must come out as
- * +1 north.
+ * reads (0, 0, +9.81), which rotates to a horizontal pair of zeros with either
+ * sign, so the sign cannot be checked at rest. Check it in a translation
+ * instead: accelerating north reads -1 on body x when level, and that must come
+ * out as +1 north.
  */
 STATIC void Nav_HorizontalAccelNed (Vec4f const* pQuat, Vec3f const* pAccel, float* pOutNed) {
 
@@ -244,26 +243,28 @@ STATIC void Nav_HorizontalAccelNed (Vec4f const* pQuat, Vec3f const* pAccel, flo
  * Remove the vehicle's own translational acceleration from the specific force,
  * leaving what the accelerometer would read if it were only feeling gravity.
  *
- * THE FAULT THIS EXISTS FOR. An accelerometer cannot
- * separate gravity from acceleration. For a rotorcraft the specific force
- * points along the thrust axis whatever the attitude, so a translating vehicle
- * presents an apparent vertical rotated away from the real one - at very nearly
- * 1 g, which is why the magnitude band in filter.c cannot see it. Both this
- * filter and Betaflight's Mahony converge on that apparent vertical in trim, at
- * any gain, so the only fix is to stop presenting it.
+ * THE FAULT THIS EXISTS FOR. An accelerometer cannot separate gravity from
+ * acceleration. On a rotorcraft the specific force points along the thrust axis
+ * whatever the attitude, so a translating vehicle shows an apparent vertical
+ * that is rotated away from the real one. Its magnitude is very nearly 1 g,
+ * which is why the magnitude band in filter.c cannot see it. Both this filter
+ * and Betaflight's Mahony filter settle on that apparent vertical in trimmed
+ * flight, at any gain, so the only fix is to remove it from the input.
  *
  * WHY THE SIGN LOOKS BACKWARDS. This project's accel convention is g - a (level
- * and still reads (0, 0, +9.81) in FRD - see Nav_VerticalAccelUp), so the
- * measured vector is R^T*(g_ned - a_ned) and recovering R^T*g_ned means ADDING
+ * and still reads (0, 0, +9.81) in FRD; see Nav_VerticalAccelUp). So the
+ * measured vector is R^T*(g_ned - a_ned), and recovering R^T*g_ned means ADDING
  * R^T*a_ned, not subtracting it. Check it against the level case: accelerating
- * north at 1 m/s^2 reads (-1, 0, 9.81), and +1 on x gives back (0, 0, 9.81).
+ * north at 1 m/s^2 reads (-1, 0, 9.81), and adding +1 on x gives back
+ * (0, 0, 9.81).
  *
- * HORIZONTAL ONLY. a_ned's down component is left at zero. The vertical channel
- * knows its own acceleration, but it knows it from this same accelerometer
- * (AltitudeFilter_Predict is fed by Nav_VerticalAccelUp), so feeding it back in
- * here would close a loop between the estimate and its own input. GPS is the
- * only term in this correction that is independent of the IMU, and that
- * independence is the entire reason it can move the fixed point.
+ * HORIZONTAL ONLY. The down component of a_ned is left at zero. The vertical
+ * channel knows its own acceleration, but it gets it from this same
+ * accelerometer (AltitudeFilter_Predict is fed by Nav_VerticalAccelUp). Feeding
+ * it back in here would close a loop between the estimate and its own input.
+ * GPS is the only term in this correction that is independent of the IMU, and
+ * that independence is the whole reason it can move the point the filter
+ * settles on.
  */
 STATIC inline void Nav_RemoveTranslation (Vec4f const* pQuat, Vec3f* pAccel, float aNorth, float aEast) {
 
@@ -287,19 +288,19 @@ STATIC inline void Nav_RemoveTranslation (Vec4f const* pQuat, Vec3f* pAccel, flo
  * Angle between the measured specific force and where the estimate says down
  * is, in degrees. Zero when the two agree.
  *
- * This is the estimator's own innovation, and on hardware it is the ONLY
+ * This is the estimator's own innovation (the difference between what it
+ * measured and what its state predicted). On hardware it is the ONLY
  * cross-check on the attitude that exists. The SIL's est_* gates work only
- * because they have
- * FDM truth to compare against, and a real vehicle has no truth signal, so an
- * estimator that is confidently wrong is undetectable in flight. This does not
- * make it detectable either - it cannot separate "the accel is lying" from
- * "the estimate is wrong" - but it is the one number that goes non-zero when
- * either of them happens.
+ * because they have the flight model's truth to compare against. A real
+ * vehicle has no truth signal, so an estimator that is confidently wrong is
+ * undetectable in flight. This number does not make it detectable either,
+ * because it cannot tell "the accel is lying" from "the estimate is wrong".
+ * But it is the one number that goes non-zero when either happens.
  *
  * It is DIRECTIONAL, which MadgwickFilter_AccelUsable's magnitude band is not,
- * and that is the whole point: the translation error rotates the apparent
- * vertical at very nearly 1 g, so it passes the band untouched while showing
- * up here in full.
+ * and that is the whole point. The translation error rotates the apparent
+ * vertical at very nearly 1 g, so it passes the band untouched but shows up
+ * here in full.
  *
  * Nav_VerticalAccelUp projects the accel onto the estimated down axis and
  * subtracts g, so adding g back recovers the projection itself. That axis is a
@@ -309,9 +310,9 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
     float mag = sqrtf ((pAccel->x * pAccel->x) + (pAccel->y * pAccel->y) +
                        (pAccel->z * pAccel->z));
 
-    /* Reported as 180, never as 0: a specific force too small to have a
+    /* Reported as 180, never as 0. A specific force too small to have a
      * direction carries no gravity information, and 0 would read as "the accel
-     * agrees with the estimate" - the one thing it cannot mean here. */
+     * agrees with the estimate", which is the one thing it cannot mean here. */
     if (mag < NAV_ACCEL_MIN_MPS2) {
         return 180.0F;
     }
@@ -325,15 +326,16 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
     }
 
     /*
-     * Polynomial arccos rather than libm's acosf, because this runs once per
-     * IMU sample at 800 Hz on a 64 MHz core (platform.c:133 - SYSCLK is HSI and
-     * the configured PLL is never selected). Betaflight makes the same trade
-     * for the same reason and this is its acos_approx (common/maths.c): max
-     * error 3.9e-3 deg, one sqrtf and three multiply-adds.
+     * A polynomial arccos rather than libm's acosf, because this runs once per
+     * IMU sample at 800 Hz on a 64 MHz core (SystemClock_Config in
+     * platform/stm32h747/platform.c: SYSCLK is HSI and the configured PLL is
+     * never selected for it). Betaflight makes the same trade
+     * for the same reason, and this is its acos_approx (common/maths.c). The
+     * maximum error is 3.9e-3 deg, for one sqrtf and three multiply-adds.
      *
-     * That is a cost argument, not a measured one, and it cannot be measured in
-     * the SIL: the same binary there varies by 4.5x run to run under host load.
-     * Bench it if it ever needs to be a number.
+     * That is an argument from cost, not a measurement, and it cannot be
+     * measured in the SIL: there the same binary varies by 4.5x from run to run
+     * under host load. Bench it if it ever needs to be a number.
      */
     float xa     = fabsf (cosAngle);
     float approx = sqrtf (1.0F - xa) *
@@ -342,13 +344,13 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
 }
 
 /*
- * Latest-value cached read of the baro topic, the mag pattern - with one
- * addition that matters: the correction is skipped entirely on iterations where
- * no new sample arrived. Nav runs at the 800 Hz IMU rate against a ~50 Hz baro,
- * so re-applying a value already used would land the same correction sixteen
- * times instead of once, multiplying the effective gain by sixteen and turning a
- * 1 s time constant into an oscillation. Re-using a measurement does not
- * average it; it just amplifies it.
+ * Reads the latest value from the baro topic, following the same pattern as the
+ * mag, with one addition that matters: the correction is skipped entirely on
+ * iterations where no new sample arrived. Nav runs at the 800 Hz IMU rate
+ * against a ~50 Hz baro. Re-applying a value already used would land the same
+ * correction sixteen times instead of once, multiplying the effective gain by
+ * sixteen and turning a 1 s time constant into an oscillation. Re-using a
+ * measurement does not average it; it just amplifies it.
  */
 STATIC void Nav_UpdateBaro (void) {
 
@@ -373,7 +375,8 @@ STATIC void Nav_UpdateBaro (void) {
         return;
     }
 
-    /* Unsigned subtraction, deliberately - same wrap argument as Gps_HasFix(). */
+    /* Unsigned subtraction on purpose, so the timestamp wrap cancels out (as in
+     * Gps_HasFix()). */
     float dtBaro         = (float)(baro.timestamp_us - s_Nav.usLastBaroTime) / 1000000.0F;
     s_Nav.usLastBaroTime = baro.timestamp_us;
 
@@ -384,12 +387,10 @@ STATIC void Nav_UpdateBaro (void) {
 }
 
 /*
- * Latest-value cached read of the GPS topic. Position and velocity come
- * straight from the fix - no accel aiding - so they step at the receiver's
- * 10 Hz and hold between fixes, while the vertical channel next door runs at
- * 800 Hz. That asymmetry is deliberate and worth knowing about: a position-hold
- * loop will want the smooth version, and building it is a separate job from
- * wiring the fix in.
+ * Latest-value cached read of the GPS topic. Each fix corrects the horizontal
+ * filter at the receiver's 10 Hz. Between fixes HorizontalFilter_Predict
+ * propagates position and velocity through the rotated accelerometer on every
+ * IMU sample, so they do not step and hold the way the raw fix does.
  */
 STATIC void Nav_UpdateGps (void) {
 
@@ -400,9 +401,9 @@ STATIC void Nav_UpdateGps (void) {
 
     /*
      * Gps_Task republishes with fix_type 0 the moment the receiver loses lock
-     * OR goes silent - it owns GPS_FIX_TIMEOUT_US - so validity here can simply
+     * OR goes silent (it owns GPS_FIX_TIMEOUT_US). So validity here can simply
      * follow the message, and nav needs no timer of its own. A receiver that
-     * never appears at all publishes nothing and haveFix stays false.
+     * never appears at all publishes nothing, and haveFix stays false.
      *
      * The origin is NOT cleared on a lost fix. Re-deriving it from the first
      * fix after a dropout would silently move the NED frame under everything
@@ -473,10 +474,10 @@ STATIC void Nav_UpdateGps (void) {
     s_Nav.gpsVelNed[0] = gps.vel_ned[0];
     s_Nav.gpsVelNed[1] = gps.vel_ned[1];
 
-    /* Correct on the iterations a fix actually arrived, never on the ones in
-     * between - the same argument as Nav_UpdateBaro's. Nav runs at 800 Hz
-     * against a 10 Hz receiver, so re-applying one fix would land the same
-     * correction 80 times and multiply the effective gain by 80.
+    /* Correct only on the iterations where a fix actually arrived, never on
+     * the ones in between, for the same reason as in Nav_UpdateBaro. Nav runs
+     * at 800 Hz against a 10 Hz receiver, so re-applying one fix would land
+     * the same correction 80 times and multiply the effective gain by 80.
      *
      * dt is the interval between FIXES for exactly that reason, not the nav
      * period. */
@@ -520,9 +521,10 @@ STATIC void Nav_UpdateGps (void) {
 eSTATUS_t Nav_Init(void) {
     s_Nav.imu_sub          = umsg_sensors_imu_subscribe(1, 4);
     s_Nav.mag_sub          = umsg_sensors_mag_subscribe(1, 4);
-    /* Depth 1: latest-value, and - because a length-1 queue overwrites - a
-     * receive() that returns true is exactly "a new sample arrived", which is
-     * what gates the baro correction and the GPS update below. */
+    /* Depth 1 holds only the latest value. Because a length-1 queue
+     * overwrites, a receive() that returns true means exactly "a new sample
+     * arrived", and that is what gates the baro correction and the GPS update
+     * below. */
     s_Nav.baro_sub         = umsg_sensors_baro_subscribe(1, 1);
     s_Nav.gps_sub          = umsg_sensors_gps_subscribe(1, 1);
     s_Nav.usLastUpdateTime = GetMicroseconds();
@@ -572,13 +574,14 @@ eSTATUS_t Nav_Update(void) {
     }
 
     /* The sample's own time, not the time it was received: this queue is 4
-     * deep, and a drained backlog would otherwise integrate as near-zero dts. */
+     * deep, and a drained backlog would otherwise integrate as near-zero dt
+     * values. */
     uint32_t usNow = imu_msg.timestamp_us;
     float dt = (float)(usNow - s_Nav.usLastUpdateTime) / 1000000.0f;
     s_Nav.usLastUpdateTime = usNow;
 
-    /* Nav_Init() timestamps at boot but the first IMU sample only arrives once
-     * the link is up - measured at 4.4 s in the SIL. Integrating that as one dt
+    /* Nav_Init() timestamps at boot, but the first IMU sample only arrives once
+     * the link is up (measured at 4.4 s in the SIL). Integrating that as one dt
      * throws the estimate ~14 deg past the true attitude and costs several
      * seconds of beta-limited slewing to recover. Seed the timestamp instead. */
     if (!s_Nav.haveFirstSample) {
@@ -607,19 +610,20 @@ eSTATUS_t Nav_Update(void) {
     }
 
     /*
-     * Corrected for the filter, RAW for the altitude channel below. They want
-     * different signals: the attitude filter wants gravity, the vertical
-     * channel wants the true specific force along down, and taking the
-     * horizontal translation out of the second one would be a no-op at best
-     * (its NED down component is zero by construction) and injected GPS noise
-     * at worst.
+     * The attitude filter gets the corrected accel; the altitude channel below
+     * gets the RAW one. They want different signals. The attitude filter wants
+     * gravity, and the vertical channel wants the true specific force along
+     * down. Taking the horizontal translation out of the second would do
+     * nothing at best (its NED down component is zero by construction) and
+     * inject GPS noise at worst.
      */
     /*
-     * One rotation, two consumers. accelNed is what the IMU says the vehicle is
-     * doing horizontally, read through the attitude the estimate held when this
-     * sample arrived; the horizontal filter integrates it, and subtracting that
-     * filter's bias gives the best available estimate of the REAL acceleration -
-     * the part GPS has agreed with. That is what the attitude correction wants.
+     * accelNed is what the IMU says the vehicle is doing horizontally, read
+     * through the attitude the estimate held when this sample arrived. Only
+     * the horizontal filter consumes it: HorizontalFilter_Predict subtracts its
+     * bias and integrates the rest. The attitude correction below does not use
+     * it; it takes the acceleration differenced from GPS velocity
+     * (transAccelNorth/East, see CFG_NAV_TRANS_ACCEL_CUTOFF_HZ).
      */
     float accelNed[HORIZ_AXES];
     Nav_HorizontalAccelNed (&s_Nav.filter.qEst, &accel, accelNed);
@@ -632,9 +636,9 @@ eSTATUS_t Nav_Update(void) {
                                 s_Nav.transAccelEast);
         s_Nav.filter.accelTrust = 1.0F;
     } else {
-        /* No independent velocity, so the reading may be a false vertical and
-         * nothing on board can tell. Slow the rate it is allowed to drag the
-         * estimate at - see CFG_NAV_ACCEL_TRUST_UNAIDED for why this is a
+        /* There is no independent velocity, so the reading may be a false
+         * vertical and nothing on board can tell. Slow the rate at which it may
+         * pull the estimate. CFG_NAV_ACCEL_TRUST_UNAIDED explains why this is a
          * compromise rather than a fix. */
         s_Nav.filter.accelTrust = CFG_NAV_ACCEL_TRUST_UNAIDED;
     }

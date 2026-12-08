@@ -12,22 +12,24 @@
 #include <stdbool.h>
 
 /*
- * Fallback timeout, not the clock: with drdy live the notification lands first.
- * It stays at the old poll period - half the barometer's 50 Hz sample period -
- * so a board or an emulator that never toggles the pin degrades to exactly the
- * previous behaviour rather than stalling on portMAX_DELAY with no fault. The
- * part free-runs on its own clock, so a 20 ms poll would beat against it and
- * skip samples; checking twice per period picks each one up within 10 ms, and
- * the intervening call simply reports no new data.
+ * This is a fallback timeout, not the clock. With the data-ready interrupt live,
+ * the notification arrives first. It stays at the old poll period, which is half
+ * the barometer's 50 Hz sample period, so a board or an emulator that never
+ * toggles the pin degrades to exactly the previous behaviour rather than
+ * stalling on portMAX_DELAY with no fault. The part free-runs on its own clock,
+ * so a 20 ms poll would drift against it and skip samples. Checking twice per
+ * period picks each one up within 10 ms, and the call in between simply
+ * reports no new data.
  */
 #define BARO_POLL_PERIOD_MS 10U
 
 /*
  * NVIC priority for the BMP390 data-ready line. Baro_DataReady runs at it and calls
  * vTaskNotifyGiveFromISR, so it must sit at or below the kernel's syscall
- * ceiling - numerically >=, since lower numbers preempt. Asserted here because
- * this is the layer that knows: drivers/io/exti.c takes the number on faith to
- * avoid pulling FreeRTOSConfig.h into drivers/.
+ * ceiling. That means numerically >=, because lower numbers preempt. It is
+ * asserted here because this is the layer that knows the ceiling:
+ * drivers/io/exti.c takes the number on trust to avoid pulling FreeRTOSConfig.h
+ * into drivers/.
  */
 #define BARO_DRDY_IRQ_PRIORITY 5U
 
@@ -36,11 +38,12 @@ STATIC_ASSERT (BARO_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRI
 
 static Baro_t s_baro;
 
-/* Taken at the data-ready edge: the read waits on the SPI5 mutex the mag also
- * holds, so the time after it says when the bus came free, not when the sample did. */
+/* Taken at the data-ready edge. The read waits on the SPI5 mutex the mag also
+ * takes, so a time taken after it says when the bus came free, not when the
+ * sample did. */
 static uint32_t volatile s_usDataReady;
 
-/* ISR context. Signal only - the SPI read happens back in the task. */
+/* Runs in ISR context. It only signals; the SPI read happens in the task. */
 static void Baro_DataReady (void* ctx) {
 
     s_usDataReady = GetMicroseconds ();
@@ -56,13 +59,8 @@ void Baro_Task (void* args) {
 
     /*
      * The notification target is this task, so Baro_Init has to run here rather
-     * than from whoever created it - a task notification has no existence apart
-     * from the task that receives it.
-     */
-    /*
-     * The notification target is this task, so Baro_Init has to run here rather
-     * than from whoever created it - a task notification has no existence apart
-     * from the task that receives it.
+     * than from whoever created it. A task notification exists only as part of
+     * the task that receives it.
      */
     DataReadySignal_t signal = {
         .Notify      = Baro_DataReady,
@@ -72,8 +70,8 @@ void Baro_Task (void* args) {
 
     if (STATUS_FAIL (Baro_Init (&s_baro, &signal))) {
         LOG_ERROR ("BARO unavailable; task exiting");
-        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts -
-         * and a failed configASSERT resets the FC, into the same failure every boot. */
+        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
+         * a failed configASSERT resets the FC into the same failure on every boot. */
         vTaskSuspend (NULL);
         return;
     }

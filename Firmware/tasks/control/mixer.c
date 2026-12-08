@@ -92,8 +92,9 @@ FJ_DEFINE_SHARED (Mixer_t, g_Mixer) = {
     }
 };
 
-/* The direction bit for every axis in `axes` (MIXER_SAT_HIGH bits), by the sign
- * of its command. A zero command has no direction to block. */
+/* Returns the saturation direction bit for each axis set in `axes` (passed as
+ * MIXER_SAT_HIGH bits), chosen by the sign of that axis's command. A zero
+ * command has no direction to block. */
 static uint32_t Mixer_SatDirections (uint32_t axes, float const pidData[AXIS_IDX_COUNT]) {
 
     uint32_t mask = 0U;
@@ -125,15 +126,15 @@ uint32_t Mixer_MixMotors (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], 
      * spent. Roll and yaw set the DIFFERENCE between motors; throttle and the
      * pitch lift term move them together.
      *
-     * Clipping each motor independently - as this did - spends the difference
-     * first, and on a bicopter differential thrust is the only roll effector:
-     * near full throttle the upper motor pins while the lower one still moves,
-     * so the roll response halves and goes asymmetric exactly where it is
-     * needed most.
+     * This code used to clip each motor independently. That spends the
+     * difference first, and on a bicopter differential thrust is the only way
+     * to roll. Near full throttle the upper motor pins while the lower one
+     * still moves, so the roll response halves and becomes asymmetric exactly
+     * where it is needed most.
      *
-     * ABS on pitch is deliberate and belongs on the collective side. Tilting the
-     * rotors costs vertical thrust whichever way they go, so that term is lift
-     * compensation, not a pitch effector (see the mixing note in cfgs/cfg.h).
+     * Taking the absolute value of pitch is deliberate, and it belongs on the
+     * collective side. Tilting the rotors costs vertical thrust whichever way
+     * they go, so that term is lift compensation, not a pitch control.
      */
     float collective[BRD_MOTOR_COUNT];
     float differential[BRD_MOTOR_COUNT];
@@ -214,8 +215,8 @@ uint32_t Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], 
     float mixedInputs[BRD_SERVO_COUNT] = { 0.0F };
     uint32_t servoAxes = 0U;
     for (uint32_t mixIdx = 0; mixIdx < pProfile->servoMixCount; ++mixIdx) {
-        /* A profile may name servo IDs this board does not fit - the airplane
-         * profile goes up to ID 6 while BRD_SERVO_COUNT is 2 - so drop those
+        /* A profile may name servo IDs this board does not have. The airplane
+         * profile goes up to ID 6 while BRD_SERVO_COUNT is 2. Drop those
          * entries instead of writing past mixedInputs. eSERVO_ID_NONE underflows
          * to a huge index and is caught by the same test. */
         uint32_t servoIdx = SERVO_ID_TO_IDX (pServoMix[mixIdx].targetServo);
@@ -238,40 +239,40 @@ uint32_t Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], 
      * Bound total deflection BEFORE the pulse-width conversion, so the limit is
      * expressed in tilt angle rather than in whatever travel the servo
      * calibration happens to allow. Pitch and yaw both drive the tilt servos at
-     * weight 1.0, so the unbounded sum reaches +/-2 - rotors pinned horizontal
-     * on any saturated rate loop.
+     * weight 1.0, so the unbounded sum reaches +/-2, which pins the rotors
+     * horizontal whenever a rate loop saturates.
      *
      * Scale the whole SET by one factor rather than clipping each servo, for the
-     * reason Mixer_MixMotors gives for its differential: several servos carry
-     * the same axes with different signs, so their values are a decomposition,
-     * not independent numbers. Clipping them separately does not attenuate the
-     * axes evenly - it hits whichever axis is asking for LESS far harder, and
-     * pitch is already this airframe's weak axis. Measured in the SIL on the
-     * tilt pair (left = -pitch + yaw, right = -pitch - yaw), flying full pitch
-     * and 0.8 yaw together: clipping kept 81-87% of the pitch command against
-     * 97-98% of the yaw, where one common factor keeps 94-96% of both.
+     * same reason Mixer_MixMotors gives for its differential. Several servos
+     * carry the same axes with different signs, so their values are a
+     * decomposition, not independent numbers. Clipping them separately does not
+     * attenuate the axes evenly. It hits whichever axis is asking for LESS far
+     * harder, and pitch is already this airframe's weak axis. Measured in the
+     * SIL on the tilt pair (left = -pitch + yaw, right = -pitch - yaw), flying
+     * full pitch and 0.8 yaw together: clipping kept 81-87% of the pitch command
+     * against 97-98% of the yaw, while one common factor keeps 94-96% of both.
      *
-     * The gap grows with saturation depth - it is 5x here at 5% past the limit,
-     * and a constructed pitch 0.2 / yaw 0.5 (110% past) loses 92% of the pitch
-     * against 37% of the yaw. Real flight on the current tune only reaches the
-     * shallow end, and rarely: 7 frames in a 30 s aggressive manoeuvre. This is
-     * cheap insurance that scales with the tune, not a hot path.
+     * The gap grows the deeper the saturation. Here it is 5x at 5% past the
+     * limit, and a constructed pitch 0.2 / yaw 0.5 (110% past) loses 92% of the
+     * pitch against 37% of the yaw. Real flight on the current tune only reaches
+     * the shallow end, and rarely: 7 frames in a 30 s aggressive manoeuvre. This
+     * is cheap insurance that scales with the tune, not a hot path.
      *
      * One common factor costs both axes the same fraction and leaves the
      * commanded direction in the (pitch, yaw) plane intact.
      *
      * There is no counterpart to the motors' second step, the common offset.
-     * That band is asymmetric about the operating point, so sliding within it
-     * spends collective thrust; this limit is symmetric about centre, so the
-     * same offset would just be an uncommanded collective tilt - a pitch
+     * The motor band is asymmetric about the operating point, so sliding within
+     * it spends collective thrust. This limit is symmetric about centre, so the
+     * same offset would just be an uncommanded collective tilt: a pitch
      * command, not a desaturation.
      *
      * The factor is taken over every servo the profile drives. For the tilt
-     * pair that is exactly right. It does couple servos that share no inputs -
-     * an airplane profile's elevator saturating would trim the ailerons too -
-     * which is a uniform authority loss rather than a distorted one, but worth
-     * revisiting if that profile is ever wired up (Mixer_Init still hardcodes
-     * the tilt-rotor).
+     * pair that is exactly right. It does couple servos that share no inputs:
+     * an airplane profile's elevator saturating would scale back the ailerons
+     * too. That is a uniform loss of authority rather than a distorted one, but
+     * it is worth revisiting if that profile is ever wired up (Mixer_Init still
+     * hardcodes the tilt-rotor).
      */
     float maxAbs = 0.0F;
     for (uint32_t i = 0; i < BRD_SERVO_COUNT; ++i) {
@@ -291,7 +292,7 @@ uint32_t Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], 
      * contribution and never clamps, so the driver saw out-of-range widths. */
     for (uint32_t i = 0; i < BRD_SERVO_COUNT; ++i) {
         /* The scale above already puts every servo inside the limit, so this
-         * clip is NOT the desaturation - it is the NaN guard. A NaN mix survives
+         * clip is NOT the desaturation. It is the NaN guard. A NaN mix survives
          * both the max scan (every comparison against it is false) and the
          * multiply, and clipf32 is what keeps it from reaching the pulse-width
          * cast; see the NaN note on clipf32 itself. Removing it as redundant

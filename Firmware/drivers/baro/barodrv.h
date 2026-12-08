@@ -9,9 +9,9 @@
  * are interchangeable. A backend implements `Read`/`IsDataReady` and
  * `BaroDrv_Init`, which binds a BaroDriver_t to its private state.
  *
- * `Read` returns pressure already in pascals and temperature in degrees C -
- * register access, oversampling and the part's own compensation polynomial are
- * backend concerns.
+ * `Read` returns pressure already in pascals and temperature in degrees C.
+ * Register access, oversampling and the part's own compensation polynomial are
+ * the backend's job.
  *
  * This header is the boundary: it must not depend on any backend header.
  */
@@ -33,16 +33,17 @@ typedef struct BaroDriver_s {
     eSTATUS_t (*Read) (void* ctx, bool forcePolling, BaroData_t* pOutData);
     bool (*IsDataReady) (void* ctx);
     struct {
-        /* Optional. With a Notify set the backend enables the part's data-ready
-         * output and wires the EXTI line; zeroed means poll. ODR and
-         * oversampling can join it here without changing any call site. */
+        /* Optional. If Notify is set, the backend enables the part's data-ready
+         * output and wires up the EXTI line. Zeroed means poll. Output data
+         * rate and oversampling settings can be added here later without
+         * changing any call site. */
         DataReadySignal_t signal;
     } cfg;
 } BaroDriver_t;
 
 /*
- * Fill pOutDriver->cfg first; this reads it and does NOT clear the struct, the
- * same contract UartPort_Init and SpiDev_Init keep.
+ * Fill in pOutDriver->cfg first. This function reads it and does NOT clear the
+ * struct, which is the same contract UartPort_Init and SpiDev_Init follow.
  */
 eSTATUS_t BaroDrv_Init (BaroDriver_t* pOutDriver);
 

@@ -13,21 +13,24 @@ typedef struct {
      * built, D filter included, so this takes a whole Pid_t rather than
      * assembling a lone axis by hand. */
     Pid_t pid;
-    /* Metres above the nav datum. Held across iterations; re-captured on every
-     * entry into altitude hold. */
+    /* Metres above the nav datum. It is kept across iterations and re-captured
+     * on every entry into altitude hold. */
     float altTarget;
     bool  altHoldActive;
-    /* Altitude hold on the previous ARMED iteration, so arming or regaining the
-     * estimate is seen as an entry and resets the integrator. */
+    /* Whether altitude hold was active on the previous ARMED iteration, so that
+     * arming or regaining the estimate counts as an entry and resets the
+     * integrator. */
     bool  prevAltHold;
-    /* Heading the yaw stick walks, radians in (-pi, pi]. Tracks the vehicle
-     * while disarmed, so arming holds the heading it is sitting at. */
+    /* The heading target the yaw stick moves, in radians in (-pi, pi]. It
+     * follows the vehicle while disarmed, so arming holds the heading the
+     * vehicle is sitting at. */
     float yawTarget;
     /*
-     * On the gear from arming until the vehicle has climbed CFG_TAKEOFF_ALT_M
-     * above groundAlt, the altitude captured at arming. Takeoff only: a
-     * touchdown detector could misread a low-thrust descent and drop every
-     * integrator mid-air, and disarming already resets them after a landing.
+     * True on the gear, from arming until the vehicle has climbed
+     * CFG_TAKEOFF_ALT_M above groundAlt (the altitude captured at arming). Only
+     * takeoff is detected. A touchdown detector could misread a low-thrust
+     * descent and drop every integrator mid-air, and disarming already resets
+     * them after a landing.
      */
     bool  landed;
     float groundAlt;
@@ -70,9 +73,9 @@ static float AltitudeControl_WrapPi (float a) {
 }
 
 /*
- * Thrust that holds s_Alt.altTarget: a trim from the throttle PID about the
- * hover feedforward, damped on climb-rate error and scaled up for tilt.
- * climbRate is the rate the target is walking at this iteration.
+ * Returns the thrust that holds s_Alt.altTarget: the hover feedforward plus a
+ * trim from the throttle PID, damped on climb-rate error and scaled up for
+ * tilt. climbRate is the rate the target is moving at this iteration.
  */
 static float AltitudeControl_HoldThrust (umsg_nav_position_t const* pPos, umsg_nav_attitude_t const* pAtt,
                                          float climbRate, float dt) {
@@ -82,47 +85,46 @@ static float AltitudeControl_HoldThrust (umsg_nav_position_t const* pPos, umsg_n
     float trim = Pid_UpdateAxis (&s_Alt.pid.axes[AXIS_IDX_THROTTLE], alt, s_Alt.altTarget, dt);
 
     /*
-     * Vertical damping, on the climb-rate ERROR rather than on vz itself. It
-     * lives outside the PID because it is derived from a different (and far
-     * cleaner) estimate than the one the PID closes on - see
+     * Vertical damping acts on the climb-rate ERROR rather than on vz itself.
+     * It lives outside the PID because it comes from a different (and far
+     * cleaner) estimate than the one the PID closes on; see
      * CFG_ALT_HOLD_VZ_DAMPING.
      *
      * Subtracting the COMMANDED rate is what keeps this a damper rather than a
-     * brake. Against raw vz it opposed the climb the pilot had just asked for:
-     * at the full 1 m/s stick the term contributes -0.5 of throttle, which P
-     * and I then have to manufacture back, so the vehicle settled ~0.4 m under
-     * the target with the integrator pinned at CFG_PID_INTEGRAL_LIMIT for the
-     * whole climb - and ballooned when the stick centred, because the pinned
-     * integrator was left with nothing to cancel. Zeroed in a tracked climb,
-     * the term now only fights the part of vz the pilot did not ask for, and
-     * carries the climb-rate feedforward for free.
+     * brake. Against raw vz it opposed the climb the pilot had just asked for.
+     * At the full 1 m/s stick the term contributed -0.5 of throttle, which P
+     * and I then had to win back. The vehicle settled ~0.4 m under the target
+     * with the integrator pinned at CFG_PID_INTEGRAL_LIMIT for the whole climb,
+     * and it ballooned when the stick centred, because the pinned integrator
+     * was left with nothing to cancel. Now the term is zero in a climb that
+     * tracks the command. It only fights the part of vz the pilot did not ask
+     * for, and it carries the climb-rate feedforward for free.
      *
-     * That depends on climbRate being exactly d(altTarget)/dt, which holds
-     * because the caller walks the target by climbRate * dt in the same
-     * iteration.
+     * That depends on climbRate being exactly d(altTarget)/dt. It is, because
+     * the caller moves the target by climbRate * dt in the same iteration.
      */
     trim -= CFG_ALT_HOLD_VZ_DAMPING * (vz - climbRate);
 
     /*
      * Tilt compensation. Lift is the VERTICAL component of thrust, so a banked
-     * or pitched airframe loses it as cos(tilt) - 13% at the 30 deg angle limit
-     * (see CFG_ANGLE_MAX_DEG). Without this the integrator has to discover that
-     * deficit and cancel it, and it has only CFG_PID_INTEGRAL_LIMIT (0.3) of
-     * authority to do it with.
+     * or pitched airframe loses lift as cos(tilt): 13% at the 30 deg angle
+     * limit (see CFG_ANGLE_MAX_DEG). Without this the integrator has to
+     * discover that deficit and cancel it, and it has only
+     * CFG_PID_INTEGRAL_LIMIT (0.3) of authority to do it with.
      *
      * cosTilt is the bottom-right element of the body->NED rotation, the same
-     * one Nav_VerticalAccelUp forms its row from. Multiplying the WHOLE command
-     * - feedforward included, not just the trim - is the point: it is the hover
-     * thrust that is being projected away.
+     * row Nav_VerticalAccelUp uses. The point is to scale the WHOLE command,
+     * feedforward included, not just the trim: it is the hover thrust that
+     * tilting projects away.
      *
-     * Floored at 0.5 (60 deg, 2x boost) so an extreme attitude cannot ask for
-     * unbounded throttle. Written as !(x > 0.5) rather than (x < 0.5) so a NaN
-     * quaternion floors instead of propagating - same idiom as the dt guard in
-     * pid.c.
+     * It is floored at 0.5 (60 deg, a 2x boost) so an extreme attitude cannot
+     * ask for unbounded throttle. The test is written as !(x > 0.5) rather than
+     * (x < 0.5) so a NaN quaternion hits the floor instead of propagating. This
+     * is the same idiom as the dt guard in pid.c.
      *
-     * NOT the same thing as the mixer's ABS(pitch) collective term, which gives
-     * back lift lost to ROTOR tilt relative to the airframe. Bank of the
-     * airframe itself is what this covers.
+     * This is NOT the same as the mixer's ABS(pitch) collective term, which
+     * gives back lift lost to ROTOR tilt relative to the airframe. This covers
+     * the bank of the airframe itself.
      */
     float q2      = pAtt->quat[1];
     float q3      = pAtt->quat[2];
@@ -142,9 +144,9 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
     float pitchCmdDeg = pRc->pitch * CFG_ANGLE_MAX_DEG;
 
     /* Bound the pair as a VECTOR, not per axis. Clipping each one separately
-     * rotates the commanded direction - the same argument Mixer_MixMotors makes
-     * for the motor pair - and on the diagonal the two sticks together reach
-     * 42 deg, which is not what CFG_ANGLE_MAX_DEG says the limit is. */
+     * rotates the commanded direction (the same argument Mixer_MixMotors makes
+     * for the motor pair). On the diagonal the two sticks together would also
+     * reach 42 deg, which is not the limit CFG_ANGLE_MAX_DEG sets. */
     float magDeg = sqrtf ((rollCmdDeg * rollCmdDeg) + (pitchCmdDeg * pitchCmdDeg));
     if (magDeg > CFG_ANGLE_MAX_DEG) {
         float scale = CFG_ANGLE_MAX_DEG / magDeg;
@@ -201,22 +203,22 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
 
     float alt = -pPos->pos_ned[2];   // NED, down positive
 
-    /* Capture on entry so the mode holds where the vehicle IS, not wherever the
-     * target was left by a previous engagement.
+    /* Capture the target on entry, so the mode holds where the vehicle IS, not
+     * wherever a previous engagement left the target.
      *
-     * Disarmed, RE-capture it every iteration and do not let the stick walk
-     * it. With altitude hold always on (mission.c) the pre-arm hold sits with
-     * the throttle stick at minimum, which is a full-scale DESCENT command -
-     * left to run it walks the target metres below the ground before the
-     * vehicle has even armed, and the first thing the loop does on arming is
-     * chase it down. */
+     * While disarmed, RE-capture it every iteration and do not let the stick
+     * move it. Altitude hold is always on (mission.c), so the pre-arm hold sits
+     * with the throttle stick at minimum, which is a full-scale DESCENT
+     * command. Left to run, it moves the target metres below the ground before
+     * the vehicle has even armed, and the first thing the loop does on arming
+     * is chase it down. */
     if (!s_Alt.altHoldActive || !armed) {
         s_Alt.altTarget     = alt;
         s_Alt.altHoldActive = true;
     }
 
     /*
-     * Disarmed, the throttle PID is held reset, so it never integrates an error
+     * While disarmed, the throttle PID is held reset, so it never integrates an error
      * the vehicle cannot answer. Entering hold while armed starts it clean too:
      * a stale integrator carries in the wind-up from the last engagement and
      * spends the first second of the hold unwinding it.
@@ -235,7 +237,7 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
     }
     s_Alt.prevAltHold = true;
 
-    /* Stick commands a climb RATE: centre holds, and the target only moves
+    /* The stick commands a climb RATE. Centre holds, and the target only moves
      * while the pilot is asking for it. */
     float climbCmd = (pRc->throttle - 0.5F) * 2.0F;   // -1..+1 about centre
     if ((climbCmd > -CFG_ALT_HOLD_STICK_DEADBAND) && (climbCmd < CFG_ALT_HOLD_STICK_DEADBAND)) {
@@ -265,8 +267,8 @@ void AltitudeControl_Update (umsg_nav_position_t const* pPos, umsg_nav_attitude_
         return;
     }
 
-    /* Both limits set freezes the integrator, which arming left at zero; P,
-     * the damping and the feedforward still lift the vehicle off. */
+    /* Setting both limits freezes the integrator, which arming left at zero.
+     * P, the damping and the feedforward still lift the vehicle off. */
     s_Alt.pid.axes[AXIS_IDX_THROTTLE].limitHigh = s_Alt.landed;
     s_Alt.pid.axes[AXIS_IDX_THROTTLE].limitLow  = s_Alt.landed;
 

@@ -22,15 +22,15 @@ typedef struct {
     uint32_t mosiPin;
     uint32_t af;
     uint64_t kernelClock; /* RCC_PERIPHCLK_SPIx, for HAL_RCCEx_GetPeriphCLKFreq */
-    uint32_t maxSckHz;    /* 0 = uncapped: fixed /64 */
+    uint32_t maxSckHz;    /* 0 = uncapped, uses a fixed /64 */
 } SpiHardware_t;
 
 typedef struct {
     eBUS_ID_t id;
     SPI_HandleTypeDef handle;
     SpiHardware_t hardware;
-    /* Serialises whole chip-select assertions. Opaque here on purpose: it is a
-     * FreeRTOS mutex, and spi.c is the only file that needs to know that. */
+    /* Serialises whole chip-select assertions. It is opaque here on purpose. It
+     * is a FreeRTOS mutex, and spi.c is the only file that needs to know that. */
     void* lock;
 } SpiBus_t;
 
@@ -60,7 +60,5 @@ eSTATUS_t SpiDev_WriteRegister (SpiDev_t* pDev, uint8_t reg, uint8_t const* pDat
 eSTATUS_t SpiDev_ReadRegister (SpiDev_t* pDev, uint8_t reg, uint8_t* pOutData, uint16_t size);
 eSTATUS_t SpiDev_WriteRead (SpiDev_t* pDev, uint8_t const* pTxData, uint8_t* pRxData, uint16_t size);
 eSTATUS_t SpiDev_Transactions (SpiDev_t* pDev, SpiDevTransaction_t* pTransactions, uint32_t nTransactions);
-
-// clang-format on
 
 #endif /* PERIPHS_SPI_H */

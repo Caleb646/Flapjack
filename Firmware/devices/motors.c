@@ -25,7 +25,7 @@ eSTATUS_t Motors_Write (Motors_t* pMotors, float throttles[BRD_MOTOR_COUNT]) {
 eSTATUS_t Motors_Arm (Motors_t* pMotors) {
 
     /* BUSY means the arm handshake is under way and wants calling again, not
-     * that anything went wrong - so it is checked before STATUS_FAIL, which
+     * that anything went wrong. So it is checked before STATUS_FAIL, which
      * treats every non-success alike. */
     eSTATUS_t status = pMotors->drv.Arm (pMotors->drv.ctx);
     if (status == eSTATUS_BUSY) {

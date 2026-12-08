@@ -3,11 +3,11 @@
 
 /*
  * BLHeli_S settings, written through the ESC's own serial bootloader on the
- * motor signal wire - the same path BLHeliSuite and BLHeli Configurator use,
- * minus the PC. Private to the DShot motor backend.
+ * motor signal wire. This is the same path BLHeliSuite and BLHeli Configurator
+ * use, but without a PC in the loop. Only the DShot motor backend uses it.
  *
- * blheli.c holds the pure half (CRC, settings merge) so the host tests can
- * reach it; blheli_boot.c holds the bit-banged wire protocol.
+ * blheli.c holds the hardware-free half (CRC, settings merge) so the host tests
+ * can reach it. blheli_boot.c holds the bit-banged wire protocol.
  */
 
 #include "hal.h"
@@ -31,13 +31,14 @@
 #define BLHELI_OFS_LOW_RPM_PROTECT 0x24U
 #define BLHELI_OFS_BRAKE_ON_STOP   0x27U
 
-/* BLHeli_S 16.0-16.2 and 16.3+. They differ only in TEMPERATURE_PROTECTION,
- * a bool in 32 and a 0-7 threshold index in 33. */
+/* Settings layout revisions: 32 is BLHeli_S 16.0-16.2 and 33 is 16.3 onwards.
+ * They differ only in TEMPERATURE_PROTECTION, which is a bool in 32 and a 0-7
+ * threshold index in 33. */
 #define BLHELI_S_LAYOUT_32         32U
 #define BLHELI_S_LAYOUT_33         33U
 
-/* Raw EEPROM encodings, as BLHeli Configurator writes them - not the labels it
- * shows. temperatureProtection uses the layout-33 encoding. */
+/* Each field is the raw EEPROM encoding that BLHeli Configurator writes, not the
+ * label it shows. temperatureProtection uses the layout-33 encoding. */
 typedef struct {
     uint8_t motorDirection;
     uint8_t startupPower;

@@ -8,23 +8,26 @@
 
 #include "FreeRTOS.h"
 
-/* Normalised throttle, 0..1. Single threshold, not the two-sided hysteresis
- * the arm switch uses (rc.c): a mode change is not an edge-triggered latch,
- * so there is no state to get stuck in if the stick sits near the boundary. */
+/* Normalised throttle, 0..1, above which an arm request is refused. This is a
+ * single threshold, not the two-sided hysteresis the arm switch uses (rc.c).
+ * It is a level test, re-checked on every iteration an arm request waits, not
+ * an edge-triggered latch, so there is no state to get stuck in if the stick
+ * sits near the boundary. */
 #define ARM_THROTTLE_MAX      0.1F
 #define MISSION_RC_TIMEOUT_MS 20U
 
 /*
- * Attitude-settle interlock. The Madgwick estimate needs a few seconds to pull
- * in from its identity-quaternion start, and NAV_VALID_ATTITUDE is set from the
- * first sample onwards - it says "the filter is running", not "the filter has
- * converged". Arming on that alone hands the rate loop a setpoint error of tens
- * of degrees and the aircraft departs immediately.
+ * Attitude-settle interlock. The Madgwick estimate needs a few seconds to
+ * converge from its identity-quaternion start, and NAV_VALID_ATTITUDE is set
+ * from the first sample onwards. It means "the filter is running", not "the
+ * filter has converged". Arming on that alone hands the rate loop a setpoint
+ * error of tens of degrees, and the aircraft departs immediately.
  *
  * So require the estimate to have actually stopped moving: every Euler axis
- * within ARM_ATTITUDE_STABLE_DEG of a reference for ARM_ATTITUDE_SETTLE_US. Any
- * axis leaving the band re-arms the reference and restarts the clock, which
- * also blocks arming while the airframe is being handled.
+ * must stay within ARM_ATTITUDE_STABLE_DEG of a reference for
+ * ARM_ATTITUDE_SETTLE_US. Any axis leaving the band resets the reference and
+ * restarts the clock, which also blocks arming while the airframe is being
+ * handled.
  */
 #define ARM_ATTITUDE_STABLE_DEG 1.0F
 #define ARM_ATTITUDE_SETTLE_US  3000000U
@@ -141,8 +144,9 @@ eSTATUS_t Mission_Init(void) {
     return eSTATUS_SUCCESS;
 }
 
-// Arming preconditions. Returns NULL when armable, else why not - the strings
-// are literals, so the caller can compare pointers to log only on change.
+// Arming preconditions. Returns NULL when armable, otherwise the reason it is
+// not. The strings are literals, so the caller can compare pointers to log only
+// on change.
 static char const* Mission_ArmBlocker(void) {
 
     if (!s_Mission.haveNav || !(s_Mission.lastNav.valid & NAV_VALID_ATTITUDE)) {
@@ -175,10 +179,10 @@ eSTATUS_t Mission_Update(void) {
     }
     Mission_TrackAttitudeSettle();
 
-    /* One flight mode: hold altitude on the throttle stick, hold attitude on
-     * roll and pitch. There is no AUX2 mode switch and no manual alternative -
-     * a pilot should not have to pick, and every mode boundary is a transient
-     * to get wrong.
+    /* There is one flight mode: hold altitude on the throttle stick, and hold
+     * attitude on roll and pitch. There is no AUX2 mode switch and no manual
+     * alternative. A pilot should not have to pick, and every mode boundary is
+     * a transient to get wrong.
      *
      * This is not the same as having no fallback. Both loops degrade on their
      * own inputs: guidance drops to throttle passthrough without
@@ -216,9 +220,9 @@ eSTATUS_t Mission_Update(void) {
         s_Mission.rcArmPending = false;
     }
 
-    // Resolve: a disarm from either source wins; otherwise arm if armable.
-    // A shell request stays one-shot - it is an explicit command, so a rejection
-    // is reported and dropped rather than latched.
+    // A disarm from either source wins; otherwise arm if armable. A shell
+    // request stays one-shot: it is an explicit command, so a rejection is
+    // reported and dropped rather than latched.
     if (rcIntent == ARM_INTENT_DISARM || shellIntent == ARM_INTENT_DISARM) {
         if (s_Mission.isArmed) { LOG_INFO("Mission: disarmed"); }
         s_Mission.isArmed       = false;

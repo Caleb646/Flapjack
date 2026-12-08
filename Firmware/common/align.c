@@ -3,8 +3,9 @@
 #include <string.h>
 
 /*
- * Row-major, out = R * in. Every row is a signed basis vector, so this table is
- * the 24-element rotation group of a cube and is closed under composition.
+ * The matrices are row-major and applied as out = R * in. Every row is a signed
+ * basis vector, so this table is the 24-element rotation group of a cube and is
+ * closed under composition.
  *
  * Generated as R = Yaw(psi) * Base for the six bases named in the enum and the
  * four yaws, then checked for det = +1, orthonormality and pairwise
@@ -47,10 +48,10 @@ STATIC int8_t const s_alignMatrix[eALIGN_COUNT][3][3] = {
 void Align_Apply (eSensorAlign_t align, Vec3f const* pIn, Vec3f* pOut) {
 
     /*
-     * An out-of-range alignment would index off the end of the table. It cannot
-     * happen from the target headers - those are compile-time constants - but
-     * identity is the one fallback that leaves the sample readable rather than
-     * silently rotated by whatever followed the table in flash.
+     * An out-of-range alignment would index off the end of the table. The target
+     * headers cannot produce one, because they are compile-time constants. If it
+     * ever happens, identity is the one fallback that leaves the sample readable
+     * rather than silently rotated by whatever follows the table in flash.
      */
     if (align >= eALIGN_COUNT) {
         align = eALIGN_CW0;

@@ -73,7 +73,7 @@ STATIC eSTATUS_t FlashReset (Flash_t* pFlash) {
 
     // uint8_t cmd = W25NO1GW_INSTR_DEV_RESET;
     // eSTATUS_t status = FlashWrite_ (pFlash, &cmd, 1);
-    DelayMicroseconds (1000U); // Wait for 1ms after reset command
+    DelayMicroseconds (1000U); // Reset command is currently disabled; only waits 1 ms
 
     return eSTATUS_SUCCESS;
 }

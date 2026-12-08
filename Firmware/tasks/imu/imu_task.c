@@ -17,12 +17,14 @@
 /*
  * NVIC priority for the BMI323 data-ready line. Imu_DataReady runs at it and
  * calls vTaskNotifyGiveFromISR, so it must sit at or below the kernel's syscall
- * ceiling - numerically >=, since lower numbers preempt. A higher-priority ISR
- * calling a FreeRTOS API preempts the kernel's own critical sections and
- * corrupts it intermittently, which is why this is asserted rather than trusted.
+ * ceiling. That means numerically >=, because lower numbers preempt. A
+ * higher-priority ISR calling a FreeRTOS API preempts the kernel's own critical
+ * sections and corrupts it intermittently, which is why this is asserted rather
+ * than trusted.
  *
- * The assert lives here because this is the layer that knows: drivers/io/exti.c
- * takes the number on faith to avoid pulling FreeRTOSConfig.h into drivers/.
+ * The assert lives here because this is the layer that knows the ceiling:
+ * drivers/io/exti.c takes the number on trust to avoid pulling FreeRTOSConfig.h
+ * into drivers/.
  */
 #define IMU_DRDY_IRQ_PRIORITY 5U
 
@@ -30,27 +32,27 @@ STATIC_ASSERT (IMU_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIO
                "IMU data-ready ISR must not preempt the FreeRTOS kernel");
 
 /*
- * A watchdog, not the clock: with the interrupt live the notification lands
+ * A watchdog, not the clock. With the interrupt live the notification arrives
  * first, and a board or an emulator that never toggles the pin degrades to a
  * ~333 Hz poll instead of stalling on portMAX_DELAY with no fault.
  *
- * 3, not 2: a wait of N ticks can end after N-1, so at the 1 kHz tick 2 ms
- * could expire after 1 ms, inside the 1.25 ms sample period. That only cost a
- * wasted status read, but 3 ms always outlasts a period.
+ * It is 3 ms, not 2, because a wait of N ticks can end after N-1. At the 1 kHz
+ * tick, 2 ms could expire after 1 ms, inside the 1.25 ms sample period. That
+ * only cost a wasted status read, but 3 ms always outlasts a period.
  */
 #define IMU_DRDY_TIMEOUT_MS 3U
 
 static Imu_t s_imu;
 
-/* rate.gyro's conditioning, here rather than in devices/imu.c so dt comes from
- * the data-ready stamps instead of the read times. */
+/* The filtering for rate.gyro. It lives here rather than in devices/imu.c so
+ * that dt comes from the data-ready timestamps instead of the read times. */
 static LowPassFilter_t s_gyroLpf[3];
 
 /* Taken at the data-ready edge rather than after the SPI read, so neither the
  * task's wake latency nor the read itself lands in the sample time. */
 static uint32_t volatile s_usDataReady;
 
-/* ISR context. Signal only - the SPI read happens back in the task. */
+/* Runs in ISR context. It only signals; the SPI read happens in the task. */
 static void Imu_DataReady (void* ctx) {
 
     s_usDataReady = GetMicroseconds ();
@@ -66,8 +68,8 @@ void Imu_Task (void* args) {
 
     /*
      * The notification target is this task, so Imu_Init has to run here rather
-     * than from whoever created it - a task notification has no existence apart
-     * from the task that receives it.
+     * than from whoever created it. A task notification exists only as part of
+     * the task that receives it.
      */
     DataReadySignal_t signal = {
         .Notify      = Imu_DataReady,
@@ -77,18 +79,18 @@ void Imu_Task (void* args) {
 
     if (STATUS_FAIL (Imu_Init (&s_imu, &signal))) {
         LOG_ERROR ("Imu unavailable; task exiting");
-        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts -
-         * and a failed configASSERT resets the FC, into the same failure every boot. */
+        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
+         * a failed configASSERT resets the FC into the same failure on every boot. */
         vTaskSuspend (NULL);
         return;
     }
 
     LOG_INFO ("Imu initialized successfully");
     /*
-     * Running total, not a per-sample tick: a subscriber that reads slower than
-     * this task publishes still recovers the true count from whichever message
-     * it happens to see, so the pacing metric does not depend on anyone's queue
-     * being deep enough.
+     * A running total, not a per-sample tick. A subscriber that reads slower
+     * than this task publishes still recovers the true count from whichever
+     * message it happens to see, so the pacing metric does not depend on
+     * anyone's queue being deep enough.
      */
     umsg_sensors_imu_status_t status = { 0 };
 
@@ -110,8 +112,9 @@ void Imu_Task (void* args) {
             float const dt = (float)(usSample - usPrevSample) * 1.0e-6F;
             usPrevSample   = usSample;
 
-            /* Rate loop first: Control sits above this task, so it runs the
-             * moment this publish lands, before Nav's copy goes out. */
+            /* Publish for the rate loop first. Control runs at a higher priority
+             * than this task, so it runs the moment this publish lands, before
+             * Nav's copy goes out. */
             umsg_rate_gyro_t rate = {
                 .timestamp_us = usSample,
                 .xyz_dps      = { LowPassFilter_Update (&s_gyroLpf[0], s_imu.data.gyro.x, dt),

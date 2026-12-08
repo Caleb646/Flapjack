@@ -17,11 +17,11 @@
 
 /*
  * One status line every 5 s, so a quiet debug UART can be told apart from a
- * hung FC - the firmware otherwise logs only on events, and goes silent once
+ * hung FC. Otherwise the firmware logs only on events, and it goes silent once
  * it has booted.
  *
  * Liveness comes from topic publish RATES, not from the tasks reporting on
- * themselves: every task that matters publishes once per loop, so a task that
+ * themselves. Every task that matters publishes once per loop, so a task that
  * stalled, or suspended itself after a failed init, reads 0 Hz here. The beat
  * itself arriving only proves the scheduler is not saturated, since this task
  * runs at the lowest priority.
@@ -85,8 +85,8 @@ typedef struct {
 
 static Heartbeat_t s_Hb;
 
-/* Per second over the time that actually passed: at the lowest priority a
- * beat can land late, and dividing by the nominal period would over-read. */
+/* A rate per second over the time that actually passed. At the lowest priority
+ * a beat can land late, and dividing by the nominal period would over-read. */
 static unsigned int PerSecond (uint32_t delta, uint32_t usElapsed) {
     return (unsigned int)(((uint64_t)delta * 1000000ULL) / usElapsed);
 }
@@ -123,8 +123,8 @@ void Heartbeat_Task (void* args) {
             s_Hb.prevCount[i]    = count;
         }
 
-        /* Timeout 0: no new message keeps the last one, and the 0 Hz above
-         * already says it is stale. */
+        /* Timeout 0. With no new message the last one is kept, and the 0 Hz
+         * above already says it is stale. */
         (void)umsg_nav_attitude_receive (s_Hb.attSub, &s_Hb.att, 0);
         (void)umsg_nav_position_receive (s_Hb.posSub, &s_Hb.pos, 0);
         (void)umsg_mission_state_receive (s_Hb.missionSub, &s_Hb.mission, 0);

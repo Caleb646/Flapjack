@@ -56,10 +56,10 @@ typedef struct {
 
 float clipf32 (float v, float lower, float upper);
 
-// Body->NED quaternion (q1 = w) to aerospace ZYX roll, pitch, yaw in degrees.
+// Converts a body-to-NED quaternion (q1 = w) to aerospace ZYX roll, pitch and yaw in degrees.
 void Quat_ToEulerDeg (Vec4f const* pQuat, Vec3f* pOutEuler);
 
-// Aerospace ZYX roll, pitch, yaw in radians to a body->NED quaternion (q1 = w).
+// Converts aerospace ZYX roll, pitch and yaw in radians to a body-to-NED quaternion (q1 = w).
 Vec4f Quat_FromEulerRad (float roll, float pitch, float yaw);
 
 #endif // COMMON_MATHS_H

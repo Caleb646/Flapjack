@@ -11,17 +11,18 @@
 #include "task.h"
 
 /*
- * The RC sensor layer: poll the receiver, publish what it is saying.
+ * The RC sensor layer: it polls the receiver and publishes what it is saying.
  *
- * Same shape as every other sensor task - Imu_Task / Mag_Task each own their
- * device and publish one topic. The receiver protocol itself stays behind
- * drivers/rx (rx.c + crsf.c), which is what makes swapping CRSF for another
+ * It has the same shape as every other sensor task: Imu_Task and Mag_Task each
+ * own their device and publish one topic. The receiver protocol itself stays
+ * behind drivers/rx (rx.c and crsf.c), which makes swapping CRSF for another
  * receiver a driver change rather than a task change.
  *
- * This used to be two tasks with a umsg topic between them. That split was a
- * core-allocation artifact - the decode half ran on CM4 and published across
- * shared memory to CM7 - and once both moved to CM7 it only bought a second
- * 20 ms polling hop, doubling stick-to-guidance latency for no benefit.
+ * This used to be two tasks with a umsg topic between them. That split was
+ * left over from how work was divided between the cores: the decode half ran
+ * on CM4 and published across shared memory to CM7. Once both moved to CM7 the
+ * split only added a second 20 ms polling hop, doubling stick-to-guidance
+ * latency for no benefit.
  */
 
 /*
@@ -55,10 +56,10 @@ eSTATUS_t Rc_Init(void) {
 eSTATUS_t Rc_Update(void) {
     uint32_t const usNow = GetMicroseconds();
 
-    /* A failure here is the ordinary case, not an error: the receiver is polled
+    /* A failure here is the ordinary case, not an error. The receiver is polled
      * faster than whole frames arrive, so most calls find nothing new. Publish
-     * regardless - holding the last sticks and reporting the link state is what
-     * lets a lost link be seen downstream instead of the chain simply going
+     * regardless. Holding the last sticks and reporting the link state is what
+     * lets a lost link be seen downstream, instead of the chain simply going
      * quiet. */
     (void)Rx_Update(usNow, usNow - s_Rc.usLastUpdate);
     s_Rc.usLastUpdate = usNow;
@@ -73,7 +74,8 @@ eSTATUS_t Rc_Update(void) {
     }
 
     /* link_ok is reported, not acted on: the sticks hold their last values
-     * when the link drops, and choosing a failsafe belongs to the commander. */
+     * when the link drops, and choosing a failsafe belongs to mission
+     * (tasks/mission/mission.c), which does not act on it yet. */
     umsg_rc_manual_t msg = {
         .roll       = clipf32 (((float)ch[RC_CHANNEL_IDX_ROLL] - RC_STICK_CENTRE_US) / RC_STICK_HALF_US, -1.0F, 1.0F),
         .pitch      = clipf32 ((RC_STICK_CENTRE_US - (float)ch[RC_CHANNEL_IDX_PITCH]) / RC_STICK_HALF_US, -1.0F, 1.0F),
@@ -90,16 +92,16 @@ void Rc_Task(void* args) {
     (void)args;
     if (STATUS_FAIL(Rc_Init())) {
         LOG_ERROR("RC unavailable; task exiting");
-        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts -
-         * and a failed configASSERT resets the FC, into the same failure every boot. */
+        /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
+         * a failed configASSERT resets the FC into the same failure on every boot. */
         vTaskSuspend(NULL);
         return;
     }
     while (1) {
         Rc_Update();
-        /* Rc_Update() never blocks - the receiver is fed by a UART ISR, so there
-         * is nothing to wait on - and without this the task stays permanently
-         * ready and starves every task below TASK_PRIORITY_SENSOR_RC. */
+        /* Rc_Update() never blocks, because a UART ISR feeds the receiver and
+         * there is nothing to wait on. Without this delay the task stays
+         * permanently ready and starves every task below TASK_PRIORITY_SENSOR_RC. */
         vTaskDelay(pdMS_TO_TICKS(20));   // 50 Hz
     }
 }

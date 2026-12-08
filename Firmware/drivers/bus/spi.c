@@ -13,8 +13,9 @@
 #include <stdint.h>
 #include <string.h>
 
-/* A board caps a bus at the rated SCK of its slowest part. A bus it leaves
- * uncapped keeps the fixed /64 every bus used before (Spi_Prescaler). */
+/* A board caps each bus at the rated SCK of the slowest part on it. A bus left
+ * uncapped keeps the fixed /64 prescaler that every bus used before (see
+ * Spi_Prescaler). */
 #ifndef SPI_1_MAX_SCK_HZ
 #define SPI_1_MAX_SCK_HZ 0U
 #endif
@@ -67,24 +68,24 @@ FJ_DEFINE_SHARED (SpiBus_t, g_SpiBuses[]) = {
 
 FJ_DEFINE_SHARED (uint32_t, g_NumSpiBuses) = sizeof (g_SpiBuses) / sizeof (g_SpiBuses[0]);
 
-/* Static rather than xSemaphoreCreateMutex(): this build is heap_1, whose
- * allocation is never reclaimed, and every other long-lived object here is
- * static already. */
+/* Static rather than xSemaphoreCreateMutex(), because this build uses heap_1,
+ * which never reclaims an allocation, and every other long-lived object here is
+ * already static. */
 static StaticSemaphore_t s_BusLockBuffers[sizeof (g_SpiBuses) / sizeof (g_SpiBuses[0])];
 
 /*
  * One lock per bus, held across a whole chip-select assertion.
  *
- * SPI5 carries the magnetometer and the barometer on separate chip selects and
- * their tasks are independent, so without this a task preempted between
- * dropping its NSS and raising it leaves BOTH parts selected and the two
- * transactions interleave on the wire. Polling hid it - the tasks woke on the
- * same tick and each finished inside it - but any change that decouples them
- * from the tick makes it routine.
+ * SPI5 carries the magnetometer and the barometer on separate chip selects, and
+ * their tasks are independent. Without this lock, a task preempted between
+ * dropping its NSS and raising it again leaves BOTH parts selected, and the two
+ * transactions interleave on the wire. Polling hid the problem, because the
+ * tasks woke on the same tick and each finished within it. Any change that
+ * decouples them from the tick makes it routine.
  *
- * The corruption is near-invisible from above: a mangled magnetometer read is
- * checked by nothing, goes into Madgwick, comes out as attitude, and reaches
- * the altitude estimate as hundreds of metres of error.
+ * The corruption is nearly invisible from higher layers. Nothing checks a
+ * mangled magnetometer read. It goes into Madgwick, comes out as attitude, and
+ * reaches the altitude estimate as hundreds of metres of error.
  */
 static inline void SpiBus_Lock (SpiDev_t* pDev) {
 
@@ -125,10 +126,11 @@ SPI_DEF_IRQ_HANDLER (5)
 #endif
 
 /*
- * Fastest prescaler that keeps SCK at or under the bus's cap, worked out from
- * the kernel clock the RCC really feeds it. That is not SYSCLK: SPI1-3 run
- * from pll1_q and SPI4/5 from PCLK2 (PeriphClock_Config in platform.c), and
- * both move whenever the clock tree does.
+ * Returns the fastest prescaler that keeps SCK at or under the bus's cap,
+ * worked out from the kernel clock the RCC actually feeds the bus. That clock
+ * is not SYSCLK. SPI1-3 run from pll1_q and SPI4/5 from PCLK2
+ * (PeriphClock_Config in platform.c), and both change whenever the clock tree
+ * does.
  */
 static uint32_t Spi_Prescaler (SpiBus_t const* pBus) {
 
@@ -219,14 +221,15 @@ eSTATUS_t Spi_InitSystem (void) {
     }
 
     /*
-     * Creating a FreeRTOS object takes a critical section, and this port starts
-     * uxCriticalNesting at 0xaaaaaaaa - only xPortStartScheduler() zeroes it. So
-     * before the scheduler the enter masks interrupts through BASEPRI and the
-     * matching exit never decrements the count to zero to restore them, which
-     * kills the TIM16 tick and hangs the HAL_Delay(10) in Core_Init(). Unmask by
-     * hand; vTaskStartScheduler() does exactly this when it starts the first
-     * task. Any pre-scheduler function that creates a FreeRTOS object owes the
-     * same call on the way out.
+     * Creating a FreeRTOS object enters a critical section, and this port starts
+     * uxCriticalNesting at 0xaaaaaaaa. Only xPortStartScheduler() sets it to
+     * zero. So before the scheduler runs, entering the critical section masks
+     * interrupts through BASEPRI, and the matching exit never brings the count
+     * down to zero to unmask them. That stops the TIM16 tick and hangs the
+     * HAL_Delay(10) in Core_Init(). We unmask by hand here, which is exactly
+     * what vTaskStartScheduler() does when it starts the first task. Any
+     * function that runs before the scheduler and creates a FreeRTOS object
+     * must make the same call before it returns.
      */
     portENABLE_INTERRUPTS ();
 
@@ -336,12 +339,12 @@ eSTATUS_t SpiDev_ReadRegister (SpiDev_t* pDev, uint8_t reg, uint8_t* pOutData, u
     HAL_StatusTypeDef status = HAL_SPI_Transmit (&pDev->pBus->handle, &reg, 1U, HAL_MAX_DELAY);
 
     /*
-     * Full duplex rather than HAL_SPI_Receive, which drives CFG2.COMM to
-     * simplex-receiver (SPI_2LINES_RX). Renode's STM32H7_SPI leaves COMM as an
-     * unimplemented tag and only clocks the slave from a TXDR write, so the
-     * simplex path hangs forever under the SIL - and with HAL_MAX_DELAY the
-     * timeout never fires. Sending pOutData back out is harmless: every part on
-     * these buses ignores MOSI once the address byte is in.
+     * Use full duplex rather than HAL_SPI_Receive, which sets CFG2.COMM to
+     * simplex receiver (SPI_2LINES_RX). Renode's STM32H7_SPI leaves COMM as an
+     * unimplemented tag and only clocks the slave on a TXDR write, so the
+     * simplex path hangs forever under the SIL. With HAL_MAX_DELAY, the timeout
+     * never fires either. Sending pOutData back out is harmless, because every
+     * part on these buses ignores MOSI once the address byte has been sent.
      */
     HAL_StatusTypeDef status2 =
     HAL_SPI_TransmitReceive (&pDev->pBus->handle, pOutData, pOutData, size, HAL_MAX_DELAY);

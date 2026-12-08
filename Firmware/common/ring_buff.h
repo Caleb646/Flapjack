@@ -84,8 +84,9 @@ typedef struct RingBuff_ {
     uint32_t w; /*!< Next write pointer. Buffer is considered empty when `r == w` and full when `w == r - 1` */
     ringbuff_evt_fn evt_fn; /*!< Pointer to event callback function */
     uint32_t magic2;
-    // added paddding to ensure that
-    // uint8_t* buff starts at a 4 byte aligned address
+    // Pads the struct from 28 to 32 bytes on this 32-bit target, the size the
+    // commented-out STATIC_ASSERT below checks. It does not affect buff's
+    // alignment: every member is 4 bytes, so buff sits at offset 4 regardless.
     uint8_t padding_[4];
 } RingBuff;
 

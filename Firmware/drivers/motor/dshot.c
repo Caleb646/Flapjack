@@ -1,10 +1,11 @@
 /*
  * DShot motor backend (real hardware).
  *
- * Two layers in one translation unit: the bit-banged DShot wire protocol
- * (TIM6 pacer + GPIO BSRR DMA) and the MotorDriver_t adapter the device layer
- * selects. They live together so select_driver(motor sim) prunes both - the
- * bit-banger's shared-SRAM buffer must not land in sim builds.
+ * This file holds two layers: the bit-banged DShot wire protocol (TIM6 sets the
+ * sample rate and DMA writes each sample to the GPIO BSRR register) and the
+ * MotorDriver_t adapter that the device layer selects. They live together so
+ * that select_driver(motor sim) drops both, because the bit-banger's shared-SRAM
+ * buffer must not end up in sim builds.
  */
 
 #include "hal.h"
@@ -68,7 +69,7 @@ eSTATUS_t DShotBB_Init (void) {
         GPIO_SetLow (motorPin.pPort, motorPin.pin);
     }
 
-    /* TIM6 pacer: ARR=52 → 53 ticks/sample at 64 MHz */
+    /* TIM6 paces the samples: ARR = 52 gives 53 ticks per sample at 64 MHz. */
     __HAL_RCC_TIM6_CLK_ENABLE ();
     p->tim6Handle.Instance               = TIM6;
     p->tim6Handle.Init.Prescaler         = 0;
@@ -80,7 +81,8 @@ eSTATUS_t DShotBB_Init (void) {
         return eSTATUS_FAILURE;
     }
 
-    /* DMA: TIM6 UPDATE event → motor GPIO port BSRR, mem→periph, word, normal */
+    /* Each TIM6 update event moves one word from the buffer to the motor port's
+     * BSRR register (memory to peripheral, normal mode). */
     DmaHandle_t* pDma = DmaResource_Alloc ();
     if (!pDma) {
         LOG_ERROR ("No free DMA stream for DShot");
@@ -108,7 +110,8 @@ eSTATUS_t DShotBB_Write (uint16_t motorVals[BRD_MOTOR_COUNT]) {
 
     DShotBB_t* p = &g_DShotBB;
 
-    /* Build combined set/clear masks for all motor pins (assumed same GPIO port) */
+    /* One set mask and one clear mask cover every motor pin. This assumes all
+     * the motor pins are on the same GPIO port. */
     uint32_t set_mask = 0U;
     uint32_t clr_mask = 0U;
     for (uint8_t m = 0; m < BRD_MOTOR_COUNT; ++m) {
@@ -129,14 +132,15 @@ eSTATUS_t DShotBB_Write (uint16_t motorVals[BRD_MOTOR_COUNT]) {
             packet <<= 1U;
         }
     }
-    /* Reset slots (2 bits = 16 samples): keep pins LOW */
+    /* The 2 reset bits (16 samples) at the end hold the pins low. */
     for (uint32_t s = DSHOT_FRAME_SIZE * DSHOT_SAMPLES_PER_BIT; s < DSHOT_BUFFER_SIZE; ++s) {
         p->buffer[s] = clr_mask;
     }
 
     p->txDone = false;
 
-    /* Write first sample now; DMA handles entries 1..DSHOT_BUFFER_SIZE-1 */
+    /* Writing the first sample by hand is currently disabled. The DMA below
+     * sends every entry, starting from buffer[0]. */
     // p->hardware.motorPins[0].pPort->BSRR = p->buffer[0];
 
     DMA_HandleTypeDef* pDma = &p->pDmaHandle->plat;
@@ -195,19 +199,19 @@ static uint32_t s_msArmDeadline = 0;
  * has had its full run of them; the caller keeps calling until it succeeds.
  *
  * This used to send all 350 frames itself, 1 ms apart, with a busy-wait between
- * them - a third of a second holding the CPU at TASK_PRIORITY_CONTROL, which
+ * them. That held the CPU for a third of a second at TASK_PRIORITY_CONTROL and
  * starved the IMU, mag, baro and the log drain immediately before takeoff.
- * The frames still have to be continuous, because the ESC is counting them, so
- * the fix is not to space them out but to let the control loop be the clock:
- * it already emits exactly one DShot frame per iteration. Intervals up to 5 ms
- * are fine, and the IMU-paced loop puts them 1.25 ms apart.
+ * The frames still have to be continuous, because the ESC is counting them. So
+ * the fix is not to space them out but to let the control loop be the clock,
+ * since it already emits exactly one DShot frame per iteration. Gaps of up to
+ * 5 ms are fine, and the IMU-paced loop puts them 1.25 ms apart.
  */
 static eSTATUS_t Dshot_Arm (void* ctx) {
 
     FJ_UNUSED (ctx);
     uint16_t armThrottles[BRD_MOTOR_COUNT] = { 0 };
-    /* NOTE: A DShot value of all 0s is a special command to
-     * the esc to arm/disarm the motor depending on the esc's current state. */
+    /* A DShot value of all zeros is a special command. It arms or disarms the
+     * ESC, depending on the state the ESC is already in. */
     if (DShotBB_Write (armThrottles) != eSTATUS_SUCCESS) {
         s_armInProgress = false;
         return eSTATUS_FAILURE;

@@ -2,10 +2,10 @@
 #define DRIVERS_SIM_LINK_SIM_LINK_H
 
 /*
- * Protobuf codec for the JSBSim HIL link (CM7 only). Encodes the messages
- * defined in msgs/proto/defs/sim.proto; the wire itself belongs to
- * drivers/serial/serial_link.c, which owns the UART, the framing and the
- * queueing. The sim actuator backends (servo/motor) talk to the PC only through
+ * Protobuf codec for the JSBSim HIL link (CM7 only). It encodes the messages
+ * defined in msgs/proto/defs/sim.proto. The wire itself belongs to
+ * drivers/serial/serial_link.c, which owns the UART and the framing and writes
+ * each frame synchronously. The sim actuator backends (servo/motor) talk to the PC only through
  * this module:
  *
  *   FC -> PC : ServoCmd, MotorCmd, Telemetry (sent by TX helpers)
@@ -23,8 +23,8 @@
  *     compensation polynomial are all exercised rather than stepped over.
  *   - GPS never had a frame here, for the same reason.
  *
- * The module always compiles; SIM_HIL only gates its activation in main.c - so
- * hardware builds keep it type-checked without ever running it.
+ * The module always compiles. SIM_HIL only decides whether main.c activates it,
+ * so hardware builds keep it type-checked without ever running it.
  */
 
 #include "core/core.h"
@@ -33,22 +33,22 @@
 #include <stdint.h>
 
 // Frame message ids (must match the PC bridge and sim.proto comment). These
-// share one namespace with every other SerialLink client - see
+// share one namespace with every other SerialLink client. See
 // SERIAL_MSG_SHELL_CMD in drivers/serial/serial_link.h.
-/* 1 is retired (was SensorData - accel/gyro/mag). 2 is retired (was RcInput).
+/* 1 is retired (was SensorData: accel, gyro, mag). 2 is retired (was RcInput).
  * 7 is retired (was BaroData). Do not reuse any of them: an older bridge on the
  * other end of the wire would still be sending them, and they would decode as
  * whatever took their place. */
 #define SIM_MSG_SERVO     3U
 #define SIM_MSG_MOTOR     4U
 #define SIM_MSG_TELEMETRY 5U
-/* 6 is SERIAL_MSG_SHELL_CMD (drivers/serial/serial_link.h) - one namespace. */
+/* 6 is SERIAL_MSG_SHELL_CMD (drivers/serial/serial_link.h), in the same namespace. */
 /* 7 was the LAST usable id: SerialLink_RegisterHandler rejects msgId >=
  * SERIAL_LINK_MAX_MSG_ID (8). Retiring 1, 2 and 7 does not free them, so a new
  * frame still has to raise the ceiling and grow the handler table. */
 
-/* GPS has no id here on purpose - it arrives as real NMEA on the GPS UART, the
- * same reasoning that moved RC onto real CRSF. See tasks/gps/. */
+/* GPS has no id here on purpose. It arrives as real UBX on the GPS UART, for
+ * the same reason RC moved onto real CRSF. See tasks/gps/. */
 
 // One-time init. Call once from main.c before the scheduler starts.
 eSTATUS_t SimLink_Init (void);
@@ -60,15 +60,15 @@ eSTATUS_t SimLink_SendThrottles (float const* throttles, uint32_t count);
 /*
  * Telemetry payload, gathered by tasks/sim/sim_telemetry.c.
  *
- * The baro/gps members are a loopback of what the FC decoded, read from the
- * umsg topics rather than from this module's own decode slots - deliberately,
- * so the round trip the bridge asserts on covers the driver, the device and the
- * publish, not just the frame. A struct rather than 11 positional args.
+ * The baro/gps members are a loopback of what the FC decoded. They are read from
+ * the umsg topics rather than from this module's own decode slots on purpose:
+ * the round trip the bridge asserts on then covers the driver, the device and
+ * the publish, not just the frame. It is a struct because the field list is far
+ * too long for positional arguments.
  */
 typedef struct {
     /* The vectors are arrays, not pointers, so their length is part of the type
-     * rather than a comment nobody can check - and so the struct OWNS its data
-     * instead of borrowing three buffers that have to outlive the call. */
+     * rather than a comment nobody can check. */
     float    eulerDeg[3];   // deg [roll, pitch, yaw]
     bool     armed;
     uint32_t imuCount;      // sensors_imu_status, i.e. samples the IMU task read
@@ -83,8 +83,8 @@ typedef struct {
     uint32_t gpsSats;
     uint32_t gpsCount;
 
-    /* Estimator output, NOT a loopback - see the nav_* comment in sim.proto.
-     * NED, down positive, straight from umsg_nav_position_t. */
+    /* Estimator output, NOT a loopback. See the nav_* comment in sim.proto.
+     * NED frame with down positive, straight from umsg_nav_position_t. */
     float    posNed[3];   // metres
     float    velNed[3];   // metres/second
     uint32_t navValid;    // NAV_VALID_* bitmask

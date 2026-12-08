@@ -22,7 +22,7 @@ static void MPU_Config(void);
 
 int Platform_Init(void) {
 
-    /* Otherwise all three escalate to HardFault and Platform_OnFault could not tell them apart. */
+    /* Unless enabled, all three escalate to HardFault, and Platform_OnFault could not tell them apart. */
     SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk;
 
 #if defined(CORE_CM7)
@@ -136,8 +136,9 @@ __attribute__ ((used, noreturn)) static void Platform_Fault(uint32_t const* pFra
     fault.mmfar     = SCB->MMFAR;
     fault.bfar      = SCB->BFAR;
 
-    /* A stacking error means the frame was never written - and the HardFault
-     * handler faulting on a bad read locks the core up instead of resetting. */
+    /* A stacking error means the frame was never written, so it is not read. A
+     * bad read here would fault inside the HardFault handler, and that locks the
+     * core up instead of resetting it. */
     if ((fault.cfsr & (SCB_CFSR_MSTKERR_Msk | SCB_CFSR_STKERR_Msk)) == 0U) {
         fault.lr        = pFrame[5];
         fault.pc        = pFrame[6];
@@ -149,8 +150,8 @@ __attribute__ ((used, noreturn)) static void Platform_Fault(uint32_t const* pFra
 
 /*
  * Every fault vector lands here. Naked because a C prologue would push onto the
- * stack being inspected and overwrite LR, whose EXC_RETURN bit 2 says which
- * stack - MSP or PSP - holds the faulting context's frame.
+ * stack being inspected and overwrite LR. LR holds EXC_RETURN, whose bit 2 says
+ * which stack (MSP or PSP) holds the faulting context's frame.
  */
 __attribute__ ((naked)) static void Platform_FaultEntry(void) {
 
@@ -226,7 +227,9 @@ int SystemClock_Config (void) {
     RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV1;
     RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV1;
 
-    // If HSE is not used HSI (64MHz) is used as the HCLK. APB1 and APB2 max is 50MHz, so set dividers to 2 (32MHz)
+    // HSI (64 MHz) drives SYSCLK and HCLK with or without HSE; HSE only feeds PLL1. Without HSE, APB1 and APB2
+    // are divided to 32 MHz. The bus limit does not require it: APB1-4 allow 100 MHz at VOS1 (120 MHz at VOS0),
+    // and with HSE they run at 64 MHz undivided.
     if (HSE_VALUE == 0U) {
         RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV2;
         RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV2;

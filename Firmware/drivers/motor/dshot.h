@@ -3,8 +3,8 @@
 
 /*
  * Bit-banged DShot wire protocol, private to the DShot motor backend. The
- * device layer never sees this - it goes through MotorDriver_t (motordrv.h).
- * Exposed as a header only so the HIL test can drive the bitstream directly.
+ * device layer never sees this; it goes through MotorDriver_t (motordrv.h).
+ * This is a header only so that the HIL test can drive the bitstream directly.
  */
 
 #include "hal.h"
@@ -17,7 +17,7 @@
 #include "drivers/timer.h"
 
 
-#define DSHOT_DMA_BUFFER_SIZE 18U  /* kept for unit-test compat: 16 data + 2 reset bits */
+#define DSHOT_DMA_BUFFER_SIZE 18U  /* Kept for the unit tests: 16 data + 2 reset bits */
 #define DSHOT_FRAME_SIZE      16U
 #define DSHOT_MIN_THROTTLE    48U
 #define DSHOT_MAX_THROTTLE    2047U
@@ -28,7 +28,7 @@
 #define DSHOT_TICKS_FOR_1 320U  /* 75% high */
 #define DSHOT_TICKS_FOR_0 160U  /* 37.5% high */
 
-/* Pacer-timer + GPIO BSRR DMA constants (8 samples/bit, TIM6 ARR=52) */
+/* Constants for the TIM6-paced DMA writes to GPIO BSRR: 8 samples per bit, TIM6 ARR = 52 */
 #define DSHOT_PACER_ARR       52U   /* 53 ticks/sample at 64 MHz → 828 ns */
 #define DSHOT_SAMPLES_PER_BIT 8U
 #define DSHOT_SAMPLES_FOR_1   6U    /* 6/8 = 75% */

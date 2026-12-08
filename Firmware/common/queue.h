@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 typedef struct {
-    uint32_t processID;   // If 0 then queue is not a SharedQueue
+    uint32_t processID;   // Always 0: QueueInit ignores isShared and zeroes the struct
     void* pData;          // Pointer to the data buffer
     uint16_t capacity;    // Maximum number of elements
     uint16_t elementSize; // Size of each element in bytes

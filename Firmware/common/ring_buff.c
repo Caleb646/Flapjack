@@ -62,9 +62,9 @@ uint8_t RingBuffInit (void* pData, size_t size, RINGBUFF_VOLATILE RingBuff* pOut
     }
 
     BUF_MEMSET ((void*)pOutBuff, 0, sizeof (RingBuff));
-    // Assume pData is already zeroed. Because if not and
-    // pData is shared between two cores but the ring buffer is not,
-    // pData will be zeroed twice and could have valid data.
+    // pData is assumed to be zeroed already. If pData is shared between the two
+    // cores but this ring buffer is not, both cores would zero it, and the second
+    // zeroing could wipe data that is already valid.
     // BUF_MEMSET (pData, 0, size);;
     pOutBuff->size   = size;
     pOutBuff->buff   = (uint8_t*)pData;

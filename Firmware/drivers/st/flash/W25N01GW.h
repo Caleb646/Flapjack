@@ -21,7 +21,7 @@
  */
 // (SENT) 0Fh or 05h --> (SENT) SR Addr --> (RECVD) S7-0 --> (RECVD) S7-0 --> (RECVD) S7-0 --> (RECVD) S7-0 --> (RECVD) S7-0 --> (RECVD) S7-0 --> (RECVD) S7-0
 #define W25NO1GW_INSTR_READ_SR           0x05U
-// (SENT) 02h --> (SENT) 1Fh or 01h --> (SENT) SR Addr --> (SENT) S7-0
+// (SENT) 1Fh or 01h --> (SENT) SR Addr --> (SENT) S7-0
 #define W25NO1GW_INSTR_WRITE_SR          0x01U
 #define W25NO1GW_INSTR_WRITE_EN          0x06U
 #define W25NO1GW_INSTR_WRITE_DI          0x04U
