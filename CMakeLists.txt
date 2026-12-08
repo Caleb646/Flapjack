@@ -28,6 +28,9 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 
 project(FlapJack C ASM)
 
+# Not CMake's default of plain -g (-O0): at -O0 the armed Debug build ran out of CPU on the board.
+set(CMAKE_C_FLAGS_DEBUG "-Og -g")
+
 set(TESTS_ROOT "${FLAPJACK_ROOT}/Tests")
 set(FIRMWARE_ROOT "${FLAPJACK_ROOT}/Firmware")
 set(PLATFORM_ROOT "${FIRMWARE_ROOT}/platform")
