@@ -145,6 +145,23 @@ static eSTATUS_t Control_WriteOutputs(void) {
     return eSTATUS_SUCCESS;
 }
 
+/*
+ * Neutral tilt from boot and after every disarm. The servos otherwise get no
+ * pulses while disarmed, so they sit wherever the last disturbance left them. A
+ * reset leaves their signal lines undriven for seconds, and on the bench one
+ * swung 90 deg during a flash and stayed there.
+ */
+static void Control_CenterServos(void) {
+
+    uint16_t center[BRD_SERVO_COUNT];
+    for (uint32_t i = 0; i < BRD_SERVO_COUNT; ++i) {
+        center[i] = SERVO_CENTER_US_DC;
+    }
+    if (STATUS_FAIL(Servos_Write(center))) {
+        LOG_ERROR("Control: failed to center servos");
+    }
+}
+
 eSTATUS_t Control_Init(void) {
 
     s_Control.gyro_sub          = umsg_rate_gyro_subscribe(1, 1);
@@ -168,6 +185,7 @@ eSTATUS_t Control_Init(void) {
             break;
         }
         s_Control.status.init_ok |= CONTROL_INIT_SERVOS;
+        Control_CenterServos();
         if (STATUS_FAIL (Mixer_Init ())) {
             LOG_ERROR ("Failed to initialize mixer");
             status = eSTATUS_FAILURE;
@@ -218,6 +236,7 @@ eSTATUS_t Control_Update(void) {
         Motors_Arm(&s_motors);
     } else if (!armed && s_prevArmed) {
         Motors_Disarm(&s_motors);
+        Control_CenterServos();
     }
     s_prevArmed = armed;
     s_Control.status.motor_state = s_motors.armed ? CONTROL_MOTORS_ARMED
