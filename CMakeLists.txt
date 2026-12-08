@@ -30,6 +30,8 @@ project(FlapJack C ASM)
 
 # Not CMake's default of plain -g (-O0): at -O0 the armed Debug build ran out of CPU on the board.
 set(CMAKE_C_FLAGS_DEBUG "-Og -g")
+# -g changes no code, only the ELF; without it gdb and bench reads have no struct layouts.
+set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG -g")
 
 set(TESTS_ROOT "${FLAPJACK_ROOT}/Tests")
 set(FIRMWARE_ROOT "${FLAPJACK_ROOT}/Firmware")
@@ -80,8 +82,34 @@ if(DEFINED CFG_LOG_LEVEL)
     list(APPEND APP_DEFS "CFG_LOG_LEVEL=${CFG_LOG_LEVEL}")
     message(STATUS "Log level: ${CFG_LOG_LEVEL}")
 endif()
+# The boot log's version line. Stamped at configure time, which board.py runs on every build.
+# file(CONFIGURE) rewrites the header only when its text changes, so a new commit recompiles
+# main.c alone; a -D on the command line would recompile everything.
+set(FW_GIT_HASH "unknown")
+find_package(Git QUIET)
+if(GIT_FOUND)
+    execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+        WORKING_DIRECTORY ${FLAPJACK_ROOT}
+        OUTPUT_VARIABLE GIT_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE GIT_RESULT ERROR_QUIET)
+    # A SIL server snapshot is not a git checkout, so this can fail; it then stays "unknown".
+    if(GIT_RESULT EQUAL 0)
+        set(FW_GIT_HASH ${GIT_HEAD})
+        execute_process(COMMAND ${GIT_EXECUTABLE} diff --quiet HEAD
+            WORKING_DIRECTORY ${FLAPJACK_ROOT}
+            RESULT_VARIABLE GIT_DIRTY ERROR_QUIET)
+        if(NOT GIT_DIRTY EQUAL 0)
+            string(APPEND FW_GIT_HASH "-dirty")
+        endif()
+    endif()
+endif()
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/fw_version.h" CONTENT
+"#pragma once\n#define FW_GIT_HASH   \"@FW_GIT_HASH@\"\n#define FW_BUILD_TYPE \"@CMAKE_BUILD_TYPE@\"\n")
+message(STATUS "Firmware version: ${FW_GIT_HASH} ${CMAKE_BUILD_TYPE}")
+
 set(APP_INCS
     "${FIRMWARE_ROOT}"
+    "${CMAKE_BINARY_DIR}/generated"
 )
 
 file(GLOB_RECURSE APP_SRCS

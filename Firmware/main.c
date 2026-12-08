@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fw_version.h"
 #include "hal.h"
 #include "platform.h"
 #include "target.h"
@@ -198,6 +199,7 @@ int main (void) {
     if (STATUS_FAIL (SerialLink_Init ())) {
         CRITICAL_ERROR (eCRIT_INIT);
     }
+    LOG_INFO ("Firmware %s %s", FW_GIT_HASH, FW_BUILD_TYPE);
     CriticalErrorReport (true);
 
 #if !defined(SINGLE_CORE)

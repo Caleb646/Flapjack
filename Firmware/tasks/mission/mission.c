@@ -5,6 +5,8 @@
 #include "umsg_mission.h"
 #include "umsg_arming.h"
 #include "umsg_nav.h"
+#include "umsg_sensors.h"
+#include "umsg_status.h"
 
 #include "FreeRTOS.h"
 
@@ -32,16 +34,42 @@
 #define ARM_ATTITUDE_STABLE_DEG 1.0F
 #define ARM_ATTITUDE_SETTLE_US  3000000U
 
+/*
+ * Boot gyro check. The BMI323 calibrates its gyro offset at boot (bmi323.c) and
+ * needs the vehicle still for it; one moved during that second keeps the error
+ * until the next reset. On the bench that read -3.7 deg/s on z at rest: the
+ * estimate drifted with it and the settle gate never opened, with nothing to
+ * say why. So once the vehicle is still, average the gyro, log it every boot,
+ * and refuse to arm until a reset if it is off.
+ *
+ * Still means every axis's standard deviation over one window is under
+ * GYRO_CHECK_STILL_STD_DPS. A bad offset is steady, so it passes that test,
+ * while a vehicle being handled does not. The bound has to clear the SIL's
+ * 0.5 deg/s RMS gyro noise. A window that is not still is thrown away and the
+ * next one tried.
+ */
+#define GYRO_CHECK_SAMPLES       100U   /* 2 s of mission's 50 Hz view of sensors.imu */
+#define GYRO_CHECK_STILL_STD_DPS 1.0F
+#define GYRO_CHECK_OFFSET_MAX_DPS 0.5F
+
 typedef enum {
     ARM_INTENT_NONE = 0,
     ARM_INTENT_ARM,
     ARM_INTENT_DISARM,
 } ArmIntent_t;
 
+typedef enum {
+    GYRO_CHECK_PENDING = 0,
+    GYRO_CHECK_OK,
+    GYRO_CHECK_BAD,
+} GyroCheck_t;
+
 typedef struct {
     umsg_sub_handle_t   rc_sub;
     umsg_sub_handle_t   arm_req_sub;
     umsg_sub_handle_t   nav_sub;
+    umsg_sub_handle_t   imu_sub;
+    umsg_sub_handle_t   status_sub;
     umsg_mission_mode_t mode;
     bool                isArmed;
     bool                haveRc;
@@ -55,6 +83,12 @@ typedef struct {
     float               settleEuler[3];
     uint32_t            usSettleSince;
     char const*         pLastBlocker;
+    // Boot gyro check (see GYRO_CHECK_* above).
+    GyroCheck_t         gyroCheck;
+    uint32_t            gyroN;
+    float               gyroSum[3];
+    float               gyroSumSq[3];
+    int                 gyroOffsetMdps[3];
 } Mission_t;
 
 static Mission_t s_Mission;
@@ -124,6 +158,50 @@ static void Mission_TrackAttitudeSettle(void) {
     }
 }
 
+static void Mission_TrackGyroCheck(void) {
+
+    umsg_sensors_imu_t imu;
+    if (s_Mission.gyroCheck != GYRO_CHECK_PENDING ||
+        !umsg_sensors_imu_receive(s_Mission.imu_sub, &imu, 0)) {
+        return;
+    }
+    for (uint32_t i = 0; i < 3U; ++i) {
+        s_Mission.gyroSum[i]   += imu.gyro[i];
+        s_Mission.gyroSumSq[i] += imu.gyro[i] * imu.gyro[i];
+    }
+    if (++s_Mission.gyroN < GYRO_CHECK_SAMPLES) {
+        return;
+    }
+
+    float const n     = (float)GYRO_CHECK_SAMPLES;
+    bool        still = true;
+    bool        offOk = true;
+    for (uint32_t i = 0; i < 3U; ++i) {
+        float const mean = s_Mission.gyroSum[i] / n;
+        float const var  = (s_Mission.gyroSumSq[i] / n) - (mean * mean);
+        still = still && (var < GYRO_CHECK_STILL_STD_DPS * GYRO_CHECK_STILL_STD_DPS);
+        offOk = offOk && (mean < GYRO_CHECK_OFFSET_MAX_DPS) && (mean > -GYRO_CHECK_OFFSET_MAX_DPS);
+        s_Mission.gyroOffsetMdps[i] = (int)(mean * 1000.0F);
+        s_Mission.gyroSum[i]        = 0.0F;
+        s_Mission.gyroSumSq[i]      = 0.0F;
+    }
+    s_Mission.gyroN = 0;
+
+    int const* mdps = s_Mission.gyroOffsetMdps;
+
+    if (!still) {
+        return;
+    }
+    if (offOk) {
+        LOG_INFO("Mission: gyro rest offset %d %d %d mdeg/s", mdps[0], mdps[1], mdps[2]);
+        s_Mission.gyroCheck = GYRO_CHECK_OK;
+    } else {
+        LOG_WARN("Mission: gyro rest offset %d %d %d mdeg/s is past %d - reset with the vehicle still",
+                 mdps[0], mdps[1], mdps[2], (int)(GYRO_CHECK_OFFSET_MAX_DPS * 1000.0F));
+        s_Mission.gyroCheck = GYRO_CHECK_BAD;
+    }
+}
+
 static bool Mission_IsAttitudeSettled(void) {
     return s_Mission.haveSettleRef &&
            (GetMicroseconds() - s_Mission.usSettleSince) >= ARM_ATTITUDE_SETTLE_US;
@@ -133,6 +211,8 @@ eSTATUS_t Mission_Init(void) {
     s_Mission.rc_sub        = umsg_rc_manual_subscribe(1, 4);
     s_Mission.arm_req_sub   = umsg_arming_request_subscribe(1, 4);
     s_Mission.nav_sub       = umsg_nav_attitude_subscribe(1, 1);
+    s_Mission.imu_sub       = umsg_sensors_imu_subscribe(1, 1);
+    s_Mission.status_sub    = umsg_status_request_subscribe(1, 1);
     s_Mission.mode          = EMISSION_MODE_ALTITUDE_HOLD;
     s_Mission.isArmed       = false;
     s_Mission.haveRc        = false;
@@ -141,6 +221,8 @@ eSTATUS_t Mission_Init(void) {
     s_Mission.rcArmPending  = false;
     s_Mission.haveSettleRef = false;
     s_Mission.pLastBlocker  = NULL;
+    s_Mission.gyroCheck     = GYRO_CHECK_PENDING;
+    s_Mission.gyroN         = 0;
     return eSTATUS_SUCCESS;
 }
 
@@ -152,6 +234,12 @@ static char const* Mission_ArmBlocker(void) {
     if (!s_Mission.haveNav || !(s_Mission.lastNav.valid & NAV_VALID_ATTITUDE)) {
         return "no valid attitude estimate";
     }
+    if (s_Mission.gyroCheck == GYRO_CHECK_BAD) {
+        return "gyro calibration bad";
+    }
+    if (s_Mission.gyroCheck == GYRO_CHECK_PENDING) {
+        return "gyro check waiting for the vehicle to be still";
+    }
     if (!Mission_IsAttitudeSettled()) {
         return "attitude estimate still settling";
     }
@@ -159,6 +247,42 @@ static char const* Mission_ArmBlocker(void) {
         return "throttle not at minimum";
     }
     return NULL;
+}
+
+// The shell's status command: why the vehicle will or will not arm, in one line.
+static void Mission_LogStatus(void) {
+
+    static char const* const pGyroCheckName[] = {
+        [GYRO_CHECK_PENDING] = "pending",
+        [GYRO_CHECK_OK]      = "ok",
+        [GYRO_CHECK_BAD]     = "bad",
+    };
+
+    char const* pBlocker = s_Mission.isArmed ? "armed" : Mission_ArmBlocker();
+    if (pBlocker == NULL) {
+        pBlocker = "ready";
+    }
+
+    uint32_t settleLeftMs = ARM_ATTITUDE_SETTLE_US / 1000U;
+    if (s_Mission.haveSettleRef) {
+        uint32_t const usSettled = GetMicroseconds() - s_Mission.usSettleSince;
+        settleLeftMs = (usSettled >= ARM_ATTITUDE_SETTLE_US) ? 0U : (ARM_ATTITUDE_SETTLE_US - usSettled) / 1000U;
+    }
+
+    float const* pQ = s_Mission.lastNav.quat;
+    Vec4f q = { .q1 = pQ[0], .q2 = pQ[1], .q3 = pQ[2], .q4 = pQ[3] };
+    Vec3f euler = { 0 };
+    if (s_Mission.haveNav) {
+        Quat_ToEulerDeg (&q, &euler);
+    }
+
+    // Angles in centidegrees: the logger has no %f.
+    LOG_INFO("Status: arm=%s | att=%d %d %d cdeg settle_left=%ums | gyro check=%s offset=%d %d %d mdeg/s",
+             pBlocker,
+             (int)(euler.roll * 100.0F), (int)(euler.pitch * 100.0F), (int)(euler.yaw * 100.0F),
+             (unsigned int)settleLeftMs,
+             pGyroCheckName[s_Mission.gyroCheck],
+             s_Mission.gyroOffsetMdps[0], s_Mission.gyroOffsetMdps[1], s_Mission.gyroOffsetMdps[2]);
 }
 
 eSTATUS_t Mission_Update(void) {
@@ -178,6 +302,12 @@ eSTATUS_t Mission_Update(void) {
         s_Mission.haveNav = true;
     }
     Mission_TrackAttitudeSettle();
+    Mission_TrackGyroCheck();
+
+    umsg_status_request_t statusReq;
+    if (umsg_status_request_receive(s_Mission.status_sub, &statusReq, 0)) {
+        Mission_LogStatus();
+    }
 
     /* There is one flight mode: hold altitude on the throttle stick, and hold
      * attitude on roll and pitch. There is no AUX2 mode switch and no manual
@@ -235,9 +365,11 @@ eSTATUS_t Mission_Update(void) {
             s_Mission.isArmed      = true;
             s_Mission.rcArmPending = false;
             s_Mission.pLastBlocker = NULL;
-        } else if (pBlocker != s_Mission.pLastBlocker) {
-            // Literals, so a pointer compare logs once per reason rather than
-            // once per iteration while the request waits.
+        } else if (shellIntent == ARM_INTENT_ARM || pBlocker != s_Mission.pLastBlocker) {
+            // Every shell refusal is logged, since each request is dropped and
+            // its sender needs the answer. The RC switch's standing request is
+            // re-checked every iteration, so for it a pointer compare (the
+            // reasons are literals) logs once per reason.
             LOG_WARN("Mission: arm blocked - %s", pBlocker);
             s_Mission.pLastBlocker = pBlocker;
         }

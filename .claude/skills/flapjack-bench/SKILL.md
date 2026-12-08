@@ -32,17 +32,22 @@ Use these before writing any script. `python Scripts/board.py bench --help` has 
 | Command | What it does |
 |---|---|
 | `bench log --seconds 10 --grep "HB up"` | Prints decoded log lines (`function: msg`); `--out` also saves the raw stream |
+| `bench shell status` | One line from mission (arm blocker or `ready`, attitude, settle time left, the boot gyro check and its offset) and one from the heartbeat (CPU idle, motor state and commands, servos, saturation; the motor and servo values are the last armed command). The first thing to run when the board will not arm |
 | `bench shell disarm` / `crash-report` / `set-pid roll kd 1.39e-5` | Sends one shell command and waits for its acknowledgement |
 | `bench arm --hold 8` | Checks the gyro bias over SWD and refuses above 0.5 deg/s. Then re-sends the arm every 10 s until `Motors armed` (up to `--wait`, 180 s), holds, and disarms on every exit, Ctrl-C included. Exit 2 means no disarm acknowledgement: check the board at once |
 | `bench gyro-bias` | Averages `s_Control.gyro` at rest. Run it after any reset |
 | `bench peek SYM[+OFF] --count N --type f32 --samples K` | Reads live words over SWD without halting |
 | `bench dump SYM[+OFF] LEN FILE` / `bench poke SYM[+OFF] VALUE` | Saves memory to a file / writes one word (e.g. resets a capture counter) |
 | `bench profile --samples 120` | Halt-samples the running task and the hot functions; `IDLE` share is the headroom |
+| `bench capture FILE.csv` | Reads the flight capture (below) to CSV: timestamp, gyro, rate setpoint, PID outputs, thrust, motors, servos |
 
 The SWD commands resolve symbols against the ELF that `board.py flash` last wrote
 (`Build/<board>/flashed.json`). Pass `--elf` if the board was flashed some other way, for
 example from a worktree. `gyro-bias` stops with an error if `s_Control.gyro`'s timestamp isn't
 advancing, which is also what a wrong ELF looks like.
+
+The boot log names the running image as `Firmware <hash>[-dirty] <Debug|Release>`. Check it
+against the ELF you are reading symbols from.
 
 ## The hardware
 
@@ -77,9 +82,14 @@ def set_pid_frame(axis, gain, value):   # flapjack_pb2.ROLL/PITCH/YAW, KP/KI/KD/
 
 - **Arming is a one-shot request, and the gate usually refuses it at first.** `mission.c` wants
   roll, pitch and yaw all within 1 deg for 3 s. Heading converges slowly, so expect about
-  45-60 s after boot. It logs `arm blocked - <reason>` **only when the reason changes**, so one
-  line can stand for minutes of refusals. Re-send the arm every 10 s until `Motors armed`
-  appears, then hold, then disarm.
+  45-60 s after boot. Every refused shell request logs `arm blocked - <reason>` (the RC
+  switch's standing request logs only when the reason changes). Re-send the arm every 10 s
+  until `Motors armed` appears, then hold, then disarm.
+- **The boot gyro check.** Once the vehicle has been still for 2 s after boot, mission logs
+  `gyro rest offset X Y Z mdeg/s`. Past 500 mdeg/s on any axis it logs a warning and blocks
+  arming with `gyro calibration bad` until a reset, because the BMI323 calibrated while the
+  vehicle moved. Until the vehicle is still the blocker reads `gyro check waiting for the
+  vehicle to be still`.
 - **`set_pid` changes live gains in RAM only.** A reset brings back the `cfg.h` values. Each one
   is acknowledged as `Shell: set pid axis=A gain=G value=V e-6`.
 - **`crash_report`** re-logs the crash record held since power-on.
@@ -103,9 +113,9 @@ openocd -f Scripts/stm32h747_dual_core.cfg -c init -c "targets stm32h7x.cpu0" \
 - **Symbol addresses:** `Tools/msys/mingw64/bin/arm-none-eabi-nm.exe -S <elf> | grep -w sym`.
   Statics show up too (`b`/`d`). Use the ELF that was **actually flashed** (Debug and Release
   differ), and redo the lookup after every rebuild.
-- **Struct layouts:** Release builds have no `-g`, so gdb's `ptype` has nothing to work with.
-  Read the struct in the source and find fields by their shape: a unit quaternion is 4 floats
-  with norm 1, timestamps grow by about 1250 per 800 Hz sample.
+- **Struct layouts:** both builds carry `-g`, so `arm-none-eabi-gdb <elf>` with `ptype` or
+  `print &s_X.field` gives exact offsets. Without gdb, find fields by their shape: a unit
+  quaternion is 4 floats with norm 1, timestamps grow by about 1250 per 800 Hz sample.
 - **Bulk reads:** `dump_image <C:/path/file.bin> 0xADDR 0xLEN`. OpenOCD is a native Windows
   program, so give it `C:/...` paths, not `/c/...`. It moves about 120 KiB/s.
 - **Torn reads:** a buffer the CPU rewrites at 800 Hz (the DShot buffer, the mixer outputs) can
@@ -137,11 +147,16 @@ times: `halt`, read the task name from `pxCurrentTCB` (name at offset 0x34), `re
 
 ### High-rate capture (more than the UART can carry)
 
-The UART can't carry 800 Hz data. Add a **temporary** static buffer in the loop of interest,
-filled while armed (back the file up to `Build/` first and mark it `TEMPORARY DIAGNOSTIC -
-remove`). After the disarm, `dump_image` it and analyse it with numpy. 4096 samples of
-{timestamp, 3 gyro, 3 PID outputs} is 112 KiB, which fits easily in RAM_D1. Restore the file
-and rebuild before anything is committed, then check the symbol is gone from the ELF.
+The UART can't carry 800 Hz data. For the rate loop, set `CFG_FLIGHT_CAPTURE_SAMPLES` in
+`cfg.h` (6400 = 8 s, 358 KB) and rebuild. `g_FlightCapture` then fills from each arm, one
+sample per rate-loop step, until full, and keeps its contents after the disarm until the next
+arm. Read it with `bench capture FILE.csv` and analyse it with numpy. It is 0 (compiled out)
+in what gets committed.
+
+For anything else, add a **temporary** static buffer in the loop of interest, filled while
+armed (back the file up to `Build/` first and mark it `TEMPORARY DIAGNOSTIC - remove`), and
+`bench dump` it. Restore the file and rebuild before anything is committed, then check the
+symbol is gone from the ELF.
 
 ## Build choice
 
@@ -165,7 +180,7 @@ match the SIL, which flies Release.
 | Log stops mid-line on arm, no heartbeats, disarm ignored, empty crash report | CPU starvation (the 64 MHz `-O0` Debug build, before a5775f4). Nothing faulted, so nothing was recorded. Halt-sample to confirm |
 | ESC plays its arm tone, motor never spins | The arm frame is all zeros and survives anything. Throttle frames were corrupt (both motors' packets OR'd onto every pin, fixed in 5377767). Decode the live buffer |
 | Motor shakes violently once armed, smooth open-loop | Rate-loop D term exciting a ~47 Hz structural mode of the bench setup. Roll/pitch D halved in 3154443 |
-| `arm blocked - attitude estimate still settling` for minutes | Bad boot gyro offset (vehicle moved during calibration) or the vehicle being handled. Check the bias |
+| `arm blocked - attitude estimate still settling` for minutes | Bad boot gyro offset (vehicle moved during calibration) or the vehicle being handled. Check the bias. Firmware with the boot gyro check reports a bad offset as `gyro calibration bad` instead |
 | `GPS fix lost` repeating | Usually the vehicle or antenna being moved |
 
 The SIL never exercises DShot, CPU time, structural modes or real sensor calibration, so a

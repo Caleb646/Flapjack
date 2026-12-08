@@ -33,10 +33,10 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per UBX frame, 10 ms timeout | - | `umsg_sensors_gps_t` |
 | **Sensor: RC** | `tasks/rc/rc.c` (driver `drivers/rx/rx.c` + `crsf.c`) | `Rc_Init()` | `Rc_Update()` | nothing - 50 Hz `vTaskDelay` | - | `umsg_rc_manual_t` |
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_attitude_t` (every IMU sample), `umsg_nav_position_t` (every 10 ms of sample time), `umsg_nav_origin_t` (every fix) |
-| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t` | `umsg_mission_state_t` |
+| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t`, `umsg_sensors_imu_t` (boot gyro check), `umsg_status_request_t` | `umsg_mission_state_t` |
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
 | **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
-| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | nothing - 5 s `xTaskDelayUntil`, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
+| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
 
@@ -230,7 +230,7 @@ The firmware logs only on events, so once it has booted the debug UART goes quie
 idle FC looks the same as a hung one. `Heartbeat_Task` logs one line every 5 s to tell them apart:
 
 ```
-HB up=10s heap=10824 armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
+HB up=10s heap=10824 idle=89% armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
 nav=800 pos=100 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | ctl init=0xf motors=disarmed
 mot_wr=0 srv_wr=0 sat=0x0
 ```
@@ -244,6 +244,7 @@ time proves only that the scheduler is not saturated, because the heartbeat runs
 | Field | Meaning |
 |---|---|
 | `up`, `heap` | Uptime in s; free heap in bytes. `heap_1` never frees, so this is also the low-water mark |
+| `idle` | The idle task's share of the CPU over the last beat: the headroom. FreeRTOS run-time stats, clocked by TIM2 (1 MHz) |
 | `armed`, `mode` | From `umsg_mission_state_t`; `mode` is the `umsg_mission_mode_t` value |
 | `nav_valid` | `nav.attitude.valid \| nav.position.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
 | `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, gps 10, rc 50, nav/guid 800, pos 100, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |

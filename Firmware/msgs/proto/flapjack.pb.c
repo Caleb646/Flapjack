@@ -15,6 +15,9 @@ PB_BIND(ArmCmd, ArmCmd, AUTO)
 PB_BIND(CrashReportCmd, CrashReportCmd, AUTO)
 
 
+PB_BIND(StatusCmd, StatusCmd, AUTO)
+
+
 PB_BIND(Command, Command, AUTO)
 
 

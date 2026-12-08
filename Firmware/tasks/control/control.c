@@ -92,6 +92,29 @@ static bool     s_outputsLive = false;
  * runs after the PIDs, so one sample late is the soonest it can be known. */
 static uint32_t s_mixerSat    = 0U;
 
+#if CFG_FLIGHT_CAPTURE_SAMPLES > 0
+/* bench.py unpacks this with CAPTURE_SAMPLE_FMT: change the two together. */
+typedef struct {
+    uint32_t timestamp_us;
+    float    gyro_dps[3];
+    float    setpoint_dps[3];
+    float    pid[3];          /* rate PID outputs, the mixer's normalised commands */
+    float    thrust;
+    float    motor[2];
+    uint16_t servo_us[2];
+} CaptureSample_t;
+STATIC_ASSERT (sizeof (CaptureSample_t) == 56U, "bench.py's CAPTURE_SAMPLE_FMT unpacks 56 bytes");
+
+typedef struct {
+    uint32_t        count;   /* samples written since the last arm */
+    CaptureSample_t samples[CFG_FLIGHT_CAPTURE_SAMPLES];
+} FlightCapture_t;
+
+/* Not static: nothing in the firmware reads it, so a static would have its writes
+ * optimised away, and bench finds it by this symbol. */
+FlightCapture_t g_FlightCapture;
+#endif
+
 static eSTATUS_t Control_WriteOutputs(void) {
 
     eSTATUS_t status = Servos_Write(g_Mixer.servoOutputs);
@@ -174,6 +197,11 @@ eSTATUS_t Control_Update(void) {
     umsg_mission_state_receive(s_Control.mission_sub, &s_Control.mission, 0);
 
     bool armed = s_Control.mission.armed != 0;
+#if CFG_FLIGHT_CAPTURE_SAMPLES > 0
+    if (armed && !s_prevArmed) {
+        g_FlightCapture.count = 0U;
+    }
+#endif
     if (armed && !s_motors.armed) {
         /*
          * Called every iteration, not only on the arm edge. The ESC arms only
@@ -298,6 +326,25 @@ eSTATUS_t Control_Update(void) {
     memset(g_Mixer.servoOutputs, 0, sizeof(g_Mixer.servoOutputs));
     s_mixerSat |= Mixer_MixServos(&g_Mixer, pid_data, g_Mixer.servoOutputs);
     s_outputsLive = true;
+
+#if CFG_FLIGHT_CAPTURE_SAMPLES > 0
+    if (g_FlightCapture.count < CFG_FLIGHT_CAPTURE_SAMPLES) {
+        CaptureSample_t* pS = &g_FlightCapture.samples[g_FlightCapture.count++];
+        pS->timestamp_us = usNow;
+        for (uint32_t i = 0; i < 3U; ++i) {
+            pS->gyro_dps[i]     = s_Control.gyro.xyz_dps[i];
+            pS->setpoint_dps[i] = targets[i];
+            pS->pid[i]          = pid_data[i];
+        }
+        pS->thrust = s_Control.sp.thrust;
+        for (uint32_t i = 0; i < BRD_MOTOR_COUNT; ++i) {
+            pS->motor[i] = g_Mixer.motorOutputs[i];
+        }
+        for (uint32_t i = 0; i < BRD_SERVO_COUNT; ++i) {
+            pS->servo_us[i] = g_Mixer.servoOutputs[i];
+        }
+    }
+#endif
 
     return Control_WriteOutputs();
 }

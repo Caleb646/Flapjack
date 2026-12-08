@@ -90,6 +90,15 @@
 #define CFG_MAG_RAW_LOG_HZ                   0U
 
 /*
+ * Samples in the flight capture: one per rate-loop step (800 Hz) from the arm until
+ * the buffer is full, kept after the disarm and restarted by the next arm. It is
+ * plain RAM, read over SWD by `board.py bench capture`, because the debug UART
+ * cannot carry 800 Hz. 0 compiles it out. A sample is 56 bytes, so 6400 (8 s,
+ * 358 KB) fits in RAM_D1's 512 KB beside everything else.
+ */
+#define CFG_FLIGHT_CAPTURE_SAMPLES           0U
+
+/*
  * Madgwick beta, expressed as the gyro measurement error it is derived from:
  * beta = sqrt(3/4) * DEG2RAD(this). Beta is the rate at which the ACCELEROMETER
  * is allowed to drag the estimate. It is not a noise figure. It says how much

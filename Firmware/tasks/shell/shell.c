@@ -9,6 +9,7 @@
 
 #include "umsg_tune.h"
 #include "umsg_arming.h"
+#include "umsg_status.h"
 
 #include "flapjack.pb.h"
 #include <pb_decode.h>
@@ -85,6 +86,11 @@ static void Shell_OnCommand (uint8_t const* pPayload, uint8_t len) {
     case Command_set_pid_tag: Shell_HandleSetPid (&cmd.cmd.set_pid); break;
     case Command_arm_disarm_tag: Shell_HandleArm (&cmd.cmd.arm_disarm); break;
     case Command_crash_report_tag: CriticalErrorReport (false); break;
+    case Command_status_tag: {
+        umsg_status_request_t req = { 0 };   /* carries nothing; umsg wants one field */
+        umsg_status_request_publish (&req);
+        break;
+    }
     default: LOG_WARN ("Shell: unknown command tag %d", (int)cmd.which_cmd); break;
     }
 }

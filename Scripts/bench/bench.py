@@ -1,13 +1,14 @@
 """Bench tools for the real flapjack-v1 board: the debug-UART shell and SWD reads.
 
     board.py bench log      [--seconds N] [--grep RE] [--out FILE]
-    board.py bench shell    disarm | crash-report | set-pid AXIS GAIN VALUE
+    board.py bench shell    status | disarm | crash-report | set-pid AXIS GAIN VALUE
     board.py bench arm      [--hold S] [--wait S] [--no-bias-check]
     board.py bench peek     SYMBOL[+OFF] [--count N] [--type u32|i32|f32] [--samples K]
     board.py bench dump     SYMBOL[+OFF] LENGTH FILE
     board.py bench poke     SYMBOL[+OFF] VALUE
     board.py bench profile  [--samples N]
     board.py bench gyro-bias [--samples N]
+    board.py bench capture  FILE.csv
 
 The SWD commands attach without halting or resetting the CM7 (profile halts briefly per
 sample). Symbols resolve against the ELF that `board.py flash` last wrote, recorded in
@@ -15,6 +16,7 @@ Build/<board>/flashed.json; --elf overrides it. See the flapjack-bench skill for
 """
 
 import argparse
+import csv
 import json
 import re
 import struct
@@ -40,6 +42,13 @@ CONTROL_GYRO_XYZ_OFFSET = 24
 GYRO_BIAS_LIMIT_DPS = 0.5
 
 ARM_RETRY_S = 10.0
+
+# CaptureSample_t in tasks/control/control.c (CFG_FLIGHT_CAPTURE_SAMPLES): change the two
+# together. g_FlightCapture is a uint32 count followed by the samples.
+CAPTURE_SAMPLE_FMT = "<I3f3f3ff2f2H"
+CAPTURE_FIELDS = ["t_us", "gyro_x_dps", "gyro_y_dps", "gyro_z_dps",
+                  "sp_x_dps", "sp_y_dps", "sp_z_dps", "pid_x", "pid_y", "pid_z",
+                  "thrust", "motor1", "motor2", "servo1_us", "servo2_us"]
 
 
 class Board:
@@ -184,7 +193,11 @@ def cmd_log(a):
 def cmd_shell(a):
     pb = _pb()
     c = pb.Command()
-    if a.what == "disarm":
+    replies = 1
+    if a.what == "status":
+        c.status.SetInParent()
+        expect, replies = "Status:", 2   # one line from mission, one from the heartbeat
+    elif a.what == "disarm":
         c.arm_disarm.arm = False
         expect = "Shell: arm request 0"
     elif a.what == "crash-report":
@@ -205,7 +218,9 @@ def cmd_shell(a):
             if fn != "Heartbeat_Task":
                 print(f"{fn}: {msg}")
                 if expect and expect in msg:
-                    return
+                    replies -= 1
+                    if replies == 0:
+                        return
         if expect:
             sys.exit(f"No acknowledgement ('{expect}') within 2 s")
     finally:
@@ -329,6 +344,28 @@ def cmd_gyro_bias(a):
     return 0 if worst <= GYRO_BIAS_LIMIT_DPS else 1
 
 
+def cmd_capture(a):
+    b = Board(a.tools, a)
+    try:
+        base = b.symbol("g_FlightCapture")
+    except SystemExit:
+        sys.exit(f"No g_FlightCapture in {b.elf}: build with CFG_FLIGHT_CAPTURE_SAMPLES > 0.")
+    count = b.read_words(base, 1)[0][0]
+    if count == 0:
+        sys.exit("The capture is empty: it fills from the next arm.")
+    size = struct.calcsize(CAPTURE_SAMPLE_FMT)
+    with tempfile.TemporaryDirectory() as d:
+        raw = Path(d) / "capture.bin"
+        b.openocd(f"dump_image {raw.as_posix()} {base + 4:#x} {count * size:#x}")
+        rows = list(struct.iter_unpack(CAPTURE_SAMPLE_FMT, raw.read_bytes()))
+    with open(a.file, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(CAPTURE_FIELDS)
+        w.writerows(rows)
+    span = ((rows[-1][0] - rows[0][0]) & 0xFFFFFFFF) / 1e6
+    print(f"{len(rows)} samples over {span:.2f} s -> {a.file}")
+
+
 def main(argv, tools):
     ap = argparse.ArgumentParser(prog="board.py bench", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -344,7 +381,7 @@ def main(argv, tools):
     p.set_defaults(fn=cmd_log)
 
     p = sub.add_parser("shell", help="send one shell command and wait for its acknowledgement")
-    p.add_argument("what", choices=["disarm", "crash-report", "set-pid"])
+    p.add_argument("what", choices=["status", "disarm", "crash-report", "set-pid"])
     p.add_argument("rest", nargs="*", help="set-pid: AXIS GAIN VALUE (roll|pitch|yaw|throttle, "
                                            "kp|ki|kd|integral_limit)")
     p.set_defaults(fn=cmd_shell)
@@ -383,6 +420,10 @@ def main(argv, tools):
     p = sub.add_parser("gyro-bias", help="average the rate gyro at rest (run before arming)")
     p.add_argument("--samples", type=int, default=20)
     p.set_defaults(fn=cmd_gyro_bias)
+
+    p = sub.add_parser("capture", help="read the flight capture (CFG_FLIGHT_CAPTURE_SAMPLES) to CSV")
+    p.add_argument("file")
+    p.set_defaults(fn=cmd_capture)
 
     a = ap.parse_args(argv)
     a.tools = tools

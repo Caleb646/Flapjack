@@ -9,6 +9,7 @@
 #include "umsg_rate.h"
 #include "umsg_rc.h"
 #include "umsg_sensors.h"
+#include "umsg_status.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -70,6 +71,7 @@ typedef struct {
     umsg_sub_handle_t     rcSub;
     umsg_sub_handle_t     controlSub;
     umsg_sub_handle_t     actSub;
+    umsg_sub_handle_t     statusSub;
     umsg_nav_attitude_t   att;
     umsg_nav_position_t   pos;
     umsg_mission_state_t  mission;
@@ -80,6 +82,8 @@ typedef struct {
     uint32_t              prevCount[RATE_COUNT];
     uint32_t              prevMotorWrites;
     uint32_t              prevServoWrites;
+    uint32_t              prevIdleUs;
+    unsigned int          idlePct;
     uint32_t              usPrev;
 } Heartbeat_t;
 
@@ -89,6 +93,22 @@ static Heartbeat_t s_Hb;
  * a beat can land late, and dividing by the nominal period would over-read. */
 static unsigned int PerSecond (uint32_t delta, uint32_t usElapsed) {
     return (unsigned int)(((uint64_t)delta * 1000000ULL) / usElapsed);
+}
+
+/* The shell's status command: CPU headroom and what the motors are being told. */
+static void Heartbeat_LogStatus (void) {
+
+    (void)umsg_control_status_receive (s_Hb.controlSub, &s_Hb.control, 0);
+    (void)umsg_actuator_outputs_receive (s_Hb.actSub, &s_Hb.act, 0);
+
+    LOG_INFO ("Status: idle=%u%% (last beat) | motors=%s cmd=%u %u permille servo=%u %u us sat=0x%x",
+              s_Hb.idlePct,
+              s_MotorStateName[s_Hb.control.motor_state],
+              (unsigned int)(s_Hb.act.motor[0] * 1000.0F),
+              (unsigned int)(s_Hb.act.motor[1] * 1000.0F),
+              (unsigned int)s_Hb.act.servo_us[0],
+              (unsigned int)s_Hb.act.servo_us[1],
+              (unsigned int)s_Hb.act.saturation);
 }
 
 void Heartbeat_Task (void* args) {
@@ -102,15 +122,25 @@ void Heartbeat_Task (void* args) {
     s_Hb.rcSub      = umsg_rc_manual_subscribe (1, 1);
     s_Hb.controlSub = umsg_control_status_subscribe (1, 1);
     s_Hb.actSub     = umsg_actuator_outputs_subscribe (1, 1);
+    s_Hb.statusSub  = umsg_status_request_subscribe (1, 1);
 
     for (uint32_t i = 0; i < RATE_COUNT; ++i) {
         s_Hb.prevCount[i] = s_TopicCount[i]();
     }
-    s_Hb.usPrev = GetMicroseconds ();
+    s_Hb.prevIdleUs = ulTaskGetIdleRunTimeCounter ();
+    s_Hb.usPrev     = GetMicroseconds ();
 
-    TickType_t lastWake = xTaskGetTickCount ();
+    TickType_t nextBeat = xTaskGetTickCount () + pdMS_TO_TICKS (HEARTBEAT_PERIOD_MS);
     while (1) {
-        xTaskDelayUntil (&lastWake, pdMS_TO_TICKS (HEARTBEAT_PERIOD_MS));
+        /* Wait for the next beat, answering status requests in the meantime.
+         * The difference is signed so a beat that is already due waits 0. */
+        int32_t const         ticksLeft = (int32_t)(nextBeat - xTaskGetTickCount ());
+        umsg_status_request_t req;
+        if (umsg_status_request_receive (s_Hb.statusSub, &req, (ticksLeft > 0) ? (uint32_t)ticksLeft : 0U)) {
+            Heartbeat_LogStatus ();
+            continue;
+        }
+        nextBeat += pdMS_TO_TICKS (HEARTBEAT_PERIOD_MS);
 
         uint32_t const usNow     = GetMicroseconds ();
         uint32_t const usElapsed = usNow - s_Hb.usPrev;
@@ -138,12 +168,18 @@ void Heartbeat_Task (void* args) {
         s_Hb.prevMotorWrites       = s_Hb.control.motor_writes;
         s_Hb.prevServoWrites       = s_Hb.control.servo_writes;
 
+        /* The idle task's share of the time: the headroom left after every task. */
+        uint32_t const idleUs = ulTaskGetIdleRunTimeCounter ();
+        s_Hb.idlePct          = (unsigned int)(((uint64_t)(idleUs - s_Hb.prevIdleUs) * 100ULL) / usElapsed);
+        s_Hb.prevIdleUs       = idleUs;
+
         LOG_INFO (
-        "HB up=%us heap=%u armed=%u mode=%u nav_valid=0x%x | hz imu=%u mag=%u baro=%u gps=%u "
+        "HB up=%us heap=%u idle=%u%% armed=%u mode=%u nav_valid=0x%x | hz imu=%u mag=%u baro=%u gps=%u "
         "rc=%u nav=%u pos=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc link=%u | ctl init=0x%x "
         "motors=%s mot_wr=%u srv_wr=%u sat=0x%x",
         (unsigned int)(xTaskGetTickCount () / configTICK_RATE_HZ),
         (unsigned int)xPortGetFreeHeapSize (),
+        s_Hb.idlePct,
         (unsigned int)s_Hb.mission.armed,
         (unsigned int)s_Hb.mission.mode,
         (unsigned int)(s_Hb.att.valid | s_Hb.pos.valid),

@@ -28,10 +28,15 @@ message ArmCmd {
 message CrashReportCmd {
 }
 
+// Logs one status line each from mission (arm gate) and heartbeat (CPU, motors).
+message StatusCmd {
+}
+
 message Command {
     oneof cmd {
         SetPidCmd      set_pid      = 1;
         ArmCmd         arm_disarm   = 2;
         CrashReportCmd crash_report = 3;
+        StatusCmd      status       = 4;
     }
 }

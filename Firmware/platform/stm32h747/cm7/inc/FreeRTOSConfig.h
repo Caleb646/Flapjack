@@ -51,6 +51,7 @@
 #include <assert.h>
 #include <stdint.h>
 extern uint32_t SystemCoreClock;
+extern uint32_t GetMicroseconds (void);
 #endif
 #ifndef CMSIS_device_header
 #define CMSIS_device_header "stm32h7xx.h"
@@ -87,7 +88,9 @@ extern uint32_t SystemCoreClock;
 #define configMINIMAL_STACK_SIZE                 ((uint16_t)128)
 #define configTOTAL_HEAP_SIZE                    ((size_t)32768)
 #define configMAX_TASK_NAME_LEN                  ( 16 )
-#define configGENERATE_RUN_TIME_STATS            0
+/* For the heartbeat's CPU idle figure. The clock is TIM2 at 1 MHz, already running before the
+ * scheduler starts; the cost is one timer read per context switch. */
+#define configGENERATE_RUN_TIME_STATS            1
 #define configHEAP_CLEAR_MEMORY_ON_FREE          0
 #define configUSE_TRACE_FACILITY                 1
 #define configUSE_16_BIT_TICKS                   0
@@ -137,6 +140,7 @@ to exclude the API function. */
 #define INCLUDE_uxTaskGetStackHighWaterMark  1
 #define INCLUDE_xTaskGetCurrentTaskHandle    1
 #define INCLUDE_eTaskGetState                1
+#define INCLUDE_xTaskGetIdleTaskHandle       1   /* ulTaskGetIdleRunTimeCounter needs it */
 
 /*
  * The CMSIS-RTOS V2 FreeRTOS wrapper is dependent on the heap implementation used
@@ -185,9 +189,8 @@ standard names. */
  #define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 0
 
 /* USER CODE BEGIN 2 */
-/* Definitions needed when configGENERATE_RUN_TIME_STATS is on */
-// #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS configureTimerForRunTimeStats
-// #define portGET_RUN_TIME_COUNTER_VALUE getRunTimeCounterValue
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()
+#define portGET_RUN_TIME_COUNTER_VALUE() GetMicroseconds ()
 /* USER CODE END 2 */
 
 /* USER CODE BEGIN Defines */
