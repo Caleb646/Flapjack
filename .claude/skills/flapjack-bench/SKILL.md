@@ -155,13 +155,13 @@ arm. Read it with `bench capture FILE.csv` and analyse it with numpy. It is 0 (c
 in what gets committed.
 
 For vibration above 400 Hz, set `CFG_IMU_FIFO_CAPTURE_SAMPLES` (12800 = 4 s, 150 KB). The
-BMI323 then runs accel and gyro at 3.2 kHz into its FIFO, Imu_Task drains batches of 4 on the
-watermark interrupt (still 800 Hz), publishes each batch's average, and keeps every raw frame
-in `g_ImuCapture`, a ring that always records until `bench` freezes it. The frames are raw
+BMI323 always runs accel and gyro at 3.2 kHz into its FIFO, and Imu_Task drains batches of 4 on
+the watermark interrupt (800 Hz). The flag adds `g_ImuCapture`, a ring holding every raw frame
+that always records until `bench` freezes it. The frames are raw
 counts in the die frame, with the part's own accel sign; the CSV scales them to m/s2 and deg/s.
 The boot log says `IMU FIFO capture build` so the image is not mistaken for a normal one. Both
-captures at once need `CFG_FLIGHT_CAPTURE_SAMPLES` at 4096 or less to fit in RAM_D1. The Renode
-BMI323 model has no FIFO, so never fly a SIL with this on.
+captures at once need `CFG_FLIGHT_CAPTURE_SAMPLES` at 4096 or less to fit in RAM_D1. The ranges
+are ±8 g and ±1000 deg/s; the capture reports clipping against whatever the build set.
 
 For anything else, add a **temporary** static buffer in the loop of interest, filled while
 armed (back the file up to `Build/` first and mark it `TEMPORARY DIAGNOSTIC - remove`), and

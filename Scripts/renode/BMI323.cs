@@ -13,6 +13,14 @@
 // A driver that forgets either write sees no interrupts here, which is the
 // point - it must not pass because the model is permissive.
 //
+// The FIFO is modelled too, in the one layout bmi323.c configures: headerless
+// accel + gyro frames (FIFO_CONF acc_en | gyr_en). Each pushed sample becomes
+// ODR / PushRateHz identical frames, so the firmware drains the same batch
+// sizes it does on hardware. FIFO_FILL_LEVEL counts words, a burst read of
+// FIFO_DATA pops them without the address advancing, and the watermark
+// interrupt follows the fill level against FIFO_WATERMARK, on INT1 only if
+// the firmware mapped it there.
+//
 // Load with `include @Scripts/renode/BMI323.cs` before the platform
 // description that instantiates it, and after SamplePushListener.cs.
 //
@@ -30,6 +38,7 @@
 // these go through the real register path in bmi323.c instead of past it.
 //
 using System;
+using System.Collections.Generic;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.SPI;
@@ -125,6 +134,18 @@ namespace Antmicro.Renode.Peripherals.Sensors
                     return 0;
                 }
 
+                // FIFO_DATA does not auto-increment: a burst keeps popping words.
+                if(address == FifoDataRegister)
+                {
+                    if(byteIndex % 2 == 0)
+                    {
+                        fifoWord = PopFifoWord();
+                    }
+                    var half = (byte)((byteIndex % 2 == 0) ? fifoWord : (fifoWord >> 8));
+                    byteIndex++;
+                    return half;
+                }
+
                 var value = Read(address + (uint)(byteIndex / 2));
                 var result = (byte)((byteIndex % 2 == 0) ? value : (value >> 8));
                 byteIndex++;
@@ -197,6 +218,11 @@ namespace Antmicro.Renode.Peripherals.Sensors
                 return 0;
             }
 
+            if(register == FifoFillLevelRegister)
+            {
+                return (ushort)fifo.Count;
+            }
+
             var sample = activeSample;
             if(sample == null)
             {
@@ -248,11 +274,18 @@ namespace Antmicro.Renode.Peripherals.Sensors
             }
 
             registers[register] = value;
+
+            if(register == FifoCtrlRegister && (value & FifoFlush) != 0)
+            {
+                fifo.Clear();
+                UpdateWatermarkIrq();
+            }
         }
 
         private void ResetRegisters()
         {
             Array.Clear(registers, 0, registers.Length);
+            fifo.Clear();
             registers[ChipIdRegister] = ChipId;
             // error_status = 0x5 (no error), sc_st_complete = 1. bmi323.c polls
             // bit 0 of this register to decide the feature engine came up after
@@ -282,6 +315,8 @@ namespace Antmicro.Renode.Peripherals.Sensors
 
         private void RaiseDataReady(bool unused)
         {
+            AppendFifoFrames();
+
             if(!DataReadyRoutedToInt1)
             {
                 return;
@@ -291,6 +326,86 @@ namespace Antmicro.Renode.Peripherals.Sensors
             // finds the line already high and produces no new edge, which is
             // exactly what a real latched drdy does when a sample is missed.
             IRQ.Set();
+        }
+
+        private void AppendFifoFrames()
+        {
+            var sample = source.Latest;
+            if(sample == null || (registers[FifoConfRegister] & FifoAccGyrEnable) != FifoAccGyrEnable)
+            {
+                return;
+            }
+
+            var words = Scale(sample.Payload);
+            for(var frame = 0; frame < FramesPerPush; frame++)
+            {
+                // stop_on_full is clear in bmi323.c, so the oldest frame goes.
+                if(fifo.Count + SampleWords > FifoCapacityWords)
+                {
+                    for(var i = 0; i < SampleWords; i++)
+                    {
+                        fifo.Dequeue();
+                    }
+                }
+                foreach(var word in words)
+                {
+                    fifo.Enqueue((ushort)word);
+                }
+            }
+            UpdateWatermarkIrq();
+        }
+
+        private ushort PopFifoWord()
+        {
+            var word = (fifo.Count > 0) ? fifo.Dequeue() : FifoEmptyWord;
+            UpdateWatermarkIrq();
+            return word;
+        }
+
+        // Identical frames rather than interpolated ones: interpolating would
+        // delay every sample by a push period, and the SIL's timing is the
+        // point. If the bridge pushes at another rate the frames still drain
+        // in the same batches; bmi323.c's caller takes the frame spacing from
+        // the batch interval, not from the ODR.
+        private int FramesPerPush
+        {
+            get
+            {
+                // ACC_CONF bits 3:0: 0x0B is 800 Hz and each step doubles it.
+                var odrHz = 800.0 * Math.Pow(2, (registers[AccConfRegister] & OdrMask) - Odr800HzCode);
+                return Math.Max(1, (int)Math.Round(odrHz / PushRateHz));
+            }
+        }
+
+        // Level, like the part: high while the fill level is at or above the
+        // watermark, so a read that drains the FIFO drops the line and the
+        // next batch makes a fresh rising edge.
+        private void UpdateWatermarkIrq()
+        {
+            if(!WatermarkRoutedToInt1)
+            {
+                return;
+            }
+
+            var watermark = registers[FifoWatermarkRegister] & FifoWatermarkMask;
+            if(watermark > 0 && fifo.Count >= watermark)
+            {
+                IRQ.Set();
+            }
+            else
+            {
+                IRQ.Unset();
+            }
+        }
+
+        private bool WatermarkRoutedToInt1
+        {
+            get
+            {
+                var outputEnabled = (registers[IoIntCtrlRegister] & Int1OutputEnable) != 0;
+                var mapping = (registers[IntMap1Register + 1] & FifoWatermarkIntMask) >> FifoWatermarkIntShift;
+                return outputEnabled && mapping == Int1;
+            }
         }
 
         // True only when the firmware both enabled the INT1 output driver and
@@ -335,6 +450,9 @@ namespace Antmicro.Renode.Peripherals.Sensors
             return (short)Math.Max(short.MinValue, Math.Min(short.MaxValue, counts));
         }
 
+        private readonly Queue<ushort> fifo = new Queue<ushort>();
+        private ushort fifoWord;
+
         private long consumedSequence;
         private PushedSample activeSample;
         private short[] activeWords;
@@ -369,13 +487,33 @@ namespace Antmicro.Renode.Peripherals.Sensors
         private const int RangeMask = 0x0070;
         private const int RangeShift = 4;
 
+        // bridge.py's default --rate.
+        private const double PushRateHz = 400.0;
+        private const int OdrMask = 0x000F;
+        private const int Odr800HzCode = 0x0B;
+
+        // 2 KB, as on the part.
+        private const int FifoCapacityWords = 1024;
+        private const ushort FifoEmptyWord = 0x8000;
+        private const ushort FifoAccGyrEnable = 0x0600;
+        private const ushort FifoWatermarkMask = 0x03FF;
+        private const ushort FifoFlush = 0x0001;
+        // INT_MAP2 (0x3B) bits 13:12 carry fifo_watermark_int.
+        private const ushort FifoWatermarkIntMask = 0x3000;
+        private const int FifoWatermarkIntShift = 12;
+
         private const uint ChipIdRegister = 0x00;
         private const uint StatusRegister = 0x02;
         private const uint AccDataXRegister = 0x03;
         private const uint GyroDataXRegister = 0x06;
         private const uint FeatureIo1Register = 0x11;
+        private const uint FifoFillLevelRegister = 0x15;
+        private const uint FifoDataRegister = 0x16;
         private const uint AccConfRegister = 0x20;
         private const uint GyrConfRegister = 0x21;
+        private const uint FifoWatermarkRegister = 0x35;
+        private const uint FifoConfRegister = 0x36;
+        private const uint FifoCtrlRegister = 0x37;
         private const uint IoIntCtrlRegister = 0x38;
         private const uint IntMap1Register = 0x3A;
         private const uint CmdRegister = 0x7E;

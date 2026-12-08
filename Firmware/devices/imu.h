@@ -13,8 +13,7 @@ typedef struct {
     ImuDriver_t drv;
     // Die-to-body rotation: IMU_ALIGN composed with CFG_BOARD_ALIGN, fixed at init.
     eSensorAlign_t align;
-    ImuData_t data;
-    Vec3f accelFiltered;
+    ImuData_t data; // body FRD, in this project's accel sign convention
     uint32_t usLastUpdate;
 } Imu_t;
 

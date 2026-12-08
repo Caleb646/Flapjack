@@ -16,9 +16,13 @@ eSTATUS_t Imu_Init (Imu_t* pOutSensor, DataReadySignal_t const* pSignal) {
 
     pOutSensor->align = Align_Compose (IMU_ALIGN, CFG_BOARD_ALIGN);
 
-    pOutSensor->drv.cfg.accRange  = eIMU_ACC_RANGE_2G;
-    pOutSensor->drv.cfg.gyroRange = eIMU_GYRO_RANGE_250;
-    pOutSensor->drv.cfg.odr       = eIMU_ODR_800;
+    /* Headroom for vibration, not for flight rates: props-off idle already
+     * swung the accel 1.2 g, and vibration grows with motor speed. */
+    pOutSensor->drv.cfg.accRange  = eIMU_ACC_RANGE_8G;
+    pOutSensor->drv.cfg.gyroRange = eIMU_GYRO_RANGE_1000;
+    /* Four times the 800 Hz loop rate, so Imu_Task can filter the band above
+     * 400 Hz before it decimates instead of letting it fold into the loop. */
+    pOutSensor->drv.cfg.odr       = eIMU_ODR_3200;
     if (pSignal) {
         pOutSensor->drv.cfg.signal = *pSignal;
     }
@@ -56,18 +60,19 @@ eSTATUS_t Imu_Update (Imu_t* pSensor) {
      * into `align`: eSensorAlign_t can only express proper rotations, which
      * makes the mistake impossible to write rather than merely discouraged.
      */
-    pSensor->data.accel.x = -pSensor->data.accel.x;
-    pSensor->data.accel.y = -pSensor->data.accel.y;
-    pSensor->data.accel.z = -pSensor->data.accel.z;
+    for (uint32_t i = 0; i < pSensor->data.count; ++i) {
+        ImuSample_t* pS = &pSensor->data.samples[i];
+        pS->accel.x     = -pS->accel.x;
+        pS->accel.y     = -pS->accel.y;
+        pS->accel.z     = -pS->accel.z;
 
-    // Rotate from the sensor die frame to body FRD (forward-right-down). Accel and gyro
-    // share the same rotation, applied in place.
-    Align_Apply (pSensor->align, &pSensor->data.accel, &pSensor->data.accel);
-    Align_Apply (pSensor->align, &pSensor->data.gyro, &pSensor->data.gyro);
+        // Rotate from the sensor die frame to body FRD (forward-right-down). Accel and gyro
+        // share the same rotation, applied in place.
+        Align_Apply (pSensor->align, &pS->accel, &pS->accel);
+        Align_Apply (pSensor->align, &pS->gyro, &pS->gyro);
+    }
 
-    // TODO: apply low-pass filtering (common/filter.h). Pass-through for now.
-    pSensor->accelFiltered = pSensor->data.accel;
-    pSensor->usLastUpdate  = GetMicroseconds ();
+    pSensor->usLastUpdate = GetMicroseconds ();
 
     return eSTATUS_SUCCESS;
 }

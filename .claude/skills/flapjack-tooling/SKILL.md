@@ -220,6 +220,12 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
   Careful: `debug` also gates `LOG_DATA`, which is what the GUI plots, so a build at `info` or
   below silently stops those plots. Changing the level forces a clean rebuild, because a `-D`
   change alone does not reliably invalidate objects under MinGW Make.
+- **`mingw32-make` compares timestamps to the whole second.** A header written in the same
+  second as the object that depends on it does not count as newer, so that object is not
+  rebuilt. A person editing by hand never hits this. A script that builds, then rewrites a
+  header straight away (flipping a `cfg.h` flag and back), does: reproduced 2026-12-07, when
+  the revert of `CFG_IMU_FIFO_CAPTURE_SAMPLES` left the 150 KB ring in the ELF. In a script,
+  wait 2 s after a build before editing a header, or check the result with `nm`.
 - **Renode must be 1.17.1 or later**, locally and on the server (`board.py install` and
   `Scripts/sil/Dockerfile` pin the same version). An older one stops after `System bus created`
   and looks hung. The real error (`Variable 'dwt' is never declared`, or `stm32h747.repl does

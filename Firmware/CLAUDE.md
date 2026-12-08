@@ -27,7 +27,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
-| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 drdy (PC5), 3 ms timeout | - | `umsg_rate_gyro_t` (first, PT1-filtered), `umsg_sensors_imu_t` |
+| **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 FIFO watermark (PC5): 4 frames of 3.2 kHz, so 800 Hz; 3 ms timeout | - | `umsg_rate_gyro_t` (first, PT1-filtered at 3.2 kHz), `umsg_sensors_imu_t` (batch mean) |
 | **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration") |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per UBX frame, 10 ms timeout | - | `umsg_sensors_gps_t` |
@@ -328,7 +328,8 @@ The natural task rates emerge from the blocking receive:
 ### Data-ready interrupts
 
 The IMU, mag and baro tasks all wait on their part's data-ready pin rather than polling, so each
-runs at the rate the part actually produces samples: BMI323 800 Hz, MMC5983 100 Hz, BMP390 50 Hz.
+runs at the rate the part actually produces samples: BMI323 800 Hz (its FIFO watermark, every 4
+frames of 3.2 kHz), MMC5983 100 Hz, BMP390 50 Hz.
 GPS waits the same way but on its UART RX ISR, one signal per completed UBX frame (10/s). RC still polls at 50 Hz.
 
 The wait is `ulTaskNotifyTake (pdTRUE, <timeout>)`, **never `portMAX_DELAY`**. The timeout is the
@@ -364,8 +365,8 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 
 | Header | Struct | Key fields |
 |---|---|---|
-| `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, through a `CFG_GYRO_LPF_HZ` PT1, 150 Hz) |
-| `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s, unfiltered), `accel[3]` (m/s²), `temperature` |
+| `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, through a `CFG_GYRO_LPF_HZ` PT1, 150 Hz, stepped per 3.2 kHz FIFO frame; the newest output) |
+| `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s), `accel[3]` (m/s²), each the mean of the FIFO batch, otherwise unfiltered, `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (uT, body frame, hard/soft-iron calibrated) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt` (m MSL), `vel_ned[3]` (m/s), `h_acc`, `v_acc` (m, receiver 1-sigma), `fix_type`, `sats` |

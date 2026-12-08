@@ -56,12 +56,25 @@ enum {
     eIMU_ODR_200  = 0x09,
     eIMU_ODR_400  = 0x0A,
     eIMU_ODR_800  = 0x0B,
-    eIMU_ODR_1600 = 0x0C
+    eIMU_ODR_1600 = 0x0C,
+    eIMU_ODR_3200 = 0x0D
 };
+
+/* Enough for 10 ms of frames at 3.2 kHz, so a task that fell that far behind
+ * catches up in one read. */
+#define IMU_DRV_MAX_SAMPLES 32U
 
 typedef struct {
     Vec3f accel; // m/s^2
     Vec3f gyro;  // deg/s
+} ImuSample_t;
+
+/* Every sample the part produced since the last Read, oldest first, evenly
+ * spaced by the part's own ODR clock. A successful Read returns at least one;
+ * no new sample is eSTATUS_BUSY. */
+typedef struct {
+    uint32_t count;
+    ImuSample_t samples[IMU_DRV_MAX_SAMPLES];
 } ImuData_t;
 
 typedef struct ImuDriver_s {

@@ -107,28 +107,51 @@ void Imu_Task (void* args) {
         if (STATUS_OK (Imu_Update (&s_imu))) {
             /* The timeout path has no edge to point at, so it stamps the read. */
             uint32_t const usSample = woken ? s_usDataReady : s_imu.usLastUpdate;
-            /* The first interval is measured from boot; the filter seeds from
-             * that sample instead of using it. */
-            float const dt = (float)(usSample - usPrevSample) * 1.0e-6F;
+            uint32_t const n = s_imu.data.count;
+            /* The part clocks its frames out evenly, so they share the interval
+             * since the last batch. The first interval is measured from boot;
+             * the filter seeds from that sample instead of using it. */
+            float const dt = (float)(usSample - usPrevSample) * 1.0e-6F / (float)n;
             usPrevSample   = usSample;
+
+            /* The filter runs at the part's rate, before this task decimates
+             * to one message per batch, so it attenuates the band above the
+             * 400 Hz Nyquist limit instead of filtering what already folded
+             * into the loop's band. */
+            float gyroDps[3] = { 0.0F };
+            Vec3f gyroSum    = { 0 };
+            Vec3f accelSum   = { 0 };
+            for (uint32_t i = 0; i < n; ++i) {
+                ImuSample_t const* pS = &s_imu.data.samples[i];
+                gyroDps[0] = LowPassFilter_Update (&s_gyroLpf[0], pS->gyro.x, dt);
+                gyroDps[1] = LowPassFilter_Update (&s_gyroLpf[1], pS->gyro.y, dt);
+                gyroDps[2] = LowPassFilter_Update (&s_gyroLpf[2], pS->gyro.z, dt);
+                gyroSum.x += pS->gyro.x;
+                gyroSum.y += pS->gyro.y;
+                gyroSum.z += pS->gyro.z;
+                accelSum.x += pS->accel.x;
+                accelSum.y += pS->accel.y;
+                accelSum.z += pS->accel.z;
+            }
 
             /* Publish for the rate loop first. Control runs at a higher priority
              * than this task, so it runs the moment this publish lands, before
              * Nav's copy goes out. */
             umsg_rate_gyro_t rate = {
                 .timestamp_us = usSample,
-                .xyz_dps      = { LowPassFilter_Update (&s_gyroLpf[0], s_imu.data.gyro.x, dt),
-                                  LowPassFilter_Update (&s_gyroLpf[1], s_imu.data.gyro.y, dt),
-                                  LowPassFilter_Update (&s_gyroLpf[2], s_imu.data.gyro.z, dt) },
+                .xyz_dps      = { gyroDps[0], gyroDps[1], gyroDps[2] },
             };
             umsg_rate_gyro_publish (&rate);
 
-            /* Unfiltered on purpose: Madgwick wants the wideband signal, and the
-             * rate-loop filtering belongs to rate.gyro alone. */
+            /* The batch mean, not a lowpass: Madgwick wants the wideband signal,
+             * and the rate-loop filtering belongs to rate.gyro alone. Averaging
+             * four frames puts nulls at every multiple of 800 Hz, the
+             * frequencies that would otherwise fold to DC at the batch rate. */
+            float const inv = 1.0F / (float)n;
             umsg_sensors_imu_t msg = {
                 .timestamp_us = usSample,
-                .gyro         = { s_imu.data.gyro.x,  s_imu.data.gyro.y,  s_imu.data.gyro.z },
-                .accel        = { s_imu.data.accel.x, s_imu.data.accel.y, s_imu.data.accel.z },
+                .gyro         = { gyroSum.x * inv, gyroSum.y * inv, gyroSum.z * inv },
+                .accel        = { accelSum.x * inv, accelSum.y * inv, accelSum.z * inv },
                 .temperature  = 0.0f,
             };
             umsg_sensors_imu_publish (&msg);

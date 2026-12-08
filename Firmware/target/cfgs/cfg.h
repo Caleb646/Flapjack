@@ -100,15 +100,12 @@
 
 /*
  * Frames in the IMU FIFO capture, for a vibration spectrum above the 400 Hz an
- * 800 Hz loop can see. Non-zero runs accel and gyro at 3.2 kHz into the BMI323's
- * FIFO, drained in batches of 4 on its watermark interrupt, so Imu_Task still
- * wakes at 800 Hz. The average of each batch is the one sample it publishes, and
- * every raw frame goes into a RAM ring that `board.py bench imu-capture` (or
- * `bench arm --imu-capture`) freezes and reads over SWD. 0 compiles it out.
+ * 800 Hz loop can see. The BMI323 always runs at 3.2 kHz into its FIFO
+ * (drivers/imu/bmi323.c); non-zero also copies every raw frame into a RAM ring
+ * that `board.py bench imu-capture` (or `bench arm --imu-capture`) freezes and
+ * reads over SWD. 0 compiles the ring out.
  *
- * The average stands in for the filter the part applies at an 800 Hz ODR, so
- * the rate loop sees much the same signal, but this is still a diagnostic
- * build. A frame is 12 bytes: 12800 (4 s, 150 KB) fits beside a
+ * A frame is 12 bytes: 12800 (4 s, 150 KB) fits beside a
  * CFG_FLIGHT_CAPTURE_SAMPLES of 4096, not beside 6400.
  */
 #define CFG_IMU_FIFO_CAPTURE_SAMPLES         0U
@@ -476,10 +473,12 @@
  * stays wideband. This filter sits ahead of P and I, which the D-term filter
  * above deliberately leaves raw, so it is set well above 60 Hz and costs 1.9 deg
  * of lag at 5 Hz. Its job is the noise on P; it is not there to do the D
- * filter's job a second time. There is no notch filter, because at an 800 Hz
- * sample rate most prop noise is above the Nyquist frequency (ControlResearch
- * section 2.4). The D cutoff's caveat applies here too: re-tune against a bench
- * gyro spectrum.
+ * filter's job a second time. It steps once per 3.2 kHz FIFO frame, before the
+ * decimation to 800 Hz, so it also attenuates prop noise above the 400 Hz
+ * Nyquist frequency before it can fold down. There is no notch yet: props-off
+ * idle on the bench (2026-12-07) showed a gyro tone near 178 Hz, which this
+ * filter passes at about 64%, but a notch wants the tone's spread across
+ * throttle first. The D cutoff's caveat applies here too.
  */
 #define CFG_GYRO_LPF_HZ                      150.0F
 /*
