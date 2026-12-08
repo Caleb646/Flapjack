@@ -217,9 +217,6 @@ static inline void MadgwickFilter_Update_9DOF_ (MadgwickFilter_t* pFilter, Vec3f
     float SEq_2SEq_3  = 0.0F;
     float SEq_2SEq_4  = SEq_2 * SEq_4;
     float SEq_3SEq_4  = 0.0F;
-    float twom_x      = 2.0F * m_x;
-    float twom_y      = 2.0F * m_y;
-    float twom_z      = 2.0F * m_z;
     // normalise the accelerometer measurement
     float accelMag = sqrtf (a_x * a_x + a_y * a_y + a_z * a_z);
     norm = accelMag + 0.0001F;
@@ -238,6 +235,13 @@ static inline void MadgwickFilter_Update_9DOF_ (MadgwickFilter_t* pFilter, Vec3f
     m_x *= norm;
     m_y *= norm;
     m_z *= norm;
+    /* Only after normalising. Madgwick's report takes these from the raw field,
+     * which builds the earth-field reference (bx, bz) at the field's magnitude
+     * while the reading it is compared against is unit length. In microtesla
+     * that made the reference ~50x too long and heading took minutes to settle. */
+    float twom_x = 2.0F * m_x;
+    float twom_y = 2.0F * m_y;
+    float twom_z = 2.0F * m_z;
     // compute the objective function and Jacobian
     f_1 = twoSEq_2 * SEq_4 - twoSEq_1 * SEq_3 - a_x;
     f_2 = twoSEq_1 * SEq_2 + twoSEq_3 * SEq_4 - a_y;

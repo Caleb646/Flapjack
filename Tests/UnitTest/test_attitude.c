@@ -78,13 +78,13 @@ static void TiltedAccel (Vec3f* pAccel, float rollDeg) {
 #define TEST_FIELD_GAUSS 0.50F
 #define TEST_INCL_DEG    60.0F
 
-static void SynthSensors (float rollDeg, float yawDeg, Vec3f* pAccel, Vec3f* pMag) {
+static void SynthSensorsField (float rollDeg, float yawDeg, float field, Vec3f* pAccel, Vec3f* pMag) {
     float r  = rollDeg * (float)M_PI / 180.0F;
     float y  = yawDeg * (float)M_PI / 180.0F;
     float in = TEST_INCL_DEG * (float)M_PI / 180.0F;
 
-    float bN = TEST_FIELD_GAUSS * cosf (in);
-    float bD = TEST_FIELD_GAUSS * sinf (in);
+    float bN = field * cosf (in);
+    float bD = field * sinf (in);
 
     /* R is body->NED for roll r, pitch 0, yaw y; both readings are R^T times
      * the earth-frame vector, which for a unit column is just that column of R
@@ -101,6 +101,10 @@ static void SynthSensors (float rollDeg, float yawDeg, Vec3f* pAccel, Vec3f* pMa
     pMag->x = cy * bN;
     pMag->y = (-sy * cr * bN) + (sr * bD);
     pMag->z = (sy * sr * bN) + (cr * bD);
+}
+
+static void SynthSensors (float rollDeg, float yawDeg, Vec3f* pAccel, Vec3f* pMag) {
+    SynthSensorsField (rollDeg, yawDeg, TEST_FIELD_GAUSS, pAccel, pMag);
 }
 
 static void RunSteps (MadgwickFilter_t* pFilter, Vec3f const* pAccel, Vec3f const* pMag, int steps) {
@@ -233,6 +237,36 @@ void test_AccelTrust_9DOF_FullTrustConverges (void) {
 }
 
 /*
+ * The mag is normalised inside the filter, so its units must not matter. The
+ * firmware feeds microtesla (~50), and the filter's earth-field reference
+ * (bx, bz) has to come out unit length like the normalised reading it is
+ * compared against. Built from the raw field instead, it came out ~50x too
+ * long: heading converged over minutes and the gyro-bias learner wound up
+ * enough to swing it 20 deg on the bench.
+ */
+#define TEST_FIELD_UT 50.0F
+
+void test_Mag_UnitsDoNotChangeTheEstimate (void) {
+    MadgwickFilter_t unit, micro;
+    Vec3f accel, magUnit, magMicro, eUnit, eMicro;
+    SynthSensorsField (20.0F, 30.0F, 1.0F, &accel, &magUnit);
+    SynthSensorsField (20.0F, 30.0F, TEST_FIELD_UT, &accel, &magMicro);
+
+    Init (&unit, TEST_TRUST_UNAIDED);
+    Init (&micro, TEST_TRUST_UNAIDED);
+    RunSteps (&unit, &accel, &magUnit, TEST_PARTIAL_STEPS);
+    RunSteps (&micro, &accel, &magMicro, TEST_PARTIAL_STEPS);
+
+    TEST_ASSERT_FLOAT_WITHIN (0.01F, 1.0F, sqrtf ((micro.bx * micro.bx) + (micro.bz * micro.bz)));
+
+    MadgwickFilter_QuatToEuler (&unit, &eUnit);
+    MadgwickFilter_QuatToEuler (&micro, &eMicro);
+    TEST_ASSERT_FLOAT_WITHIN (0.01F, eUnit.x, eMicro.x);
+    TEST_ASSERT_FLOAT_WITHIN (0.01F, eUnit.y, eMicro.y);
+    TEST_ASSERT_FLOAT_WITHIN (0.01F, eUnit.z, eMicro.z);
+}
+
+/*
  * The magnitude gate still wins over the knob. A reading that cannot be gravity
  * must be dropped whatever the caller asked for - trust scales a plausible
  * reading, it does not license an implausible one.
@@ -289,6 +323,7 @@ int main (void) {
     RUN_TEST (test_AccelTrust_6DOF_IsMonotonic);
     RUN_TEST (test_AccelTrust_9DOF_SlowsAccelNotHeading);
     RUN_TEST (test_AccelTrust_9DOF_FullTrustConverges);
+    RUN_TEST (test_Mag_UnitsDoNotChangeTheEstimate);
     RUN_TEST (test_AccelTrust_DoesNotOverrideMagnitudeGate);
     RUN_TEST (test_GyroBias_AppliedWithoutMagnetometer);
     RUN_TEST (test_Init_ClearsGyroBias);
