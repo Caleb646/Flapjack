@@ -211,6 +211,9 @@ int SystemClock_Config (void) {
         RCC_OscInitStruct.HSEState = RCC_HSE_OFF;
         RCC_OscInitStruct.OscillatorType &= ~RCC_OSCILLATORTYPE_HSE;
         RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
+        /* PLLRGE must match the PLL input, here 64 MHz / PLLM 5 = 12.8 MHz.
+         * RANGE_2 (4-8 MHz) above is for a 25 MHz HSE. */
+        RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
     }
     if (HAL_RCC_OscConfig (&RCC_OscInitStruct) != HAL_OK) {
         return -1;
