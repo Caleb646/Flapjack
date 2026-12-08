@@ -17,12 +17,32 @@ see inside the running board, and what the symptoms seen so far actually meant.
 - **Give a command summary before running anything, and a heads-up before every flash** (the
   user may need to power the board).
 - **Every arm script must guarantee the disarm.** Send it on every exit path, after a bounded
-  hold (8-15 s). A script that arms and then crashes leaves a live motor behind.
+  hold (8-15 s). A script that arms and then crashes leaves a live motor behind. `bench arm`
+  does this already; use it rather than writing your own.
 - **A reset re-runs the IMU's offset calibration, which needs the vehicle completely still.**
   Before a reset (`openocd ... -c "reset run"`, a flash, or a power cycle), ask the user to keep
   it still. Then check the gyro bias (below) before arming. To clear a RAM capture counter, write
   it over SWD (`mww`) instead of resetting.
 - **Bench orientation:** only about 25 deg of tilt, never inverted (see the bench-tilt memory).
+
+## The tools: `board.py bench`
+
+Use these before writing any script. `python Scripts/board.py bench --help` has the full syntax.
+
+| Command | What it does |
+|---|---|
+| `bench log --seconds 10 --grep "HB up"` | Prints decoded log lines (`function: msg`); `--out` also saves the raw stream |
+| `bench shell disarm` / `crash-report` / `set-pid roll kd 1.39e-5` | Sends one shell command and waits for its acknowledgement |
+| `bench arm --hold 8` | Checks the gyro bias over SWD and refuses above 0.5 deg/s. Then re-sends the arm every 10 s until `Motors armed` (up to `--wait`, 180 s), holds, and disarms on every exit, Ctrl-C included. Exit 2 means no disarm acknowledgement: check the board at once |
+| `bench gyro-bias` | Averages `s_Control.gyro` at rest. Run it after any reset |
+| `bench peek SYM[+OFF] --count N --type f32 --samples K` | Reads live words over SWD without halting |
+| `bench dump SYM[+OFF] LEN FILE` / `bench poke SYM[+OFF] VALUE` | Saves memory to a file / writes one word (e.g. resets a capture counter) |
+| `bench profile --samples 120` | Halt-samples the running task and the hot functions; `IDLE` share is the headroom |
+
+The SWD commands resolve symbols against the ELF that `board.py flash` last wrote
+(`Build/<board>/flashed.json`). Pass `--elf` if the board was flashed some other way, for
+example from a worktree. `gyro-bias` stops with an error if `s_Control.gyro`'s timestamp isn't
+advancing, which is also what a wrong ELF looks like.
 
 ## The hardware
 
@@ -39,7 +59,8 @@ Don't kill it; ask the user to disconnect. OpenOCD and COM4 can be used at the s
 
 ## Talking to the FC: the shell
 
-Frames are `link.framing.frame(6, Command.SerializeToString())`, with `Command` from
+`bench shell` and `bench arm` cover the commands. For a custom script: frames are
+`link.framing.frame(6, Command.SerializeToString())`, with `Command` from
 `proto.flapjack_pb2`. Run from the repo root with `Scripts` on `sys.path` and the venv Python:
 
 ```python
@@ -70,7 +91,9 @@ isolates the term.
 
 ## Seeing inside the running board over SWD
 
-Attaching does not halt or reset the CM7. `read_memory` works on a running target:
+`bench peek/dump/poke/profile/gyro-bias` wrap what follows. Use raw OpenOCD only for what
+they don't cover. Attaching does not halt or reset the CM7, and `read_memory` works on a
+running target:
 
 ```
 openocd -f Scripts/stm32h747_dual_core.cfg -c init -c "targets stm32h7x.cpu0" \

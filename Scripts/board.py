@@ -42,6 +42,7 @@ Examples
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -549,6 +550,10 @@ def _flash(board: str, config: str, run_tests: bool, openocd: str) -> None:
     if result.returncode != 0:
         print(f"ERROR: openocd exited with code {result.returncode}")
         sys.exit(result.returncode)
+    # `bench` resolves symbols for SWD reads against this, so they come from the image
+    # that is on the board rather than whichever config was built last.
+    (BUILD_ROOT / board / "flashed.json").write_text(
+        json.dumps({"elf": str(m7), "config": config, "time": time.strftime("%Y-%m-%d %H:%M:%S")}))
     print("Flash complete.\n")
 
 
@@ -776,7 +781,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def main() -> None:
-    # `sim`, `gui` and `magcal` forward their remaining args verbatim to those tools (lazy
+    # `sim`, `gui`, `magcal` and `bench` forward their remaining args verbatim to those tools (lazy
     # import keeps their heavy deps off the build/flash path). argparse REMAINDER
     # mishandles a leading option like `sim --port`, so intercept them here before
     # full parsing; they are still registered below so `--help` lists them.
@@ -789,6 +794,15 @@ def main() -> None:
     if len(sys.argv) >= 2 and sys.argv[1] == "magcal":
         from cal import magcal
         return magcal.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "bench":
+        from bench import bench
+        sys.exit(bench.main(sys.argv[2:], {
+            "openocd": str(_OPENOCD_PATH),
+            "nm": str(_HOST_ARM_BIN / "arm-none-eabi-nm"),
+            "addr2line": str(_HOST_ARM_BIN / "arm-none-eabi-addr2line"),
+            "build_root": str(BUILD_ROOT),
+            "target_cfg": {b: str(PROJECT_ROOT / c) for b, c in _TARGET_CFG.items()},
+        }))
 
     root = argparse.ArgumentParser(
         prog="board.py",
@@ -870,12 +884,14 @@ def main() -> None:
                           help="Show the Renode window instead of running headless")
 
     # ── sim / gui / magcal ───────────────────────────────────────────────────────
-    # Registered for `--help` listing only; all three are intercepted at the top of
-    # main() so their args pass straight through to the bridge / GUI / fit.
+    # Registered for `--help` listing only; all four are intercepted at the top of
+    # main() so their args pass straight through to the bridge / GUI / fit / bench.
     sub.add_parser("sim", help="Run the JSBSim HIL bridge (args forwarded to it)",
                    add_help=False)
     sub.add_parser("gui", help="Launch the flight GUI (telemetry + command console)")
     sub.add_parser("magcal", help="Fit mag hard/soft-iron calibration from a logged tumble",
+                   add_help=False)
+    sub.add_parser("bench", help="Bench tools for the real board: shell, arm, SWD reads, profile",
                    add_help=False)
 
     args = root.parse_args()

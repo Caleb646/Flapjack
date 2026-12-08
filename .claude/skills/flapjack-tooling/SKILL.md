@@ -12,7 +12,8 @@ Always run it from the **repo root**:
 python Scripts/board.py <command> [options]
 ```
 
-Subcommands: `install`, `build`, `flash`, `gen`, `renode`, `sim`, `gui`. `Scripts/` is on `sys.path`,
+Subcommands: `install`, `build`, `flash`, `gen`, `renode`, `sim`, `gui`, `magcal`, and `bench`
+(real-board tools, covered by the flapjack-bench skill). `Scripts/` is on `sys.path`,
 so its subpackages import as top-level (`proto`, `link`, `sim`, `gui`) — **do not run
 the tool modules directly** (e.g. `python Scripts/sim/bridge.py`); go through `board.py`.
 
