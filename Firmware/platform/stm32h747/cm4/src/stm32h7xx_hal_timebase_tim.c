@@ -22,6 +22,8 @@
 #include "stm32h7xx_hal.h"
 #include "stm32h7xx_hal_tim.h"
 
+#include "platform.h"
+
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
 /* Private macro -------------------------------------------------------------*/
@@ -66,8 +68,8 @@ HAL_StatusTypeDef HAL_InitTick(uint32_t TickPriority)
   /* Get clock configuration */
   HAL_RCC_GetClockConfig(&clkconfig, &pFLatency);
 
-  /* Compute TIM17 clock */
-      uwTimclock = HAL_RCC_GetPCLK2Freq();
+  /* Compute TIM17 clock. Not PCLK2: with APB2 divided, its timers run at 2x PCLK2. */
+  uwTimclock = Platform_GetTimerClockHz(TIM17);
 
   /* Compute the prescaler value to have TIM17 counter clock equal to 1MHz */
   uwPrescalerValue = (uint32_t) ((uwTimclock / 1000000U) - 1U);

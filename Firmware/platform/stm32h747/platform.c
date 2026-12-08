@@ -216,8 +216,12 @@ int SystemClock_Config (void) {
         RCC_OscInitStruct.HSEState = RCC_HSE_OFF;
         RCC_OscInitStruct.OscillatorType &= ~RCC_OSCILLATORTYPE_HSE;
         RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
-        /* PLLRGE must match the PLL input, here 64 MHz / PLLM 5 = 12.8 MHz.
-         * RANGE_2 (4-8 MHz) above is for a 25 MHz HSE. */
+        /* 64 MHz / 4 = 16 MHz in, which PLLRGE must match (RANGE_2 above is for
+         * a 25 MHz HSE), x50 = 800 MHz VCO. P: 400 MHz SYSCLK, the VOS1 limit.
+         * Q: 133 MHz SPI1-3 kernel. */
+        RCC_OscInitStruct.PLL.PLLM   = 4;
+        RCC_OscInitStruct.PLL.PLLN   = 50;
+        RCC_OscInitStruct.PLL.PLLQ   = 6;
         RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
     }
     if (HAL_RCC_OscConfig (&RCC_OscInitStruct) != HAL_OK) {
@@ -234,18 +238,23 @@ int SystemClock_Config (void) {
     RCC_ClkInitStruct.APB3CLKDivider = RCC_APB3_DIV1;
     RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV1;
     RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV1;
+    RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV1;
+    uint32_t flashLatency            = FLASH_LATENCY_0;
 
-    // HSI (64 MHz) drives SYSCLK and HCLK with or without HSE; HSE only feeds PLL1. Without HSE, APB1 and APB2
-    // are divided to 32 MHz. The bus limit does not require it: APB1-4 allow 100 MHz at VOS1 (120 MHz at VOS0),
-    // and with HSE they run at 64 MHz undivided.
+    // With HSE (nucleo) SYSCLK stays on HSI at 64 MHz and HSE only feeds PLL1. Without it (flapjack-v1) the CPU
+    // runs from PLL1P at 400 MHz, and everything else is divided to its VOS1 limit: HCLK (AXI, AHB, the CM4)
+    // 200 MHz, APB1-4 100 MHz. A 200 MHz AXI clock needs 2 flash wait states at VOS1 (RM0399, FLASH_ACR).
     if (HSE_VALUE == 0U) {
+        RCC_ClkInitStruct.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
+        RCC_ClkInitStruct.AHBCLKDivider  = RCC_HCLK_DIV2;
+        RCC_ClkInitStruct.APB3CLKDivider = RCC_APB3_DIV2;
         RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV2;
         RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV2;
+        RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV2;
+        flashLatency                     = FLASH_LATENCY_2;
     }
 
-    RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV1;
-
-    if (HAL_RCC_ClockConfig (&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK) {
+    if (HAL_RCC_ClockConfig (&RCC_ClkInitStruct, flashLatency) != HAL_OK) {
         return -1;
     }
     return 0;
@@ -262,8 +271,9 @@ static int PeriphClock_Config (void) {
         { .PeriphClockSelection = RCC_PERIPHCLK_SPI1, .Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL },
         { .PeriphClockSelection = RCC_PERIPHCLK_SPI2, .Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL },
         { .PeriphClockSelection = RCC_PERIPHCLK_SPI3, .Spi123ClockSelection = RCC_SPI123CLKSOURCE_PLL },
-        { .PeriphClockSelection = RCC_PERIPHCLK_SPI4, .Spi45ClockSelection = RCC_SPI45CLKSOURCE_PCLK2 },
-        { .PeriphClockSelection = RCC_PERIPHCLK_SPI5, .Spi45ClockSelection = RCC_SPI45CLKSOURCE_PCLK2 },
+        /* HSI, not PCLK2: 64 MHz divides to 8 MHz under a 10 MHz part's cap, where 100 MHz only reaches 6.25. */
+        { .PeriphClockSelection = RCC_PERIPHCLK_SPI4, .Spi45ClockSelection = RCC_SPI45CLKSOURCE_HSI },
+        { .PeriphClockSelection = RCC_PERIPHCLK_SPI5, .Spi45ClockSelection = RCC_SPI45CLKSOURCE_HSI },
         { .PeriphClockSelection = RCC_PERIPHCLK_USART1, .Usart16ClockSelection = RCC_USART16CLKSOURCE_D2PCLK2 },
         { .PeriphClockSelection = RCC_PERIPHCLK_USART2, .Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1 },
         { .PeriphClockSelection = RCC_PERIPHCLK_USART3, .Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1 },
@@ -286,14 +296,9 @@ static int PeriphClock_Config (void) {
  */
 static void MicrosecondTimer_Config (void) {
 
-    /* With TIMPRE clear, APB1 timers run at PCLK1 when the APB1 prescaler is 1
-     * and at 2x PCLK1 otherwise (RM0399, kernel clock distribution). */
-    uint32_t const pclk1    = HAL_RCC_GetPCLK1Freq ();
-    uint32_t const timClock = ((RCC->D2CFGR & RCC_D2CFGR_D2PPRE1) == RCC_APB1_DIV1) ? pclk1 : (2U * pclk1);
-
     __HAL_RCC_TIM2_CLK_ENABLE ();
     TIM2->CR1 = 0U;
-    TIM2->PSC = (timClock / 1000000U) - 1U;
+    TIM2->PSC = (Platform_GetTimerClockHz (TIM2) / 1000000U) - 1U;
     TIM2->ARR = 0xFFFFFFFFU;
     TIM2->CNT = 0U;
     TIM2->EGR = TIM_EGR_UG; /* PSC is preloaded; latch it now, not at the first overflow */
@@ -302,6 +307,21 @@ static void MicrosecondTimer_Config (void) {
 
 uint32_t Platform_GetMicroseconds (void) {
     return TIM2->CNT;
+}
+
+/*
+ * With TIMPRE clear, a timer runs at its APB clock when that APB prescaler is 1
+ * and at 2x it otherwise (RM0399, kernel clock distribution). Every TIMx sits on
+ * D2 APB1 or APB2, so the address says which.
+ */
+uint32_t Platform_GetTimerClockHz (void const* pTimer) {
+
+    if ((uintptr_t)pTimer >= D2_APB2PERIPH_BASE) {
+        uint32_t const pclk2 = HAL_RCC_GetPCLK2Freq ();
+        return ((RCC->D2CFGR & RCC_D2CFGR_D2PPRE2) == RCC_APB2_DIV1) ? pclk2 : (2U * pclk2);
+    }
+    uint32_t const pclk1 = HAL_RCC_GetPCLK1Freq ();
+    return ((RCC->D2CFGR & RCC_D2CFGR_D2PPRE1) == RCC_APB1_DIV1) ? pclk1 : (2U * pclk1);
 }
 
 void Platform_NotifyOtherCore (void) {

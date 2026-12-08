@@ -17,7 +17,7 @@
  * TIM3 free-running counter (no slave reset).
  *   CH2 (both edges, direct, DMA) → s_captures[32]: [rise0, fall0, rise1, fall1, ...]
  *
- * Timer clock: 64 MHz.  Per-bit timing (8 samples × 53 ticks = 424 ticks/bit):
+ * Timer clock: 64 MHz on the nucleo.  Per-bit timing (8 samples × 53 ticks = 424 ticks/bit):
  *   Bit period  ≈ 424 ticks  (inter-rising-edge time)
  *   '1' high    = 6 × 53 = 318 ticks
  *   '0' high    = 3 × 53 = 159 ticks
@@ -143,7 +143,8 @@ void test_hil_dshot_bit_period (void) {
     SendAndCapture (THROTTLE_ALL_ZEROS, captures);
 
     for (uint32_t i = 0; i < 16U; ++i) {
-        expectedDiffs[i] = 160U;
+        /* TIM3 shares TIM6's APB1 clock, so a '0' is 3 pacer periods of its ticks too. */
+        expectedDiffs[i] = DSHOT_SAMPLES_FOR_0 * (TIM6->ARR + 1U);
         actualDiffs[i]   = captures[i * 2U + 1U] - captures[i * 2U];
     }
     // LOG_INFO (
@@ -201,7 +202,7 @@ void test_hil_dshot_bit_period (void) {
     // captures[30],
     // captures[31]
     // );
-    TEST_ASSERT_UINT_ARRAY_WITHIN (5, expectedDiffs, actualDiffs, 16);
+    TEST_ASSERT_UINT_ARRAY_WITHIN ((TIM6->ARR + 1U) / 10U, expectedDiffs, actualDiffs, 16);
 }
 
 // void test_hil_dshot_bit0_pulse_width (void) {

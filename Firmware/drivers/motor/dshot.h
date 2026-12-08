@@ -28,9 +28,9 @@
 #define DSHOT_TICKS_FOR_1 320U  /* 75% high */
 #define DSHOT_TICKS_FOR_0 160U  /* 37.5% high */
 
-/* Constants for the TIM6-paced DMA writes to GPIO BSRR: 8 samples per bit, TIM6 ARR = 52 */
-#define DSHOT_PACER_ARR       52U   /* 53 ticks/sample at 64 MHz → 828 ns */
+/* Constants for the TIM6-paced DMA writes to GPIO BSRR: 8 samples per bit */
 #define DSHOT_SAMPLES_PER_BIT 8U
+#define DSHOT_SAMPLE_HZ       (150000U * DSHOT_SAMPLES_PER_BIT) /* DShot150 */
 #define DSHOT_SAMPLES_FOR_1   6U    /* 6/8 = 75% */
 #define DSHOT_SAMPLES_FOR_0   3U    /* 3/8 = 37.5% */
 #define DSHOT_BUFFER_SIZE     144U  /* 8 × 18 (16 data + 2 reset) */

@@ -63,6 +63,9 @@ bool Platform_TakePowerOnReset(void);
  * ~71.6 min, so take differences, never compare absolute values. */
 uint32_t Platform_GetMicroseconds(void);
 
+/* Kernel clock of a TIMx instance (TIM_TypeDef*), from the live clock tree. */
+uint32_t Platform_GetTimerClockHz(void const* pTimer);
+
 /* Raises the other core's SEV interrupt. Write the mailbox before calling. */
 void Platform_NotifyOtherCore(void);
 

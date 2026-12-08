@@ -108,7 +108,7 @@ eSTATUS_t ServoDrv_Init (ServoDriver_t* pOutDriver) {
          */
         if (!pTimerHandle->Instance) {
             pTimerHandle->Instance               = pHardware->pTimerInstance;
-            pTimerHandle->Init.Prescaler         = 64 - 1;
+            pTimerHandle->Init.Prescaler         = (Platform_GetTimerClockHz (pHardware->pTimerInstance) / 1000000U) - 1U;
             pTimerHandle->Init.CounterMode       = TIM_COUNTERMODE_UP;
             pTimerHandle->Init.Period            = 20000 - 1; // 20 ms period or 50 Hz
             pTimerHandle->Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;

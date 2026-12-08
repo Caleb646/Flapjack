@@ -69,12 +69,12 @@ eSTATUS_t DShotBB_Init (void) {
         GPIO_SetLow (motorPin.pPort, motorPin.pin);
     }
 
-    /* TIM6 paces the samples: ARR = 52 gives 53 ticks per sample at 64 MHz. */
+    /* TIM6 paces the samples, to the nearest tick: 53 (828 ns) at 64 MHz, 167 (835 ns) at 200 MHz. */
     __HAL_RCC_TIM6_CLK_ENABLE ();
     p->tim6Handle.Instance               = TIM6;
     p->tim6Handle.Init.Prescaler         = 0;
     p->tim6Handle.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    p->tim6Handle.Init.Period            = DSHOT_PACER_ARR;
+    p->tim6Handle.Init.Period            = ((Platform_GetTimerClockHz (TIM6) + (DSHOT_SAMPLE_HZ / 2U)) / DSHOT_SAMPLE_HZ) - 1U;
     p->tim6Handle.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
     if (HAL_TIM_Base_Init (&p->tim6Handle) != HAL_OK) {
         LOG_ERROR ("Failed to initialize DShot pacer timer");

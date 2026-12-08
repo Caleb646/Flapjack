@@ -128,9 +128,9 @@ SPI_DEF_IRQ_HANDLER (5)
 /*
  * Returns the fastest prescaler that keeps SCK at or under the bus's cap,
  * worked out from the kernel clock the RCC actually feeds the bus. That clock
- * is not SYSCLK. SPI1-3 run from pll1_q and SPI4/5 from PCLK2
- * (PeriphClock_Config in platform.c), and both change whenever the clock tree
- * does.
+ * is not SYSCLK. SPI1-3 run from pll1_q and SPI4/5 from HSI
+ * (PeriphClock_Config in platform.c), and pll1_q changes whenever the clock
+ * tree does.
  */
 static uint32_t Spi_Prescaler (SpiBus_t const* pBus) {
 

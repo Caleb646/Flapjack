@@ -327,9 +327,7 @@ STATIC float Nav_AccelResidualDeg (float accelUp, Vec3f const* pAccel) {
 
     /*
      * A polynomial arccos rather than libm's acosf, because this runs once per
-     * IMU sample at 800 Hz on a 64 MHz core (SystemClock_Config in
-     * platform/stm32h747/platform.c: SYSCLK is HSI and the configured PLL is
-     * never selected for it). Betaflight makes the same trade
+     * IMU sample at 800 Hz. Betaflight makes the same trade
      * for the same reason, and this is its acos_approx (common/maths.c). The
      * maximum error is 3.9e-3 deg, for one sqrtf and three multiply-adds.
      *
