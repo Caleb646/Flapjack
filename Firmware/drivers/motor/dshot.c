@@ -110,24 +110,27 @@ eSTATUS_t DShotBB_Write (uint16_t motorVals[BRD_MOTOR_COUNT]) {
 
     DShotBB_t* p = &g_DShotBB;
 
-    /* One set mask and one clear mask cover every motor pin. This assumes all
-     * the motor pins are on the same GPIO port. */
-    uint32_t set_mask = 0U;
+    /* Every sample word goes to one BSRR, which assumes all the motor pins are
+     * on the same GPIO port. */
     uint32_t clr_mask = 0U;
     for (uint8_t m = 0; m < BRD_MOTOR_COUNT; ++m) {
-        set_mask |= p->hardware.motorPins[m].pin;
         clr_mask |= (p->hardware.motorPins[m].pin << 16U);
     }
 
     memset (p->buffer, 0, sizeof (p->buffer));
 
     for (uint8_t m = 0; m < BRD_MOTOR_COUNT; ++m) {
+        /* Only this motor's own pin. With a mask of every pin, each pin carried
+         * the OR of all the packets, which fails the checksum whenever the
+         * throttles differ. All-zero arm frames survive that, so the ESCs still
+         * armed and then ignored every throttle frame. */
+        uint32_t pin    = p->hardware.motorPins[m].pin;
         uint16_t packet = DShotPreparePacket (motorVals[m]);
         for (uint8_t bit = 0; bit < DSHOT_FRAME_SIZE; ++bit) {
             uint8_t hi    = (packet & 0x8000U) ? DSHOT_SAMPLES_FOR_1 : DSHOT_SAMPLES_FOR_0;
             uint32_t base = (uint32_t)bit * DSHOT_SAMPLES_PER_BIT;
             for (uint8_t s = 0; s < DSHOT_SAMPLES_PER_BIT; ++s) {
-                p->buffer[base + s] |= (s < hi) ? set_mask : clr_mask;
+                p->buffer[base + s] |= (s < hi) ? pin : (pin << 16U);
             }
             packet <<= 1U;
         }
