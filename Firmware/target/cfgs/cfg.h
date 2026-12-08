@@ -99,6 +99,21 @@
 #define CFG_FLIGHT_CAPTURE_SAMPLES           0U
 
 /*
+ * Frames in the IMU FIFO capture, for a vibration spectrum above the 400 Hz an
+ * 800 Hz loop can see. Non-zero runs accel and gyro at 3.2 kHz into the BMI323's
+ * FIFO, drained in batches of 4 on its watermark interrupt, so Imu_Task still
+ * wakes at 800 Hz. The average of each batch is the one sample it publishes, and
+ * every raw frame goes into a RAM ring that `board.py bench imu-capture` (or
+ * `bench arm --imu-capture`) freezes and reads over SWD. 0 compiles it out.
+ *
+ * The average stands in for the filter the part applies at an 800 Hz ODR, so
+ * the rate loop sees much the same signal, but this is still a diagnostic
+ * build. A frame is 12 bytes: 12800 (4 s, 150 KB) fits beside a
+ * CFG_FLIGHT_CAPTURE_SAMPLES of 4096, not beside 6400.
+ */
+#define CFG_IMU_FIFO_CAPTURE_SAMPLES         0U
+
+/*
  * Madgwick beta, expressed as the gyro measurement error it is derived from:
  * beta = sqrt(3/4) * DEG2RAD(this). Beta is the rate at which the ACCELEROMETER
  * is allowed to drag the estimate. It is not a noise figure. It says how much

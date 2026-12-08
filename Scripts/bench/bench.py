@@ -2,13 +2,14 @@
 
     board.py bench log      [--seconds N] [--grep RE] [--out FILE]
     board.py bench shell    status | disarm | crash-report | set-pid AXIS GAIN VALUE
-    board.py bench arm      [--hold S] [--wait S] [--no-bias-check]
+    board.py bench arm      [--hold S] [--wait S] [--no-bias-check] [--imu-capture FILE.csv]
     board.py bench peek     SYMBOL[+OFF] [--count N] [--type u32|i32|f32] [--samples K]
     board.py bench dump     SYMBOL[+OFF] LENGTH FILE
     board.py bench poke     SYMBOL[+OFF] VALUE
     board.py bench profile  [--samples N]
     board.py bench gyro-bias [--samples N]
     board.py bench capture  FILE.csv
+    board.py bench imu-capture FILE.csv
 
 The SWD commands attach without halting or resetting the CM7 (profile halts briefly per
 sample). Symbols resolve against the ELF that `board.py flash` last wrote, recorded in
@@ -49,6 +50,18 @@ CAPTURE_SAMPLE_FMT = "<I3f3f3ff2f2H"
 CAPTURE_FIELDS = ["t_us", "gyro_x_dps", "gyro_y_dps", "gyro_z_dps",
                   "sp_x_dps", "sp_y_dps", "sp_z_dps", "pid_x", "pid_y", "pid_z",
                   "thrust", "motor1", "motor2", "servo1_us", "servo2_us"]
+
+# ImuCapture_t in drivers/imu/bmi323.c (CFG_IMU_FIFO_CAPTURE_SAMPLES): change the two together.
+# A header of frozen, written, capacity, usFirst, firstBatchFrames, usLast, overflows (u32),
+# gyroDpsPerLsb, accelMs2PerLsb (f32), then a ring of raw FIFO frames: accel x,y,z then gyro
+# x,y,z as int16, in the die frame with the part's own accel sign (a - g).
+IMU_CAPTURE_HEADER = "<7I2f"
+IMU_CAPTURE_FRAME = "<6h"
+IMU_CAPTURE_WRITTEN_OFFSET = 4
+IMU_CAPTURE_CAPACITY_OFFSET = 8
+IMU_CAPTURE_NOMINAL_HZ = 3200.0
+IMU_CAPTURE_FIELDS = ["t_s", "accel_x_ms2", "accel_y_ms2", "accel_z_ms2",
+                      "gyro_x_dps", "gyro_y_dps", "gyro_z_dps"]
 
 
 class Board:
@@ -227,9 +240,60 @@ def cmd_shell(a):
         u.close()
 
 
+def imu_capture_base(b):
+    try:
+        return b.symbol("g_ImuCapture")
+    except SystemExit:
+        sys.exit(f"No g_ImuCapture in {b.elf}: build with CFG_IMU_FIFO_CAPTURE_SAMPLES > 0.")
+
+
+def imu_capture_save(b, base, path):
+    """Freezes the ring, saves it as CSV, then clears it so it records again."""
+    hdr = struct.calcsize(IMU_CAPTURE_HEADER)
+    fsz = struct.calcsize(IMU_CAPTURE_FRAME)
+    cap = b.read_words(base + IMU_CAPTURE_CAPACITY_OFFSET, 1)[0][0]
+    with tempfile.TemporaryDirectory() as d:
+        raw = Path(d) / "imu.bin"
+        b.openocd(f"mww {base:#x} 1\nsleep 5\n"
+                  f"dump_image {raw.as_posix()} {base:#x} {hdr + cap * fsz:#x}\n"
+                  f"mww {base + IMU_CAPTURE_WRITTEN_OFFSET:#x} 0\nmww {base:#x} 0")
+        data = raw.read_bytes()
+    (_, written, cap, us_first, first_frames, us_last, overflows,
+     gyro_lsb, accel_lsb) = struct.unpack_from(IMU_CAPTURE_HEADER, data)
+    frames = list(struct.iter_unpack(IMU_CAPTURE_FRAME, data[hdr:hdr + cap * fsz]))
+    if written == 0:
+        sys.exit("The IMU capture is empty.")
+    if written > cap:
+        start = written % cap
+        frames = frames[start:] + frames[:start]
+    else:
+        frames = frames[:written]
+    span_s = ((us_last - us_first) & 0xFFFFFFFF) / 1e6
+    rate = ((written - first_frames) / span_s if span_s > 0 and written > first_frames
+            else IMU_CAPTURE_NOMINAL_HZ)
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(IMU_CAPTURE_FIELDS)
+        for i, fr in enumerate(frames):
+            w.writerow([f"{i / rate:.6f}"] + [f"{v * accel_lsb:.5f}" for v in fr[:3]]
+                       + [f"{v * gyro_lsb:.5f}" for v in fr[3:]])
+    clipped_a = sum(1 for fr in frames if any(v in (32767, -32768) for v in fr[:3]))
+    clipped_g = sum(1 for fr in frames if any(v in (32767, -32768) for v in fr[3:]))
+    print(f"{len(frames)} frames at {rate:.1f} Hz ({len(frames) / rate:.2f} s) -> {path}")
+    print(f"clipped frames: accel {clipped_a}, gyro {clipped_g}; FIFO overflows: {overflows}")
+
+
+def cmd_imu_capture(a):
+    b = Board(a.tools, a)
+    imu_capture_save(b, imu_capture_base(b), a.file)
+
+
 def cmd_arm(a):
+    board = Board(a.tools, a) if (a.imu_capture or not a.no_bias_check) else None
+    imu_base = imu_capture_base(board) if a.imu_capture else None
+    froze = False
     if not a.no_bias_check:
-        bias = gyro_bias(Board(a.tools, a), 20)
+        bias = gyro_bias(board, 20)
         print("gyro bias dps: " + " ".join(f"{b:+.3f}" for b in bias))
         if max(abs(b) for b in bias) > GYRO_BIAS_LIMIT_DPS:
             sys.exit(f"Refusing to arm: gyro bias over {GYRO_BIAS_LIMIT_DPS} deg/s. Keep the "
@@ -254,6 +318,10 @@ def cmd_arm(a):
         for fn, msg in u.events(a.hold if armed else 0):
             if fn in ("Heartbeat_Task", "Mission_Update") or "ERROR" in msg:
                 print(f"{fn}: {msg}", flush=True)
+        if armed and imu_base is not None:
+            # Frozen before the disarm, so the ring ends on armed data.
+            board.openocd(f"mww {imu_base:#x} 1")
+            froze = True
     except KeyboardInterrupt:
         print("Interrupted.")
     finally:
@@ -271,6 +339,8 @@ def cmd_arm(a):
         if armed and not disarmed:
             print("WARNING: no disarm acknowledgement. Check the board NOW.", file=sys.stderr)
             result = 2
+    if froze and result != 2:
+        imu_capture_save(board, imu_base, a.imu_capture)
     return result
 
 
@@ -392,6 +462,8 @@ def main(argv, tools):
     p.add_argument("--no-bias-check", action="store_true",
                    help="skip the SWD gyro-bias check that runs before arming")
     p.add_argument("--out", help="also save the raw stream here")
+    p.add_argument("--imu-capture", metavar="FILE",
+                   help="freeze the IMU FIFO capture before the disarm and save it here")
     p.set_defaults(fn=cmd_arm)
 
     p = sub.add_parser("peek", help="read words from a symbol on the running CM7")
@@ -424,6 +496,11 @@ def main(argv, tools):
     p = sub.add_parser("capture", help="read the flight capture (CFG_FLIGHT_CAPTURE_SAMPLES) to CSV")
     p.add_argument("file")
     p.set_defaults(fn=cmd_capture)
+
+    p = sub.add_parser("imu-capture",
+                       help="read the 3.2 kHz IMU FIFO ring (CFG_IMU_FIFO_CAPTURE_SAMPLES) to CSV")
+    p.add_argument("file")
+    p.set_defaults(fn=cmd_imu_capture)
 
     a = ap.parse_args(argv)
     a.tools = tools

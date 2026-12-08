@@ -26,6 +26,31 @@
 #define BUF_TO_U16(BUF)        ((uint16_t)(((uint32_t)(BUF)[1] << 8U) | (uint16_t)(BUF)[0]))
 #define UNUSED_FN_DECL         __attribute__ ((unused))
 
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+#define IMU_FIFO_BATCH          4U     /* frames per watermark: 3.2 kHz / 4 = 800 Hz */
+#define IMU_FIFO_FRAME_WORDS    6U     /* headerless: accel x, y, z, then gyro x, y, z */
+#define IMU_FIFO_MAX_FRAMES     64U    /* per burst; anything left waits for the next read */
+#define IMU_FIFO_CAPACITY_WORDS 1024U
+
+/* bench.py reads this by layout (IMU_CAPTURE_*): change the two together. */
+typedef struct {
+    uint32_t frozen;            /* bench sets it over SWD to stop writes before a read */
+    uint32_t written;           /* frames since bench last cleared it; the slot is written % capacity */
+    uint32_t capacity;
+    uint32_t usFirst;           /* when the first batch after a clear was read */
+    uint32_t firstBatchFrames;
+    uint32_t usLast;            /* when the latest batch was read */
+    uint32_t overflows;         /* reads that found the FIFO full, so frames were lost */
+    float    gyroDpsPerLsb;
+    float    accelMs2PerLsb;
+    int16_t  frames[CFG_IMU_FIFO_CAPTURE_SAMPLES][IMU_FIFO_FRAME_WORDS];
+} ImuCapture_t;
+STATIC_ASSERT (offsetof (ImuCapture_t, frames) == 36U, "bench.py's IMU capture header is 36 bytes");
+
+/* Not static: only SWD reads it, so a static would have its writes optimised away. */
+ImuCapture_t g_ImuCapture;
+#endif
+
 #define CALIB_IS_ONGOING(FEAT_REG) \
     ((FEAT_REG).feat_1.sc_st_complete == eBMI3_FEAT_CALIB_ONGOING && (FEAT_REG).feat_1.state == eBMI3_FEAT_STATE_CALIB_ONGOING)
 
@@ -234,6 +259,9 @@ static eSTATUS_t IMUGetConf_ (vIMU_t* pIMU, IMUAccConf* pAConf, IMUGyroConf* pGC
 static eSTATUS_t IMUSetConf_ (vIMU_t* pIMU, IMUAccConf const* pAConf, IMUGyroConf const* pGConf, uint8_t altConfFlag);
 static eSTATUS_t IMUCalibrate (vIMU_t* pIMU, uint8_t calibSelection, uint8_t applyCorrection);
 static eSTATUS_t IMUSetupInterrupts (vIMU_t* pIMU);
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+static eSTATUS_t IMUSetupFifo (vIMU_t* pIMU);
+#endif
 // static eSTATUS_t IMUEnableInterrupts (vIMU_t* pIMU);
 static eSTATUS_t IMUDisableInterrupts (vIMU_t* pIMU);
 static eSTATUS_t
@@ -762,6 +790,14 @@ STATIC eSTATUS_t IMUSetupInterrupts (vIMU_t* pIMU) {
     /* Map all enabled interrupts to pin INT1 */
     uint8_t enable   = BMI3_INT1;
     uint8_t disable  = BMI3_INT_NONE;
+    /* In FIFO mode the watermark wakes the task instead of each data-ready. */
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+    uint8_t const drdy   = disable;
+    uint8_t const fifoWm = enable;
+#else
+    uint8_t const drdy   = enable;
+    uint8_t const fifoWm = disable;
+#endif
     eSTATUS_t status = IMUReadReg (pIMU, BMI3_REG_INT_MAP1, pRegData, 4);
 
     if (status == eSTATUS_SUCCESS) {
@@ -784,13 +820,13 @@ STATIC eSTATUS_t IMUSetupInterrupts (vIMU_t* pIMU) {
         pRegData[2] = BMI3_SET_BIT_POS0 (pRegData[2], BMI3_TAP_OUT, disable);
         pRegData[2] = BMI3_SET_BITS (pRegData[2], BMI3_I3C_OUT, disable);
         pRegData[2] = BMI3_SET_BITS (pRegData[2], BMI3_ERR_STATUS, disable);
-        pRegData[2] = BMI3_SET_BITS (pRegData[2], BMI3_TEMP_DRDY_INT, enable);
+        pRegData[2] = BMI3_SET_BITS (pRegData[2], BMI3_TEMP_DRDY_INT, drdy);
         // NOLINTEND(*)
         temp = (uint16_t)(pRegData[3]) << 8U;
         // NOLINTBEGIN(*)
-        temp = BMI3_SET_BITS (temp, BMI3_GYR_DRDY_INT, enable);
-        temp = BMI3_SET_BITS (temp, BMI3_ACC_DRDY_INT, enable);
-        temp = BMI3_SET_BITS (temp, BMI3_FIFO_WATERMARK_INT, disable);
+        temp = BMI3_SET_BITS (temp, BMI3_GYR_DRDY_INT, drdy);
+        temp = BMI3_SET_BITS (temp, BMI3_ACC_DRDY_INT, drdy);
+        temp = BMI3_SET_BITS (temp, BMI3_FIFO_WATERMARK_INT, fifoWm);
         temp = BMI3_SET_BITS (temp, BMI3_FIFO_FULL_INT, disable);
         // NOLINTEND(*)
         pRegData[3] = (uint8_t)(temp >> 8U);
@@ -799,6 +835,34 @@ STATIC eSTATUS_t IMUSetupInterrupts (vIMU_t* pIMU) {
     }
     return status;
 }
+
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+/* Overwrites the oldest frames when full (stop_on_full clear), so a late read
+ * still ends on the newest sample. */
+STATIC eSTATUS_t IMUSetupFifo (vIMU_t* pIMU) {
+
+    uint8_t pWatermark[2] = { (uint8_t)(IMU_FIFO_BATCH * IMU_FIFO_FRAME_WORDS), 0U };
+    uint8_t pConf[2]      = { 0U, (uint8_t)((BMI3_FIFO_ACC_EN | BMI3_FIFO_GYR_EN) >> 8U) };
+    uint8_t pFlush[2]     = { (uint8_t)BMI3_FIFO_FLUSH_MASK, 0U };
+
+    eSTATUS_t status = IMUWriteReg (pIMU, BMI3_REG_FIFO_WATERMARK, pWatermark, 2U);
+    if (STATUS_OK (status)) {
+        status = IMUWriteReg (pIMU, BMI3_REG_FIFO_CONF, pConf, 2U);
+    }
+    if (STATUS_OK (status)) {
+        status = IMUWriteReg (pIMU, BMI3_REG_FIFO_CTRL, pFlush, 2U);
+    }
+
+    Vec3f accelPerLsb;
+    Vec3f gyroPerLsb;
+    (void)IMUConvertRaw (pIMU->aconf.range, (Vec3i){ 1, 1, 1 }, pIMU->gconf.range, (Vec3i){ 1, 1, 1 },
+                         &accelPerLsb, &gyroPerLsb);
+    g_ImuCapture.capacity       = CFG_IMU_FIFO_CAPTURE_SAMPLES;
+    g_ImuCapture.gyroDpsPerLsb  = gyroPerLsb.x;
+    g_ImuCapture.accelMs2PerLsb = accelPerLsb.x;
+    return status;
+}
+#endif
 
 STATIC eSTATUS_t IMUEnableInterrupts (vIMU_t* pIMU) {
 
@@ -993,6 +1057,13 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
     }
 #endif
 
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+    /* Last, so the self-calibration's frames are flushed rather than read. */
+    status = IMUSetupFifo (pIMU);
+    GOTO_IF (STATUS_FAIL (status), error, "Failed to set up the imu fifo");
+    LOG_WARN ("IMU FIFO capture build: 3.2 kHz in batches of %u", (unsigned int)IMU_FIFO_BATCH);
+#endif
+
     pIMU->isInitialized = true;
     return eSTATUS_SUCCESS;
 error:
@@ -1034,6 +1105,7 @@ STATIC UNUSED_FN_DECL bool IMUUpdatefromINT (vIMU_t* pIMU) {
     return eSTATUS_SUCCESS;
 }
 
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES == 0
 /* Three little-endian 16-bit axis words, as the data registers lay them out. */
 static Vec3i IMUDecodeVec3i (uint8_t const* pBuf) {
 
@@ -1087,6 +1159,84 @@ STATIC bool IMUUpdatefromPolling (vIMU_t* pIMU) {
 
     return true;
 }
+#endif
+
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+/*
+ * Drains whole frames from the FIFO, copies each into g_ImuCapture, and leaves
+ * their average in rawAccel/rawGyro, so one Read returns one sample per batch.
+ * Returns false only on a bus error. An empty FIFO leaves the *DataUpdated
+ * flags clear, and the caller counts a miss as it does for the polled path.
+ */
+STATIC bool IMUUpdateFromFifo (vIMU_t* pIMU) {
+
+    static uint8_t pRx[(IMU_FIFO_MAX_FRAMES * IMU_FIFO_FRAME_WORDS * 2U) + 1U];
+
+    uint8_t pLevel[2] = { 0U };
+    eSTATUS_t status  = IMUReadReg (pIMU, BMI3_REG_FIFO_FILL_LEVEL, pLevel, 2U);
+    RETURN_IF (STATUS_FAIL (status), false, "Failed to read the imu fifo fill level");
+
+    uint32_t const words = BUF_TO_U16 (pLevel) & BMI3_FIFO_FILL_LEVEL_MASK;
+    if (words + IMU_FIFO_FRAME_WORDS > IMU_FIFO_CAPACITY_WORDS) {
+        g_ImuCapture.overflows++;
+    }
+    uint32_t frames = words / IMU_FIFO_FRAME_WORDS;
+    if (frames > IMU_FIFO_MAX_FRAMES) {
+        frames = IMU_FIFO_MAX_FRAMES;
+    }
+    if (frames == 0U) {
+        return true;
+    }
+
+    /* Whole frames only: a partly read frame is sent again on the next read. */
+    uint16_t const nBytes = (uint16_t)(frames * IMU_FIFO_FRAME_WORDS * 2U);
+    status = SpiDev_ReadRegister (&pIMU->spiDev, BMI3_REG_FIFO_DATA, pRx, (uint16_t)(nBytes + pIMU->nBusDummyBytes));
+    RETURN_IF (STATUS_FAIL (status), false, "Failed to read the imu fifo");
+    uint8_t const* pData = &pRx[pIMU->nBusDummyBytes];
+
+    ImuCapture_t* pCap  = &g_ImuCapture;
+    uint32_t const usNow = GetMicroseconds ();
+    bool const firstBatch = (pCap->written == 0U);
+    int32_t sum[IMU_FIFO_FRAME_WORDS] = { 0 };
+    uint32_t nValid = 0U;
+    for (uint32_t f = 0; f < frames; ++f) {
+        int16_t w[IMU_FIFO_FRAME_WORDS];
+        for (uint32_t k = 0; k < IMU_FIFO_FRAME_WORDS; ++k) {
+            w[k] = (int16_t)BUF_TO_U16 (&pData[((f * IMU_FIFO_FRAME_WORDS) + k) * 2U]);
+        }
+        if ((uint16_t)w[0] == BMI3_FIFO_ACCEL_DUMMY_FRAME || (uint16_t)w[3] == BMI3_FIFO_GYRO_DUMMY_FRAME) {
+            continue;
+        }
+        for (uint32_t k = 0; k < IMU_FIFO_FRAME_WORDS; ++k) {
+            sum[k] += w[k];
+        }
+        ++nValid;
+        if (!pCap->frozen) {
+            memcpy (pCap->frames[pCap->written % CFG_IMU_FIFO_CAPTURE_SAMPLES], w, sizeof (w));
+            pCap->written++;
+        }
+    }
+    if (!pCap->frozen && firstBatch) {
+        pCap->usFirst          = usNow;
+        pCap->firstBatchFrames = pCap->written;
+    }
+    if (!pCap->frozen) {
+        pCap->usLast = usNow;
+    }
+    if (nValid == 0U) {
+        return true;
+    }
+
+    int32_t const n            = (int32_t)nValid;
+    pIMU->rawAccel             = (Vec3i){ sum[0] / n, sum[1] / n, sum[2] / n };
+    pIMU->rawGyro              = (Vec3i){ sum[3] / n, sum[4] / n, sum[5] / n };
+    pIMU->accelDataUpdated     = true;
+    pIMU->gyroDataUpdated      = true;
+    pIMU->msLastAccUpdateTime  = GetMilliseconds ();
+    pIMU->msLastGyroUpdateTime = pIMU->msLastAccUpdateTime;
+    return true;
+}
+#endif
 
 static eSTATUS_t IMUUpdate_ (vIMU_t* pIMU, bool forcePolling, Vec3f* pOutputAccel, Vec3f* pOutputGyro) {
 
@@ -1095,10 +1245,17 @@ static eSTATUS_t IMUUpdate_ (vIMU_t* pIMU, bool forcePolling, Vec3f* pOutputAcce
     RETURN_IF_NULL (pOutputGyro, (eSTATUS_t)eIMU_NULL_PTR, "output gyro pointer is NULL");
 
     eSTATUS_t status = eSTATUS_SUCCESS;
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+    FJ_UNUSED (forcePolling);
+    if (IMUUpdateFromFifo (pIMU) == false) {
+        return eSTATUS_FAILURE;
+    }
+#else
     bool usePolling  = pIMU->usingEXTIInterrupt == false || forcePolling == true;
     if (usePolling == true && IMUUpdatefromPolling (pIMU) == false) {
         return eSTATUS_FAILURE;
     }
+#endif
 
     if (pIMU->gyroDataUpdated && pIMU->accelDataUpdated) {
         status =
@@ -1278,6 +1435,10 @@ eSTATUS_t ImuDrv_Init (ImuDriver_t* pOutDriver) {
     conf.gconf.avg     = eIMU_GYRO_AVG_16;
     conf.gconf.mode    = eIMU_GYRO_MODE_HIGH_PERF;
     conf.signal        = pOutDriver->cfg.signal;
+#if CFG_IMU_FIFO_CAPTURE_SAMPLES > 0
+    conf.aconf.odr     = BMI3_ACC_ODR_3200HZ;
+    conf.gconf.odr     = BMI3_GYR_ODR_3200HZ;
+#endif
 
     return IMU_Init_ (conf, (Bmi323_t*)pOutDriver->ctx);
 }
