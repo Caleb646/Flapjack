@@ -349,8 +349,16 @@
  * ~2x margin. That matters because the loop rate follows the IMU and is not
  * fixed. YAW D is left alone: its Kd*G is ~0.007, nowhere near the boundary.
  *
- * Measured with these values (20 deg/s disturbance, no overshoot, identical at
- * 100/200/400 Hz): roll settles in 0.67 s, yaw 0.12 s, pitch 1.47 s.
+ * ROLL/PITCH D are then halved again, from the bench. On the real airframe the
+ * SIL value sustained a 47 Hz oscillation: a lightly damped structural mode
+ * that the rigid FDM cannot have, which the 60 Hz D-term filter barely
+ * attenuates. Roll gyro noise went from 0.3 to 8 deg/s rms and the roll output
+ * swung -0.4..+0.6 at 47 Hz. 3/4 of that value was quiet and 1/2 is used, for
+ * margin, because the mode will move once the vehicle is off the bench.
+ *
+ * Measured at the SIL value, before that halving (20 deg/s disturbance, no
+ * overshoot, identical at 100/200/400 Hz): roll settles in 0.67 s, yaw 0.12 s,
+ * pitch 1.47 s.
  *
  * Pitch is the slow axis because its plant gain is ~2.8x lower than roll's.
  * Raising its P would even that out, but pitch authority depends entirely on
@@ -371,10 +379,10 @@
 #define CFG_PID_MIN_VALUE                    (-CFG_PID_MAX_VALUE)
 #define CFG_PID_ROLL_P                       0.00111111F
 #define CFG_PID_ROLL_I                       0.00166667F
-#define CFG_PID_ROLL_D                       0.0000277778F
+#define CFG_PID_ROLL_D                       0.0000138889F
 #define CFG_PID_PITCH_P                      0.00111111F
 #define CFG_PID_PITCH_I                      0.00166667F
-#define CFG_PID_PITCH_D                      0.0000277778F
+#define CFG_PID_PITCH_D                      0.0000138889F
 #define CFG_PID_YAW_P                        0.00166667F
 #define CFG_PID_YAW_I                        0.00027778F
 #define CFG_PID_YAW_D                        0.00000083F
