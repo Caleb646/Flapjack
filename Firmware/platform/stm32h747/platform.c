@@ -29,6 +29,11 @@ int Platform_Init(void) {
     // NOTE: disable mpu for now
     // MPU_Config();
 
+    /* The H7 has no flash accelerator on the CM7's AXI path, so without the
+     * I-cache every fetch waits on flash. D-cache stays off: DMA buffers such as
+     * g_DShotBB are not in non-cacheable memory. */
+    SCB_EnableICache ();
+
     int32_t timeout = 0xFFFF;
     while((__HAL_RCC_GET_FLAG(RCC_FLAG_D2CKRDY) != RESET) && (timeout-- > 0));
     if ( timeout < 0 ) {
