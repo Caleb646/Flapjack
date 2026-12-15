@@ -86,7 +86,8 @@ Prices are JLCPCB live prices from 2026-12-14. Recheck stock on every Extended l
 | TPS62912RPUR | 3.3 V buck | C3198056 | $1.90 | 13,640 |
 | TPS2116, TPS2553, USBLC6 | Power mux, port switch, USB ESD | as V3 | $1.07 total | in stock |
 | T521V107M016ATE050 | 5 V hold-up | C212713 | $1.29 | in stock |
-| USB-C, 2.2 µH inductor | To choose | — | about $1.60 total | — |
+| USB4105-GF-A-120 | USB-C receptacle | C5184243 | $1.06 | 6,448 |
+| 2.2 µH inductor | 3.3 V buck | To choose | about $0.60 | — |
 
 Estimated parts cost is about $29 per board. The BOM is about 36 part types and 5 leadless parts per
 board that need X-ray: BMI323, BMP581, IST8310, TPS62912 and Y1.
@@ -134,11 +135,15 @@ target for V4 and do not build V3 first.
 **Decided 2026-12-14:**
 - **Log flash:** W25Q128JV NOR (16 MB). The W25N01GV NAND is dropped.
 - **Assembly:** order 5 PCBs and have JLCPCB assemble 2.
+- **USB-C:** GCT `USB4105-GF-A-120` (C5184243). It is the V3 USB4105 with 1.20 mm shell pegs, the
+  longest of GCT's 0.60, 0.95 and 1.20 mm options and the best fit for a 1.6 mm board. Pads and
+  holes are unchanged, so the V3 symbol and the
+  `USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal` footprint carry over. Confirm the peg
+  length in GCT's drawing before ordering. USB4105-GF-A itself had 8 in stock, below its minimum order.
 
 **Still needed:**
 1. **Debug connector:** match the bench STLINK-V3 model. A 2×7 1.27 mm STDC14 header carries SWD,
    `SWO`, `NRST` and the virtual COM port in one cable; a Tag-Connect footprint costs nothing to fit.
-2. **USB-C part:** pick a 16-pin USB-C receptacle JLCPCB has in stock. USB4105-GF-A had 6, below its minimum order.
 
 ## Open items
 
