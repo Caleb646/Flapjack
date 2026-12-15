@@ -85,11 +85,13 @@ Item numbers are stable. Tick items off rather than renumbering.
   - PB1 functions;
   - SW2 and SW3: BOOT0, RESET;
   - D1–D6 functions: power, heartbeat, fault.
-- [ ] **5. J5's pin-1 mark is inadequate.**
+- [x] **5. J5's pin-1 mark is inadequate.** *Fixed 2026-12-15 by item 4.*
   - It is a 0.35 mm square at (144.3, 101.65), between J5 pad 1 and C38, so it reads as belonging to C38.
   - The header is unshrouded, so the debug ribbon can go on backwards.
   - Fix: a clear "1" or a triangle.
-  - Item 4 added a 1.0 mm "1" at (143.9, 100.2), left of pad 1. The old square is still there.
+  - Item 4 added a 1.0 mm "1" at (143.9, 100.2), level with pad 1 and outside the courtyard, so pin 1 is unambiguous.
+  - The old 0.35 mm square is kept. It sits beside pin 1, and C38 is a non-polar ceramic, so it can't be misread as a polarity mark.
+  - Removing the square would mean editing `fc_brd.pretty` and updating J5 from the library in the pcbnew GUI. The MCP can't delete footprint graphics.
 - [ ] **6. [✓] There is no board name, revision or date.** The title-block revision is empty, so the Gerber job file says "rev?".
 - [ ] **7. U101 has a second, misleading mark.**
   - The BMI323_BOS footprint has a filled silk block at about (122.65–122.91, 144.56–144.94), opposite pin 1, that reads as another pin-1 mark.
