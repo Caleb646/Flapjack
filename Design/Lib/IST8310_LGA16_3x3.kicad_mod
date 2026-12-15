@@ -1,0 +1,164 @@
+(footprint "IST8310_LGA16_3x3"
+  (version 20241229)
+  (generator "kicad-mcp")
+  (generator_version "9.0")
+  (layer "F.Cu")
+  (descr "iSentek IST8310 LGA-16 3.0x3.0 mm, 0.5 mm pitch. Pads 0.25x0.45 mm at +-1.2625 mm, matching the JLCPCB/EasyEDA land for C2683055 (terminals 0.25x0.325 mm per datasheet v1.2 sec 2.2). https://www.lcsc.com/datasheet/C2683055.pdf")
+  (tags "IST8310 magnetometer LGA-16 3x3 P0.5")
+
+  (property "Reference" "REF**" (at 0 -2.6 0)
+    (layer "F.SilkS")
+    (uuid "4445dd72-3a29-47cb-ac85-3ca2b0e89948")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Value" "IST8310_LGA16_3x3" (at 0 2.6 0)
+    (layer "F.Fab")
+    (uuid "961b4ad5-4818-48a5-8c9b-8a3f1b20d06a")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Datasheet" "" (at 0 0 0)
+    (layer "F.Fab")
+    (uuid "d0ff2632-e1a2-458e-b6bb-356347e822a4")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+
+  (fp_rect
+    (start -1.8 -1.8)
+    (end 1.8 1.8)
+    (stroke (width 0.05) (type default))
+    (fill none)
+    (layer "F.CrtYd")
+    (uuid "68bd6d26-6121-49e4-9a6e-280335972729")
+  )
+
+  (fp_rect
+    (start -1.7 -1.7)
+    (end -1.6 -1.6)
+    (stroke (width 0.15) (type default))
+    (fill none)
+    (layer "F.SilkS")
+    (uuid "9d4a90b3-3188-44ed-8fa5-53a6b1062cc8")
+  )
+
+  (fp_rect
+    (start -1.5 -1.5)
+    (end 1.5 1.5)
+    (stroke (width 0.1) (type default))
+    (fill none)
+    (layer "F.Fab")
+    (uuid "24a752aa-6bf6-4ffa-9c16-92c0056fa669")
+  )
+
+  (pad "1" smd rect
+    (at -1.2625 -0.75)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "6db9e3cd-951c-4be5-a59b-75f4b8aa5824")
+  )
+
+  (pad "2" smd rect
+    (at -1.2625 -0.25)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "ef9142d7-63ef-4414-b411-59651ff85eb7")
+  )
+
+  (pad "3" smd rect
+    (at -1.2625 0.25)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "5eacddac-4fab-4f7a-9525-1f2db829acd3")
+  )
+
+  (pad "4" smd rect
+    (at -1.2625 0.75)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "231b7c49-2cd8-4158-ac84-7a8cd0e1980b")
+  )
+
+  (pad "5" smd rect
+    (at -0.75 1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "aa2a937b-d92b-409f-af58-cc04598acdd5")
+  )
+
+  (pad "6" smd rect
+    (at -0.25 1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "8e031009-55a2-4903-95b2-a0277aa5d0b8")
+  )
+
+  (pad "7" smd rect
+    (at 0.25 1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "b1d2e9d1-10e6-4eaa-be67-b3db55c83151")
+  )
+
+  (pad "8" smd rect
+    (at 0.75 1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "669ffee8-fadc-4346-b042-e980bb441c88")
+  )
+
+  (pad "9" smd rect
+    (at 1.2625 0.75)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "05458bc2-4939-46d7-8918-5f59216bb779")
+  )
+
+  (pad "10" smd rect
+    (at 1.2625 0.25)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "0ac3c30d-5c46-483f-a50c-2c535efd3aa5")
+  )
+
+  (pad "11" smd rect
+    (at 1.2625 -0.25)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "6e9ac102-c26b-40e9-827a-4d3b543fdbea")
+  )
+
+  (pad "12" smd rect
+    (at 1.2625 -0.75)
+    (size 0.45 0.25)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "882e9728-82b3-47e9-9f5e-5dea4f29b611")
+  )
+
+  (pad "13" smd rect
+    (at 0.75 -1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "ed83636c-0424-4241-a222-c5ee3683bec6")
+  )
+
+  (pad "14" smd rect
+    (at 0.25 -1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "79739e1a-7bdc-4d25-a821-9de1da8432ec")
+  )
+
+  (pad "15" smd rect
+    (at -0.25 -1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "90eb31b9-0054-4567-8cd9-e3043cb33e53")
+  )
+
+  (pad "16" smd rect
+    (at -0.75 -1.2625)
+    (size 0.25 0.45)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "9a4a55c2-6974-482c-9281-838c1c551cb4")
+  )
+
+)
