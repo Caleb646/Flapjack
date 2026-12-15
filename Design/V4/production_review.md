@@ -1,0 +1,285 @@
+# V4 FC Board Production Review
+
+**Date:** 2026-12-15
+**Board:** `Design/V4/fc_brd/fc_brd.kicad_pcb` at commit 3fcf8aa
+**Manufacturer:** JLCPCB, Standard PCBA, 5 PCBs with 2 assembled
+
+Five read-only reviews were run on the board, schematic, production files and firmware:
+
+- fabrication and solder mask;
+- silkscreen and placement orientation;
+- MCU and electrical;
+- layout against manufacturer guidance, including the USB impedance check;
+- firmware against the V4 pin map.
+
+**[✓]** marks a finding that was checked directly against the board, netlist, firmware or JLCPCB. Unmarked items are the reviewers' findings. Coordinates are KiCad mm.
+
+Item numbers are stable. Tick items off rather than renumbering.
+
+## A. Must fix before ordering (board changes)
+
+- [x] **1. [✓] The 5 V power paths are too thin.** *Fixed 2026-12-15; DRC and schematic parity are clean.*
+  - **`+5V_PWR`:**
+    - A B.Cu pour over PB1 pins 1/3/5 and an F.Cu pour from C110 and C109 to U104 pin 3. Both pours are solid-connected at priority 2.
+    - The two pours are joined by 3 vias: (136.33, 154.49), plus new ones at (135.79, 155.20) and (135.26, 155.75).
+  - **`VBUS`:**
+    - J4 drops through 2 new vias at (152.45/152.95, 133.72) onto a 0.8 mm B.Cu run to a via at C111 (149.40, 136.60).
+    - From there it crosses the U108 +5V feed on F.Cu at 0.6 mm, to 2 vias at (144.95, 141.10/141.80).
+    - It continues on a 0.8 mm B.Cu run to 2 vias at U104 (142.15, 155.44 and 140.90, 156.78).
+  - **`+5V`:**
+    - U104 pin 7 to C112 is now 0.4–0.45 mm, and C112 to C128 is 0.6 mm.
+    - There is a second via at (144.95, 154.75), and the B.Cu run to the buck/U108 split is 0.6 mm.
+  - **Via counts:** a follow-up pass brought every power layer change down to about 0.4 A per via or less, at worst case. All vias are 0.45/0.2 mm, rated about 0.5–0.6 A each with JLCPCB's ~18 µm plating.
+
+    | Crossing | Vias | Worst case |
+    |---|---:|---:|
+    | `+5V_PWR` at PB1 → C109 | 4 | 1.7 A |
+    | `VBUS` at J4 | 3 | 1 A |
+    | `VBUS` at C111 | 3 | 1 A |
+    | `VBUS` at (144.95, 141.1) | 3 | 1 A |
+    | `VBUS` at U104 | 3 | 1 A |
+    | `+5V` at C112 | 4 | 1.5 A |
+    | `+5V` at U108 | 3 | 1.17 A |
+
+  - **Remaining necks:** U104's own 0.3 mm pins, and the 0.187 mm stubs at J4 A9/B4, which carry half the USB current. The 0.4 mm B.Cu run to U108 is unchanged; it is good for about 1.2 A against U108's 1.17 A limit.
+  - `+5V_PWR` (PB1 pins 1/3/5 to U104) is 0.25 mm trace throughout. The whole load climbs through one 0.2 mm via at (136.33, 154.49).
+  - `VBUS` is 0.25 mm, narrowing to 0.187 mm at J4. Its 11.5 mm run on B.Cu has one via at each end, at (144.95, 141.10) and (142.15, 155.44).
+  - The mux output (`+5V`) narrows to 0.187 mm for about 1.8 mm at U104 pin 7.
+  - Realistic load is about 1.7 A, and the mux is rated 2.5 A. A 0.25 mm trace carries about 0.9 A at a 10 °C rise.
+  - Fix: pours or traces of at least 0.8 mm, with 3–4 vias at each layer change.
+- [ ] **2. [✓] The buck's input capacitors are too far from the regulator.** TI SLVSFP4B §10.1 calls this loop the most critical part of the layout.
+  - C28 and C29 (10 µF) are 4.3–4.6 mm from U2 VIN (pin 6). Only C30 (2.2 nF) is close, at 1.3 mm.
+  - PGND (pin 4) reaches ground through a 0.2 mm trace and one via at (155.00, 148.40).
+  - The grounds of output caps C31–C34 are 9–11 mm from PGND, through thermal reliefs and the In1 plane.
+  - Fix: a 10 µF across VIN/PGND next to U2, and a short, wide PGND path to a via cluster.
+- [ ] **3. [✓] J4 has the wrong LCSC number.**
+  - It is C3020560 (USB4105-GF-A), which had 8 in stock on 2026-12-15.
+  - The plan specifies C5184243 (USB4105-GF-A-120), which has 6,196 in stock and uses the same footprint.
+  - The old number is in `usb_power.kicad_sch` and in the board's J4 fields, so both the JLCPCB and NextPCB BOMs carry it.
+- [ ] **4. [✓] There are no labels on the board.** The board has no free text on any layer. Nothing marks:
+  - J1 GPS pins: 5V, TX, RX, SCL, SDA, GND;
+  - J2 RC pins: 5V, TX, RX, GND;
+  - J3 TELEM pins: 5V, TX, RX, CTS and the rest;
+  - J5: "1", SWD;
+  - PB1 functions;
+  - SW2 and SW3: BOOT0, RESET;
+  - D1–D6 functions: power, heartbeat, fault.
+- [ ] **5. J5's pin-1 mark is inadequate.**
+  - It is a 0.35 mm square at (144.3, 101.65), between J5 pad 1 and C38, so it reads as belonging to C38.
+  - The header is unshrouded, so the debug ribbon can go on backwards.
+  - Fix: a clear "1" or a triangle.
+- [ ] **6. [✓] There is no board name, revision or date.** The title-block revision is empty, so the Gerber job file says "rev?".
+- [ ] **7. U101 has a second, misleading mark.**
+  - The BMI323_BOS footprint has a filled silk block at about (122.65–122.91, 144.56–144.94), opposite pin 1, that reads as another pin-1 mark.
+  - The correct `*` is at (118.97, 144.0).
+  - Fix: remove the block from the footprint.
+- [ ] **8. [✓] D1 (green heartbeat LED on PE3) will be very dim.**
+  - NCD0603G1 (C84267) is an InGaN part rated 2.6–3.6 V, not the 2.0 V the schematic note assumes.
+  - R134 (2.2 kΩ) gives it about 0.3 mA.
+  - Fix: change R134 to 680 Ω (C25130). That value is already on the BOM, so it adds no part type.
+
+## B. Should fix (cheap while the board is open)
+
+- [ ] **9. [✓] Only 33 GND vias on the whole board.**
+  - Distance from these grounds to the nearest GND via:
+
+    | Part | Distance |
+    |---|---|
+    | C105/C106 (IST8310) | 13–16 mm |
+    | C15/C16 | 12–14 mm |
+    | C128 | 10.7 mm |
+    | U108 | 8.6 mm |
+    | C102 (BMI323) | 6 mm |
+    | U104 | 5.2 mm |
+    | C103/C104 (BMP581) | 4–5 mm |
+
+  - Fix: a GND via at every decoupling-cap ground pad and around the sensors.
+- [ ] **10. [✓] Barometer SPI lines run under the Y1 crystal.**
+  - BARO_MOSI runs on F.Cu between Y1's pads, from (108.67, 128.5) to (109.82, 128.5).
+  - It drops through a via at (110.19, 128.13) under the crystal body.
+  - BARO_MOSI and BARO_MISO also run under Y1 on B.Cu.
+  - ST AN2867: no signals under or near the crystal.
+- [ ] **11. There are no test points.**
+  - Nothing reaches +5V, +3V3, VDDA, VBUS, +5V_EXT or GND.
+  - +3V3 and GND are reachable only on J5's 1.27 mm pins, and PB1 is hidden when the boards are stacked.
+  - Bare SMD pads cost nothing on the BOM.
+- [ ] **12. The mounting holes have no copper keep-out.**
+  - H1–H4 (3.2 mm NPTH) have pours stopping 0.20 mm from the hole wall on all four layers. That includes **+3V3 on In2**.
+  - A drill wander or a metal screw on a conductive frame risks a 3V3-to-GND short.
+  - Screw heads also seat on mask over the GND pour.
+  - Fix: a keep-out of about r = 3.3 mm, or at least 0.5 mm past the hole, on every layer.
+- [ ] **13. No IMU or magnetometer axis arrows on the silkscreen.** There are no X/Y arrows for U101 or U103.
+- [ ] **14. Reference labels sit next to the wrong part.**
+
+  | Label | Problem |
+  |---|---|
+  | D1, D2 | Both sit above R134; D2's label is 3.8 mm from D2 |
+  | D5 | Label between R137 and R138, 3.1 mm from D5 |
+  | R7, R8 | R7 sits beside R120 and R121; R8's label is 3.5 mm from R8 |
+  | R108, R109 | Stacked away from their column |
+  | C22, C23 | 3.95 mm away, in the cluster around FB2 |
+  | R1 | Sits beside C2 |
+  | R10 | 4.8 mm away, at the U1 corner |
+  | R117, R118 | 4.6 and 3.7 mm away |
+  | R14 | 4.0 mm away |
+  | U102 | Label sits above C103 |
+
+- [ ] **15. C128's polarity mark is ambiguous.** It is the same three-sided bracket as the LED cathode marks, but on C128 it marks +. Add a "+".
+- [ ] **16. [✓] U108 /FAULT is not connected.**
+  - A current limit on +5V_EXT browns out the GPS and RC receiver together, with no signal to firmware.
+  - Optional fix: route /FAULT to a spare EXTI pin with a 10 kΩ pull-up.
+  - U2 PG and U104 ST are not read by the MCU either. That is acceptable.
+
+## C. Order-form actions (no board change)
+
+- [ ] **17. Correct 8 rotations in JLCPCB's placement preview.**
+
+  | Ref | Package | CPL now | Expected |
+  |---|---|---:|---:|
+  | U1 | LQFP-176 | 0 | 270 |
+  | U3 | SOIC-8 | 0 | 270 |
+  | U103 | IST8310 LGA-16 | 0 | 270 |
+  | U104 | TPS2116 SOT-583 | 0 | 270 |
+  | U105 | USBLC6 SOT-23-6 | −90 | 180 |
+  | U108 | TPS2553 SOT-23-6 | 0 | 180 |
+  | J5 | FTSH-107 | 90 | 0 (180 also fits) |
+  | C128 | polymer cap | 0 | 180 |
+
+  - U105 is not 180°-symmetric: a wrong turn swaps GND and VBUS.
+  - The table assumes JLCPCB counts rotation counter-clockwise, as KiCad does.
+  - Confirm each part in the preview, with pin 1 or + where the KiCad footprint has it.
+- [ ] **18. Check D3 and D6 in the preview.** Their JLCPCB parts (C2286, C2290) number the cathode as pad 2.
+- [ ] **19. [✓] Edge rails and fiducials are required.**
+  - JLCPCB requires 2.5 mm between part bodies and the board edge, and requires tooling holes, rails and fiducials.
+  - Parts closer than 2.5 mm:
+
+    | Edge | Parts | Distance |
+    |---|---|---|
+    | Bottom | D4, D5, D6 | 0.82 mm |
+    | Top | J5 | 1.27 mm |
+    | Right | C28, C29 | 1.78 mm |
+    | Left | SW2, SW3 | 2.1 mm |
+    | Left | D1–D3 | 2.22 mm |
+
+  - The board has no fiducials.
+  - Choose "added by JLCPCB" with rails on the **top and bottom** edges. J4 overhangs the right edge by about 0.6 mm by design.
+- [ ] **20. Choose "Tented" for via covering.** 65 vias sit within 0.15 mm of a pad's mask opening.
+- [ ] **21. Impedance control is not needed.**
+  - The USB pair works out to about 90–97 Ω differential on the coupled section.
+  - USB full speed (12 Mbit/s) is insensitive to this at 25 mm.
+  - Keeping the JLC04161H-7628 stackup does no harm.
+- [ ] **22. Confirm hand-soldering of the parts left out of JLCPCB's files.** J1, J2, J3, PB1 and H1–H4 are not in the BOM or CPL.
+- [ ] **23. Decide whether J5 is fitted.** Exclude it on the JLCPCB order, or clear its "DNP" mark in the NextPCB BOM.
+- [ ] **24. The BOM has 44 part types, against the plan's estimate of about 37.**
+  - The plan's cost table ($257) is out of date: the quotes were $270 (JLCPCB) and $273 (NextPCB).
+
+## D. Warnings and potential issues on the board
+
+- [ ] **25. Thin silkscreen lines.** About 300 lines are 0.12 mm, from stock KiCad footprints, below JLCPCB's 0.15 mm guidance. They may print faint.
+- [ ] **26. The board's own plot settings have `subtractmaskfromsilk no`.**
+  - The CLI export used `--subtract-soldermask`, so the current Gerbers are right.
+  - A re-plot from the GUI would drop the subtraction.
+- [ ] **27. Pour-to-edge clearance is 0.25 mm** on all layers, against JLCPCB's 0.2 mm minimum: a thin margin.
+- [ ] **28. Copper clearance drops to 0.1016 mm in places.**
+  - 269 spots are under 0.127 mm. All are above JLCPCB's 0.09 mm.
+  - The tightest are SERVO1/SERVO5 and DBG_TX/DBG_RX on B.Cu, and IMU_INT near U101.
+- [ ] **29. The narrowest track is 0.112 mm** (90 segments), above JLCPCB's 0.09 mm.
+- [ ] **30. Vias and traces run under the sensors.** Bosch and ST advise against this. The vias are tented, so there is no solder risk.
+  - **BMI323:** the IMU_SCK via at (121.00, 144.67), and SERVO7, SERVO8, IMU_CS and IMU_SCK traces on B.Cu.
+  - **BMP581:** the BARO_SCK via at (103.75, 125.73).
+  - **IST8310:** the BATT_SDA via (105.32, 103.39) and the MAG_INT via (105.92, 103.29).
+- [ ] **31. The buck's VO trace (y = 149.6) passes 0.375 mm from L1's SW pad.**
+- [ ] **32. The BMI323 is about 8.4 mm from PB1's body,** so plugging the boards together flexes the board near the IMU.
+- [ ] **33. H1 is 11.7 mm from the IST8310.** Use non-ferrous screws and standoffs.
+- [ ] **34. The BMP581 vent is uncovered.** Add foam against prop wash.
+- [ ] **35. The IST8310 pin-1 dot at (104.35, 102.35) is only about 0.25 mm.**
+- [ ] **36. Add a GND via right at U105 pin 2** to strengthen the USB ESD path.
+- [ ] **37. The USB pair geometry is uneven.** None of this matters at full speed (12 Mbit/s), but it would at high speed.
+  - The last ~10 mm through R115, R116 and U105 is uncoupled, at about 120–128 Ω differential.
+  - D− hops to B.Cu for 4.45 mm over the +3V3 plane, with 2 vias plus a stub via to B7.
+  - Skew is about 3 mm (about 20 ps) counting the via barrels.
+- [ ] **38. No ESD protection or series resistance on the off-board lines.**
+  - This covers J1–J3 (UART, I2C) and PB1 (servo, motor, I2C).
+  - It is acceptable inside an airframe; hot-plugging JST leads with 5 V present is the risk.
+  - Optional: 680 Ω in series on the UART lines.
+- [ ] **39. The status LEDs run at about 0.6 mA.** That is fine indoors and hard to see outdoors.
+- [ ] **40. B.Cu signals reference the +3V3 plane (In2), not GND.** That is fine at these edge rates.
+- [ ] **41. Copper cleanup, all cosmetic.**
+  - 26 same-net acute or overlapping junctions, for example GND at (153.72, 134.70) at 15°, and +3V3 at (141.28, 129.23) overlapping.
+  - 16 near-zero-length segments.
+- [ ] **42. B_Paste carries 30 PB1 pads.** That is harmless with a top-only CPL; the layer could be left out of the zip.
+- [ ] **43. J4's shell pins get top paste (paste-in-hole).** Its GND and VBUS pad pairs share mask openings by footprint design.
+- [ ] **44. The sensors are Standard-PCBA-only.** The BMI323, BMP581 and IST8310 are listed "Standard Only" at JLCPCB, so Economic PCBA is impossible as designed.
+
+## E. Electrical and bring-up warnings
+
+- [ ] **45. [✓] USB-only power with everything attached draws about 1 A.** A plain PC port may current-limit, so use a 1.5 A USB-C supply on the bench.
+- [ ] **46. [✓] Under USB-only power, the board drives lines into the unpowered power board.**
+  - It drives the PB1 servo, motor and I2C lines.
+  - For example, the 2.2 kΩ I2C pull-ups feed a fraction of a milliamp into the INA226's ESD diodes.
+- [ ] **47. [✓] If the power board browns out, USB takes the whole load,** including +5V_EXT at up to 1.17 A.
+- [ ] **48. ROM bootloader V9.0 needs an extra reset after power-on.**
+  - ST's workaround, a pull-up on PA11, cannot be used here: a pull-up on D− tells the USB host this is a low-speed device.
+  - Read the bootloader version on the first board.
+- [ ] **49. PA3 (SERVO6) is pulled high while the ROM bootloader runs,** so a servo on it may twitch or drive to its end stop during DFU.
+- [ ] **50. Servos share timers, so they share frame rates.** S1 shares TIM5 with S3, S5 and S6; S2 and S4 share TIM8.
+- [ ] **51. About 80 MCU pins are unconnected.** Firmware should set them to analog mode.
+- [ ] **52. The schematic's "VCAP unconfirmed" note can be cleared.** DS12110 confirms two 2.2 µF caps on pins 81 and 125.
+
+## F. Firmware (nothing blocks the board, but V4 won't run without it)
+
+- [ ] **53. There is no H743 or V4 target.** `Firmware/target` has only `flapjack_v1` (H747) and `nucleo_h747zi`.
+- [ ] **54. [✓] The clock tree stays at 64 MHz when HSE is set** (`platform/stm32h747/platform.c:197-255`, which keeps SYSCLK on HSI).
+  - V4 needs 25 MHz /5 ×160 /2 = 400 MHz.
+  - It also needs 48 MHz for USB (HSI48 + CRS, or PLL3Q) and a clock for USART6.
+- [ ] **55. [✓] Init may fail on single-core silicon.** `platform.c:38` waits on `RCC_FLAG_D2CKRDY` with no single-core guard. The single-core build has only run in Renode.
+- [ ] **56. Switch the build to single core.**
+  - Change `STM32H747xx` to `STM32H743xx` in `mcu.cmake`, with the H743 startup and system files.
+  - Replace the C1/C2 reset flags (`platform.c:103-113`).
+- [ ] **57. The WFI idle hook (`main.c:49-62`) drops SWD on real hardware** unless DBGMCU is set.
+- [ ] **58. The linker script (`cm7_flash.ld:48`) still puts the app at 0x08000000 with 1 MB.** The boot-stage plan needs 0x08020000.
+- [ ] **59. Trap: copying the `flapjack_v1` target unchanged breaks V4.**
+  - The MMC5983 driver drives PF4, which holds the IST8310 in reset.
+  - `flapjack_v1.h` would leave RC on PB10/PB11 (dead on V4) and flash on SPI3.
+  - `drivers/profiles/default.cmake` needs IST8310 and BMP581 selected.
+- [ ] **60. There is no I2C driver; only bus IDs exist** (`core/ids.h:81-84`).
+  - It needs a per-bus lock, because the IST8310 and INA226 share I2C2.
+  - The IST8310 also needs single-measurement triggering, because the mag task waits on PF3.
+- [ ] **61. [✓] The servo driver is fixed at 2 servos** (`target/target.h:42`). The timer-handle array in `pwm.c:28-44` overruns if a third timer is added.
+- [ ] **62. The UART driver can't run the telemetry port.**
+  - It has no USART6 (`uart.c:29-44, 97-99`).
+  - Flow control is hard-coded off.
+  - It has no DMA, and receives with one interrupt per byte.
+  - 3 Mbaud is +1% off with a 100 MHz kernel clock.
+- [ ] **63. USB needs firmware work.**
+  - Add the PCD HAL to `mcu.cmake`, enable `USB33DEN`, and add a CDC class.
+  - Turn hardware VBUS sensing off and read PA9 as a GPIO. The 3.0 V divider may sit below OTG's session-valid threshold.
+- [ ] **64. Still to write:**
+  - NOR-flash driver (`drivers/st/flash/` is NAND-only);
+  - BMP581, INA226 and LED drivers;
+  - boot stage;
+  - watchdog.
+- [ ] **65. Re-measure `IMU_ALIGN` and `MAG_ALIGN` on V4.**
+
+## G. Process and files
+
+- [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date.
+- [ ] **67. Some outputs are uncommitted.** `fc_brd/jlcpcb/`, `fc_brd/nextpcb/` and `fc_brd/fc_brd_2d_view.png` are untracked.
+- [ ] **68. [✓] KiCad lock files exist for `fc_brd`,** so the project may be open in a KiCad window. Close it before editing the board.
+- [ ] **69. Plan open item 4 remains:** compare IST8310 readings with motors and servos off and at hover.
+- [ ] **70. Update `plan.md`'s cost table and its "no rails needed" note** (items 19 and 24).
+
+## H. Couldn't be verified
+
+- [ ] **71. Fit against the power board.** The repo has no V3 power-board layout. H1–H4 and PB1 match the V3 sensor board exactly.
+- [ ] **72. JLCPCB's rotation sign convention and LED tape orientation.** The placement preview settles both.
+- [ ] **73. The BMP581 on the BMP390 footprint.** `Design/V3/jlcpcb_parts.md` says the pinout is identical, but the pad sizes were not measured against Bosch's BMP581 land pattern.
+- [ ] **74. IST8310 pins.** RSTN on pin 14, and VPP on pin 7 (marked no-connect), were not checked against the datasheet.
+- [ ] **75. L1's start-winding dot orientation.**
+- [ ] **76. Datasheet sources.**
+  - D1's forward voltage comes from distributor listings, not the NationStar datasheet.
+  - Some alternate-function numbers come from memory and the V3 CubeMX check, not the DS12110 tables.
+- [ ] **77. Not run or not confirmed:**
+  - JLCPCB's own impedance calculator was not run.
+  - The bottom-side silkscreen was not rendered.
+  - How JLCPCB adds rails for a board that is exactly 70 × 70 mm is unconfirmed.
