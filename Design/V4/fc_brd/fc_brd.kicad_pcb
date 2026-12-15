@@ -23830,7 +23830,7 @@
 				)
 			)
 		)
-		(property "MPN" "USB4105-GF-A"
+		(property "MPN" "USB4105-GF-A-120"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -23854,7 +23854,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C3020560"
+		(property "LCSC" "C5184243"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)

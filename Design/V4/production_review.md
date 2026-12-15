@@ -58,7 +58,11 @@ Item numbers are stable. Tick items off rather than renumbering.
   - PGND (pin 4) reaches ground through a 0.2 mm trace and one via at (155.00, 148.40).
   - The grounds of output caps C31–C34 are 9–11 mm from PGND, through thermal reliefs and the In1 plane.
   - Fix: a 10 µF across VIN/PGND next to U2, and a short, wide PGND path to a via cluster.
-- [ ] **3. [✓] J4 has the wrong LCSC number.**
+- [x] **3. [✓] J4 has the wrong LCSC number.** *Fixed 2026-12-15.*
+  - J4 now reads MPN `USB4105-GF-A-120` and LCSC `C5184243` in `usb_power.kicad_sch` and on the board. The change was synced through the MCP; parity is clean and ERC shows 0 errors.
+  - GCT's USB4105 drawing (rev B4) confirms the suffix is only the shell stake length: none = 0.95 mm, `-060` = 0.60 mm, `-120` = 1.20 mm.
+  - All variants share one recommended PCB layout, so the existing footprint is correct. The 1.20 mm stakes do not protrude through the 1.6 mm board. This settles `plan.md`'s "confirm the peg length" note.
+  - The BOMs in `jlcpcb/`, `nextpcb/` and Downloads still carry C3020560 until they are regenerated (item 66).
   - It is C3020560 (USB4105-GF-A), which had 8 in stock on 2026-12-15.
   - The plan specifies C5184243 (USB4105-GF-A-120), which has 6,196 in stock and uses the same footprint.
   - The old number is in `usb_power.kicad_sch` and in the board's J4 fields, so both the JLCPCB and NextPCB BOMs carry it.
