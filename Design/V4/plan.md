@@ -179,6 +179,7 @@ Board coordinates are V3 MCU-board coordinates (KiCad minus 100), as in the V3
   - Freerouting did the rest.
   - The +5V feeds to the buck input are 0.4 mm on B.Cu.
   - F.Cu and B.Cu carry GND pours, cut back from the top-left corner (x < 8, y < 6) so no outer copper sits under U103. The inner planes do run under it; they carry no switching loop.
+  - GND pads that got only one thermal spoke have a short stub to the pour or a GND via. Y1 pad 2 and PB1 pad 2 have no room for one and use a solid zone connection instead.
 - **Pick and place:** U103 and J5 are SMD on the board; J1 to J3 and PB1 are excluded from the
   position file (hand-soldered).
 
@@ -374,6 +375,6 @@ If the bridge proves useful, move it onboard in a later revision.
    current, and confirm the buck and PB1 currents do not shift the field.
 5. **Unattended flash test:** on the first board, flash a deliberately crashing app and a hanging app
    over USB, and confirm `board.py` recovers both with no button press.
-6. **DRC leftovers:** silkscreen cleanup. 11 GND pads have a single thermal spoke to the outer pour. All are connected, but the starved-thermal check still flags them. The malformed courtyards come from the Bosch library footprints.
+6. **DRC leftovers:** only the Bosch library footprints' malformed courtyards and the U103/J5 library-mismatch warnings remain. Silkscreen and starved thermals are clean (2026-12-15).
 7. All V3 open items that concern the MCU, sensors or USB still apply: the STM32H743 datasheet
    review, 3.3 V and MCU thermal checks, and the BN-880 cable pin order.
