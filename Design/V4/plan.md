@@ -17,7 +17,7 @@ port pins, bootloader pull-ups, USB pair geometry, power mux, and external conne
 | Magnetometer | MMC5983MA on SPI4 | **IST8310 on I2C2** | MMC5983MA had 0 stock at JLCPCB (pre-order only). IST8310 is C2683055, about $2.35, 5,396 in stock |
 | Debug probe | RP2040 probe on the sensor board | Debug connector for the bench STLINK-V3 (SWD, `NRST`, `SWO`, and its virtual COM port on `USART1`) | Removes the RP2040, its flash, crystal, gate drivers and BOOTSEL: about 12 part types |
 | USB-C data | To the RP2040, 0 Ω option to the STM32 | Straight to STM32 OTG FS (`PA11`/`PA12`) | Keeps ROM DFU with no probe |
-| Log flash | W25N01GV 1 Gbit SPI NAND, WSON-8 | **Proposed:** W25Q128JVSIQ 128 Mbit NOR, SOIC-8 (C97521, Basic, $2.08, 88,992 in stock) | $6.80 less per board and no X-ray. Holds only about 7 minutes of logs; see [decisions](#decisions-needed) |
+| Log flash | W25N01GV 1 Gbit SPI NAND, WSON-8 | W25Q128JVSIQ 128 Mbit NOR, SOIC-8 (C97521, Basic, $2.08, 88,992 in stock) | $6.80 less per board and no X-ray. Holds about 7 minutes of logs at the estimated 40 kB/s, enough for hover tests |
 | 3.3 V inductor | Coilcraft XGL4020-222MEC, $4.98 | A stocked shielded 2.2 µH part, chosen at schematic time | About $4.50 per board |
 | Spare signals | 33 spares through MB1/MB2 | Only J3 TELEM (USART6) is broken out | No connector to carry them; unused MCU pins stay unconnected |
 | MCU-to-sensor height | MCU board hangs under the sensor board | Gone | Power-board parts get the full 11.81 mm under the board, with no 3.55 mm zone |
@@ -82,7 +82,7 @@ Prices are JLCPCB live prices from 2026-12-14. Recheck stock on every Extended l
 | BMI323 | IMU | C5368700 | $3.23 | 3,685 |
 | BMP581 | Barometer | C5362283 | $2.20 | 18,409 |
 | IST8310 | Magnetometer | C2683055 | $2.35 | 5,396 |
-| W25Q128JVSIQ | Log flash (proposed) | C97521 | $2.08 | 88,992 |
+| W25Q128JVSIQ | Log flash | C97521 | $2.08 | 88,992 |
 | TPS62912RPUR | 3.3 V buck | C3198056 | $1.90 | 13,640 |
 | TPS2116, TPS2553, USBLC6 | Power mux, port switch, USB ESD | as V3 | $1.07 total | in stock |
 | T521V107M016ATE050 | 5 V hold-up | C212713 | $1.29 | in stock |
@@ -91,7 +91,7 @@ Prices are JLCPCB live prices from 2026-12-14. Recheck stock on every Extended l
 Estimated parts cost is about $29 per board. The BOM is about 36 part types and 5 leadless parts per
 board that need X-ray: BMI323, BMP581, IST8310, TPS62912 and Y1.
 
-| Cost, Standard PCBA | 2 of 5 PCBs assembled | All 5 assembled |
+| Cost, Standard PCBA | **2 of 5 PCBs assembled (chosen)** | All 5 assembled, for comparison |
 |---|---:|---:|
 | PCB, 70 × 70 mm 4-layer ENIG | $25 | $25 |
 | Assembly: setup, stencil, fixture and handling ($65), 36 part types ($55), X-ray, joints | $138 | $145 |
@@ -102,11 +102,13 @@ board that need X-ray: BMI323, BMP581, IST8310, TPS62912 and Y1.
 These totals supersede the ~$207 and ~$284 given in chat on 2026-12-14. Those left out the $14.93
 Standard handling fee and assumed fewer part types. JLCPCB coupons usually take $15 to $20 off.
 
+The order is 5 bare PCBs with 2 assembled. The other 3 stay bare for later assembly or rework, and
+assembling them later pays the fixed assembly fees again.
+
 **Cost levers, in order of size:**
-1. Assemble fewer boards: the $65 of fixed assembly fees is paid once per order whatever the quantity.
-2. Fewer part types, at $1.53 each: merge resistor values (LED resistors to one value), use one LED
+1. Fewer part types, at $1.53 each: merge resistor values (LED resistors to one value), use one LED
    color, and drop parts whose only job was the RP2040 probe.
-3. NOR flash instead of NAND (already counted above).
+2. Recheck the part count after the schematic: each removed type saves $1.53.
 
 **Not included:** the V3 power board, and user-supplied parts per set: the `SFM-115-02-L-D-A` PB1
 socket ($4.96), three JST-GH headers, and the debug connector if JLCPCB does not stock it.
@@ -118,25 +120,25 @@ target for V4 and do not build V3 first.
 
 - **Magnetometer:** add an IST8310 driver on I2C2 beside `Firmware/drivers/mag/mmc5983.c`, selected
   through the driver profile. It shares I2C2 with the INA226 driver, so both need one bus owner or a lock.
-- **Flash:** if the W25Q128JV is chosen, the driver becomes a NOR driver: 256-byte page program and
-  4 KB / 64 KB erase, no bad-block handling. `Firmware/drivers/st/flash/` is written against the
-  W25N01GW header and needs rework either way.
+- **Flash:** the driver becomes a W25Q128JV NOR driver on SPI2 (`PI0` to `PI3`): 3-byte addressing,
+  256-byte page program, 4 KB / 64 KB erase, and no bad-block handling. `Firmware/drivers/st/flash/`
+  is written against the W25N01GW NAND header and needs rewriting.
 - **Debug UART:** unchanged on USART1. Check the 3 Mbaud log-download target against the STLINK-V3
   virtual COM port's maximum.
 - **USB:** ROM DFU works with no firmware. A USB CDC console is optional and not needed for V4.
 - Everything else in the V3 list still applies: single-core H743 target, `PD8`/`PD9` receiver,
   BMP581 driver, INA226 driver, status LEDs, `USB33DEN`, 400 MHz clock tree.
 
-## Decisions needed
+## Decisions
 
-1. **Log flash:** W25Q128JV NOR (16 MB, about 7 minutes at the estimated 40 kB/s) or keep the
-   W25N01GV NAND (128 MB, about 55 minutes, $6.80 more per board plus an X-ray part). The NOR is
-   enough for hover tests. A larger NOR such as a 256 Mbit part is a middle option, at Extended
-   price and with 4-byte addressing.
-2. **Debug connector:** match the bench STLINK-V3 model. A 2×7 1.27 mm STDC14 header carries SWD,
+**Decided 2026-12-14:**
+- **Log flash:** W25Q128JV NOR (16 MB). The W25N01GV NAND is dropped.
+- **Assembly:** order 5 PCBs and have JLCPCB assemble 2.
+
+**Still needed:**
+1. **Debug connector:** match the bench STLINK-V3 model. A 2×7 1.27 mm STDC14 header carries SWD,
    `SWO`, `NRST` and the virtual COM port in one cable; a Tag-Connect footprint costs nothing to fit.
-3. **How many boards to assemble:** 2 of 5 or all 5.
-4. **USB-C part:** pick a 16-pin USB-C receptacle JLCPCB has in stock. USB4105-GF-A had 6, below its minimum order.
+2. **USB-C part:** pick a 16-pin USB-C receptacle JLCPCB has in stock. USB4105-GF-A had 6, below its minimum order.
 
 ## Open items
 
