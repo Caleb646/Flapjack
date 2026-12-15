@@ -66,7 +66,18 @@ Item numbers are stable. Tick items off rather than renumbering.
   - It is C3020560 (USB4105-GF-A), which had 8 in stock on 2026-12-15.
   - The plan specifies C5184243 (USB4105-GF-A-120), which has 6,196 in stock and uses the same footprint.
   - The old number is in `usb_power.kicad_sch` and in the board's J4 fields, so both the JLCPCB and NextPCB BOMs carry it.
-- [ ] **4. [✓] There are no labels on the board.** The board has no free text on any layer. Nothing marks:
+- [x] **4. [✓] There are no labels on the board.** *Fixed 2026-12-15 (top side; PB1 skipped).*
+  - Added 29 F.SilkS labels: 0.8 mm text with 0.15 mm strokes, and 1.0 mm for "GPS" and J5's "1". Labels are from the FC's side, so TX is the MCU output.
+    - J1: two staggered rows under the pins (SDA RX 5V / GND SCL TX), plus "GPS".
+    - J3: GND RTS CTS RX TX 5V beside the pins, plus "TELEM".
+    - J2: GND RX TX 5V, plus "RC".
+    - J5: "1" beside pin 1, plus "DEBUG".
+    - SW2 and SW3: BOOT, RST. D1–D3: CM7, CM4, FLT. D4–D6: 3V3, 5V, USB.
+  - Moved 13 reference designators out of the way: J1, J2, J5, C129, U108, D2, R135, D5, R138, R139, C104, U102, C103.
+  - DRC: 0 silk violations, 0 unconnected, 0 parity.
+  - PB1 is deliberately not labelled. It is on the bottom and hidden once the boards are stacked, and the schematic documents it. Labelling it would need mirrored text, which the MCP's `add_board_text` cannot do.
+
+  Original finding — the board had no free text on any layer. Nothing marked:
   - J1 GPS pins: 5V, TX, RX, SCL, SDA, GND;
   - J2 RC pins: 5V, TX, RX, GND;
   - J3 TELEM pins: 5V, TX, RX, CTS and the rest;
@@ -78,6 +89,7 @@ Item numbers are stable. Tick items off rather than renumbering.
   - It is a 0.35 mm square at (144.3, 101.65), between J5 pad 1 and C38, so it reads as belonging to C38.
   - The header is unshrouded, so the debug ribbon can go on backwards.
   - Fix: a clear "1" or a triangle.
+  - Item 4 added a 1.0 mm "1" at (143.9, 100.2), left of pad 1. The old square is still there.
 - [ ] **6. [✓] There is no board name, revision or date.** The title-block revision is empty, so the Gerber job file says "rev?".
 - [ ] **7. U101 has a second, misleading mark.**
   - The BMI323_BOS footprint has a filled silk block at about (122.65–122.91, 144.56–144.94), opposite pin 1, that reads as another pin-1 mark.

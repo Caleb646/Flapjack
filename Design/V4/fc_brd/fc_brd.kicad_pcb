@@ -99,7 +99,7 @@
 		(at 104 126)
 		(tags "BMP390 ")
 		(property "Reference" "U102"
-			(at 0 -4.483 0)
+			(at -2.7 -6.4 0)
 			(unlocked yes)
 			(layer "F.SilkS")
 			(uuid "e2ebdcfa-ea7a-4f1b-9fef-0feee296c1bb")
@@ -1404,7 +1404,7 @@
 		(descr "Capacitor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
 		(property "Reference" "C103"
-			(at -3.039 0 0)
+			(at -0.1 -1.5 0)
 			(layer "F.SilkS")
 			(uuid "b06a5324-45fd-4cad-9fa7-fd0c51ede865")
 			(effects
@@ -3726,7 +3726,7 @@
 		(descr "LED SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: http://www.tortai-tech.com/upload/download/2011102023233369053.pdf)")
 		(tags "LED")
 		(property "Reference" "D2"
-			(at 2.656 4 90)
+			(at 1.95 7.1 90)
 			(layer "F.SilkS")
 			(uuid "4e27e6e8-99f5-4cb1-bd25-28b3a3e3c422")
 			(effects
@@ -4640,7 +4640,7 @@
 		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R135"
-			(at 0 2.849 0)
+			(at -1.1 4.6 90)
 			(layer "F.SilkS")
 			(uuid "d3ffe2e0-f93c-47cd-b0a6-a1ee11b7584a")
 			(effects
@@ -4974,7 +4974,7 @@
 		(descr "SOT, 6 Pin (JEDEC MO-178 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=MO-178)")
 		(tags "SOT TO_SOT_SMD")
 		(property "Reference" "U108"
-			(at 2.973 0.712 90)
+			(at 2.75 0.71 90)
 			(layer "F.SilkS")
 			(uuid "8dff1f82-dcde-49a7-a67b-210eb547f56c")
 			(effects
@@ -5526,7 +5526,7 @@
 		(descr "Capacitor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
 		(property "Reference" "C104"
-			(at -3.039 0 0)
+			(at -0.6 2 0)
 			(layer "F.SilkS")
 			(uuid "9638a8b4-cc97-4e1c-baf7-6747d37a216f")
 			(effects
@@ -8826,7 +8826,7 @@
 		(descr "JST GH series connector, SM06B-GHS-TB (http://www.jst-mfg.com/product/pdf/eng/eGH.pdf)")
 		(tags "connector JST GH horizontal")
 		(property "Reference" "J1"
-			(at 0 -4.123 0)
+			(at 8.1 -3.2 0)
 			(layer "F.SilkS")
 			(uuid "db384faf-7e9a-45e9-8df1-38dc3e5a8a4a")
 			(effects
@@ -14356,7 +14356,7 @@
 		(descr "JST GH series connector, SM04B-GHS-TB (http://www.jst-mfg.com/product/pdf/eng/eGH.pdf)")
 		(tags "connector JST GH horizontal")
 		(property "Reference" "J2"
-			(at 0 -4.123 90)
+			(at 4.6 -4.05 0)
 			(layer "F.SilkS")
 			(uuid "9677b373-f9e2-48c5-8da3-4873aab7384c")
 			(effects
@@ -16599,7 +16599,7 @@
 		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R139"
-			(at 0 -1.643 0)
+			(at 4 0 0)
 			(layer "F.SilkS")
 			(uuid "e86b0ada-9ac3-413c-9106-80d707a36a2a")
 			(effects
@@ -18294,7 +18294,7 @@
 		(descr "Capacitor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
 		(property "Reference" "C129"
-			(at 3.039 0 0)
+			(at 2.4 -0.9 90)
 			(layer "F.SilkS")
 			(uuid "7553c8e8-adac-42c7-a719-30217787ff5e")
 			(effects
@@ -19022,7 +19022,7 @@
 		(descr "LED SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: http://www.tortai-tech.com/upload/download/2011102023233369053.pdf)")
 		(tags "LED")
 		(property "Reference" "D5"
-			(at -2.696 -3.2 0)
+			(at -1.2 -4.9 0)
 			(layer "F.SilkS")
 			(uuid "fe82436a-2146-4982-a435-c5e18281bea7")
 			(effects
@@ -26685,7 +26685,7 @@
 		(descr "Samtec FTSH-107-01-L-DV-K, 2x7 1.27 mm SMD header (STDC14). Land per Samtec FTSH-1XX-XX-XXX-DV-XXX footprint Rev H: 2.79 x 0.74 mm pads, 6.86 mm overall span. No alignment pegs (-K).")
 		(tags "Samtec FTSH STDC14 STLINK 2x07 1.27mm SMD")
 		(property "Reference" "J5"
-			(at -4.757 0 90)
+			(at -0.8 5.55 90)
 			(layer "F.SilkS")
 			(uuid "f6535ac7-32b9-49aa-8587-4fed54820c15")
 			(effects
@@ -27243,7 +27243,7 @@
 		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R138"
-			(at 0 -2.849 90)
+			(at 2.4 -3.1 0)
 			(layer "F.SilkS")
 			(uuid "69539613-46c8-4458-9df9-9f7106d7f2d5")
 			(effects
@@ -28181,6 +28181,325 @@
 		)
 		(layer "Edge.Cuts")
 		(uuid "9240a4be-b1f0-4b32-bf96-066739554df8")
+	)
+	(gr_text "CM7"
+		(at 97.75 123.3 0)
+		(layer "F.SilkS")
+		(uuid "4767dda5-a077-448a-a849-5d2571fc8012")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "CM4"
+		(at 97.75 126.5 0)
+		(layer "F.SilkS")
+		(uuid "e203f2cf-9e48-4037-b757-b1fea1ea6a95")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "FLT"
+		(at 97.75 129.699999 0)
+		(layer "F.SilkS")
+		(uuid "f28451cd-35f1-4a58-8dd5-8ba11146ff09")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "BOOT"
+		(at 98.3 110.5 0)
+		(layer "F.SilkS")
+		(uuid "a878669f-f21c-4fed-9ee0-c96e2dff59b9")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "RST"
+		(at 98.3 117.1 0)
+		(layer "F.SilkS")
+		(uuid "a0f04faf-f2af-4dbf-a863-deae95cf1dc1")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "3V3"
+		(at 106 158.9 0)
+		(layer "F.SilkS")
+		(uuid "8332e514-3f91-4cb4-899a-3f5f0012fe55")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V"
+		(at 109.5 158.9 0)
+		(layer "F.SilkS")
+		(uuid "2eef9834-3a83-46c9-aa6d-f2ba388a83ef")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "USB"
+		(at 113 158.9 0)
+		(layer "F.SilkS")
+		(uuid "560206b7-a1e6-4c4a-8756-0e13692e8076")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "GND"
+		(at 132.6 100.9 0)
+		(layer "F.SilkS")
+		(uuid "7ebd8089-8e5b-4140-b877-bc1745409281")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "SDA"
+		(at 134.12 99.95 0)
+		(layer "F.SilkS")
+		(uuid "34574e4d-329e-408e-a0e0-249edcc0c565")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "SCL"
+		(at 135.5 100.9 0)
+		(layer "F.SilkS")
+		(uuid "40cca77e-8e44-4d91-af56-2a39f208062d")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "RX"
+		(at 136.62 99.95 0)
+		(layer "F.SilkS")
+		(uuid "86c3d608-0b59-4f6c-b666-7695b3698fef")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "TX"
+		(at 137.88 100.9 0)
+		(layer "F.SilkS")
+		(uuid "c3e5814b-8a70-4a0b-b936-d0a8c444db61")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V"
+		(at 139.12 99.95 0)
+		(layer "F.SilkS")
+		(uuid "5fc4ee25-72aa-4ccf-bf7e-d35f855bca36")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "DEBUG"
+		(at 149.9 102.95 0)
+		(layer "F.SilkS")
+		(uuid "f1e252f4-e60e-4a53-b741-419e32ceda78")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "TELEM"
+		(at 153 113.2 0)
+		(layer "F.SilkS")
+		(uuid "02872778-6fb8-47ec-b1da-1fcc5d480025")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "GND"
+		(at 153.3 105.38 0)
+		(layer "F.SilkS")
+		(uuid "a3144f5e-20f2-4015-aa72-871fb721043b")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "RTS"
+		(at 153.3 106.62 0)
+		(layer "F.SilkS")
+		(uuid "66f30fc6-a86a-441d-a6e1-719ab13e3199")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "CTS"
+		(at 153.3 107.88 0)
+		(layer "F.SilkS")
+		(uuid "65b9560b-10dc-415e-aeaf-dc6d5d34a2ac")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "RX"
+		(at 153.3 109.12 0)
+		(layer "F.SilkS")
+		(uuid "97c1e3aa-7853-45ff-99ea-ee8c1edd723e")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "TX"
+		(at 153.3 110.38 0)
+		(layer "F.SilkS")
+		(uuid "d2ffd4c1-dc7d-4d6a-96bf-85b5ff493b2d")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V"
+		(at 153.3 111.62 0)
+		(layer "F.SilkS")
+		(uuid "e9591f26-8a9d-469d-a5fc-48f247c177ed")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "GND"
+		(at 153.3 119.42 0)
+		(layer "F.SilkS")
+		(uuid "c04a7223-c5e4-4d42-9e80-28e80b717c22")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "RX"
+		(at 153.3 120.67 0)
+		(layer "F.SilkS")
+		(uuid "c1dd3d8b-9fce-4c57-ac0e-fdc1e4efac3b")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "TX"
+		(at 153.3 121.92 0)
+		(layer "F.SilkS")
+		(uuid "b9eefe3b-6129-4b46-9c7e-0dfe990dc66d")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V"
+		(at 153.3 123.17 0)
+		(layer "F.SilkS")
+		(uuid "1d12eed1-7035-4446-902f-9ea6e7927d90")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "RC"
+		(at 153.3 124.55 0)
+		(layer "F.SilkS")
+		(uuid "441a81d6-9721-4287-be62-9e61abf88bc3")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "GPS"
+		(at 128 98.1 0)
+		(layer "F.SilkS")
+		(uuid "07f9a0ff-f86b-4ef5-9884-80393ec1fb43")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "1"
+		(at 143.9 100.2 0)
+		(layer "F.SilkS")
+		(uuid "8b4c7ef2-c533-4f25-ad4a-ed605b00ecf4")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
 	)
 	(segment
 		(start 144.6 123.51)
