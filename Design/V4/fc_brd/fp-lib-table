@@ -11,4 +11,5 @@
 	(lib (name "Silkscreen")(type "KiCad")(uri "${KIPRJMOD}/../../Lib/Silkscreen")(options "")(descr ""))
 	(lib (name "mcu_brd")(type "KiCad")(uri "${KIPRJMOD}/mcu_brd.pretty")(options "")(descr "MCU board footprints"))
 	(lib (name "sensor_brd")(type "KiCad")(uri "${KIPRJMOD}/sensor_brd.pretty")(options "")(descr "Sensor board footprints"))
+	(lib (name "fc_brd")(type "KiCad")(uri "${KIPRJMOD}/fc_brd.pretty")(options "")(descr "V4 board footprints"))
 )

@@ -1,6 +1,6 @@
 # Flapjack V4: merged MCU and sensor board plan
 
-**Status: schematic started, 2026-12-14.** The schematic is in [`fc_brd/`](fc_brd/); see [schematic](#schematic). No layout yet.
+**Status: board routed, 2026-12-15.** The schematic and layout are in [`fc_brd/`](fc_brd/); see [schematic](#schematic) and [layout](#layout). Not yet ordered.
 
 V4 merges the V3 MCU board and V3 sensor board into one 4-layer board that JLCPCB assembles on
 one side. The V3 power board is reused unchanged. The goal is the lowest JLCPCB order that keeps
@@ -19,7 +19,7 @@ port pins, bootloader pull-ups, USB pair geometry, power mux, and external conne
 | USB-C data | To the RP2040, 0 Ω option to the STM32 | Straight to STM32 OTG FS (`PA11`/`PA12`) | Flashing and log download with no probe and nobody at the board; see [unattended flashing](#unattended-flashing-and-log-download) |
 | Log flash | W25N01GV 1 Gbit SPI NAND, WSON-8 | W25Q128JVSIQ 128 Mbit NOR, SOIC-8 (C97521, Basic, $2.08, 88,992 in stock) | $6.80 less per board and no X-ray. Holds about 7 minutes of logs at the estimated 40 kB/s, enough for hover tests |
 | 3.3 V inductor | Coilcraft XGL4020-222MEC, $4.98 | Sunlord WPN4020H2R2MT (C98361), $0.08 | About $4.90 per board |
-| Spare signals | 33 spares through MB1/MB2 | Only J3 TELEM (USART6) is broken out | No connector to carry them; unused MCU pins stay unconnected |
+| Spare signals | 33 spares through MB1/MB2 | Only J3 TELEM (USART6) is broken out, plus `SERVO5` to `SERVO8` on PB1 | No connector to carry them; unused MCU pins stay unconnected |
 | MCU-to-sensor height | MCU board hangs under the sensor board | Gone | Power-board parts get the full 11.81 mm under the board, with no 3.55 mm zone |
 
 Kept: STM32H743IIT6 (LQFP-176, C89597), BMI323, BMP581, TPS62912 buck, TPS2116 power mux with
@@ -60,7 +60,7 @@ new pin map, BGA fan-out and X-ray, so it is not worth it at this volume.
 
 ## Pin changes from V3
 
-Only the magnetometer and the debug path change. Every other active pin is as in the V3 pin map.
+Only the magnetometer, the debug path and the servo outputs change. Every other active pin is as in the V3 pin map.
 
 | Net | MCU pin | V3 | V4 |
 |---|---|---|---|
@@ -71,6 +71,15 @@ Only the magnetometer and the debug path change. Every other active pin is as in
 | `DBG_TX` / `DBG_RX` | `PB14` / `PB15` | USART1 to the RP2040 probe | USART1 to J5 virtual COM port pins (see [debug connector](#debug-connector-j5)). Keep the `PB15` 10 kΩ pull-up |
 | `SWDIO`, `SWCLK`, `SWO`, `NRST` | `PA13`, `PA14`, `PB3`, `NRST` | RP2040 probe | J5 |
 | `USB_DP` / `USB_DM` | `PA12` / `PA11` | 0 Ω option from USB-C | USB-C through the USBLC6 and fitted 0 Ω links R115/R116. There is no second route |
+| `PWM_SP1` → `SERVO5` | `PA2` (TIM5_CH3) | Spare PWM, PB1 pin 16 | Servo output on the same pin |
+| `PWM_SP2` → `SERVO6` | `PA3` (TIM5_CH4) | Spare PWM, PB1 pin 18 | Servo output on the same pin. The 10 kΩ pull-up stays for the bootloader |
+| `SERVO7` / `SERVO8` | `PB0` / `PB1` (TIM3_CH3 / TIM3_CH4, AF2) | Spare | PB1 pins 22 / 24 through 680 Ω R141 / R142 |
+
+**Servo outputs.** The FC board drives eight servo signals, so more servos only need a new power
+board. The V3 power board brings out S1 to S4; `SERVO5` and `SERVO6` end at its test pads TP1 and TP2,
+and PB1 pins 22 and 24 are GND on it. R141 and R142 limit a driven `SERVO7` or `SERVO8` to 5 mA into
+that GND. A power board for eight servos needs headers for `SERVO5` to `SERVO8`, pins 22 and 24 off
+GND, and servo rail current for eight servos (V3 has two 3 A rails of two servos each).
 
 ## Parts and cost
 
@@ -124,17 +133,54 @@ the V3 sheets; all sheets connect through global labels, as in V3.
   Sensors, USB Power, IO (from the V3 sensor board); Stack and Debug (new: PB1, J5, H1 to H4).
 - **References:** MCU-board parts keep their V3 references. Sensor-board parts are their V3 reference
   plus 100 (V3 sensor `U1` is V4 `U101`), except D1 to D6, J1 to J4, SW2 and SW3, which did not clash.
-- **Removed:** MB1/MB2 and the RP2040 probe. The 27 spare MCU pins carry no-connect flags.
+- **Removed:** MB1/MB2 and the RP2040 probe. Unused MCU pins carry no-connect flags.
+- **Added:** R141 and R142 (680 Ω, C25130) in series with `SERVO7` and `SERVO8` at PB1, on the
+  Stack and Debug sheet.
+- **R140:** the TPS2553 RILIM is 24 kΩ (C25769), not V3's 43.2 kΩ. This raises the `+5V_EXT` limit to 989 to 1170 mA for the
+  J3 WiFi bridge; see [power budget](#wireless-telemetry-j3).
 - **Changed:** U3 is the W25Q128JVSIQ; U103 is the IST8310 with 100 nF on AVDD (C105) and DVDD (C106)
   and 4.7 µF on C1 (C107); R104 is the `MAG_RST` pull-up; L1 is the WPN4020H on
   `Inductor_SMD:L_Sunlord_SWPA4020S` (the XGL4020 footprint's pads sit inside the WPN terminals).
-- **ERC:** no errors. Six warnings remain, all about no-connect flags that the KiCad MCP cannot delete:
-  five left floating where the MMC5983 and W25N exposed pad were, and one on `PI9` (`LED_FAULT`),
-  carried over from V3. Delete them in eeschema.
-- **Stale notes:** some free text still describes V3 (sheet titles, the MMC5983, the RP2040 USB
-  jumpers, C28). The MCP cannot delete free text, so `V4:` notes beside them give the current
-  design. Delete the stale text in eeschema.
+- **ERC:** clean (no errors or warnings). The leftover no-connect flags and V3 notes were deleted in
+  eeschema, and every sheet title reads "Flapjack V4 FC board".
 - **No LCSC number:** J1 to J3 and PB1 are hand-soldered, as in V3.
+
+## Layout
+
+Board coordinates are V3 MCU-board coordinates (KiCad minus 100), as in the V3
+[`placement.md`](../V3/sensor_brd/placement.md).
+
+- **Outline:** x −9.5 … 60.5, y −6.5 … 63.5, 2 mm corners. The top and right edges are the V3 sensor
+  board's, so J1 to J4 sit exactly where they did. The extra width is on the left (SW2, SW3, D1 to D3
+  moved 3 mm left with it) and the extra height at the bottom (D4 to D6 moved 2 mm down).
+- **Layers:** F.Cu, In1.Cu, In2.Cu, B.Cu. KiCad has no stackup section; JLC04161H-7628 is picked on the
+  order form.
+- **Rules:** V3 MCU-board rules and net classes (Default 0.1 mm clearance, 0.15 mm track,
+  0.45/0.2 mm via; Power, BuckPower, USB classes by net pattern). An MCP save resets the rules
+  in `.kicad_pro`, so re-apply them after the last MCP save.
+- **PB1:** pad for pad identical to the V3 sensor board (checked numerically).
+- **STM32 group:** U1, its decoupling, Y1, U3 and FB2 at their V3 MCU-board positions.
+- **Buck:** the V3 buck group moved 19 mm right, to the bottom-right corner, diagonally opposite U103.
+- **Sensors:** U103 (IST8310) at (6, 4) in the top-left corner. U102 (BMP581) at (4, 26) beside the
+  STM32's baro SPI pins. U101 (BMI323) at (21, 45), just below the STM32's IMU SPI pins (51 to 55):
+  the plan's stack-centre spot (26, 27) is under the STM32 now that both are on one side.
+- **Power and USB:** the TPS2116 mux and C128 over PB1's +5V_PWR end; USBLC6 and the CC and VBUS
+  divider resistors beside J4; the TPS2553 between J3 and the flash. U105 (USBLC6) sits at (49, 31.5)
+  rotated 270° so D+ and D− pass straight through its pin columns, with R115/R116 upright above it
+  at (49.95, 28) and (48.05, 28) and C108 at (51.6, 34.2).
+- **J5:** on the top edge at (48.85, −1.8), between J1 and H2.
+- **R141, R142:** on the top side directly above PB1 pins 22 and 24, at (23.19, 53.5) and
+  (21.92, 53.5), below the STM32's `PB0`/`PB1` pins.
+- **Routing:**
+  - In1.Cu is a solid GND plane and In2.Cu a solid +3V3 plane.
+  - Signals are on F.Cu and B.Cu only.
+  - Routes copied unchanged from the V3 MCU board: around the STM32 (HSE, VCAP, VDDA, decoupling and bootloader straps) and the buck (moved with it).
+  - The USB pair is routed by hand: D− crosses under D+ on B.Cu between J4's two pin rows.
+  - Freerouting did the rest.
+  - The +5V feeds to the buck input are 0.4 mm on B.Cu.
+  - F.Cu and B.Cu carry GND pours, cut back from the top-left corner (x < 8, y < 6) so no outer copper sits under U103. The inner planes do run under it; they carry no switching loop.
+- **Pick and place:** U103 and J5 are SMD on the board; J1 to J3 and PB1 are excluded from the
+  position file (hand-soldered).
 
 ## Firmware changes
 
@@ -153,6 +199,8 @@ target for V4 and do not build V3 first.
   (192 MHz / 64), inside its 16 Mbps VCP limit. ST warns of data loss above 12 MHz on a heavily
   loaded line, which 3 Mbaud is well below.
 - **USB, boot stage and watchdog:** required; see [unattended flashing](#unattended-flashing-and-log-download).
+- **Servos:** `SERVO5` and `SERVO6` on TIM5_CH3/CH4, `SERVO7` and `SERVO8` on TIM3_CH3/CH4. Leave
+  all four off with the V3 power board, which has no headers for them.
 - Everything else in the V3 list still applies: single-core H743 target, `PD8`/`PD9` receiver,
   BMP581 driver, INA226 driver, status LEDs, `USB33DEN`, 400 MHz clock tree.
 
@@ -169,6 +217,10 @@ target for V4 and do not build V3 first.
 - **Debug connector:** J5, STDC14 for the bench STLINK-V3SET. See below.
 - **Flashing:** Claude flashes over USB-C with no one at the board, through a protected firmware boot
   stage. The RP2040 probe is not brought back. See below.
+
+**Decided 2026-12-15:**
+- **Servo outputs:** 8 servo outputs on this board, 4 reachable through the V3 power board. See [pin changes](#pin-changes-from-v3).
+- **Wireless telemetry:** an external ESP32-C3 WiFi bridge on J3 TELEM, not a module on the board. Flashing stays on USB-C. See [wireless telemetry](#wireless-telemetry-j3).
 
 ## Debug connector (J5)
 
@@ -262,7 +314,8 @@ Otherwise it sets the vector table to the app and jumps there.
 ### Hazards
 
 - **Safety while flashing:** while the ROM bootloader runs, MCU pins float. `MOTOR1` and `MOTOR2` have
-  10 kΩ pulldowns on the power board, so ESCs see no throttle. Servo lines do not, so servos may twitch.
+  10 kΩ pulldowns on the power board, so ESCs see no throttle. Servo lines do not, so servos may twitch, and the `PA3`
+  pull-up holds `SERVO6` high.
   Flashing never arms the vehicle.
 - **Bootloader version:** the V3 pin map notes that bootloader V9.0 can need a second
   reset after power-on, and versions before V9.1 can lock the supply configuration until power is
@@ -270,18 +323,57 @@ Otherwise it sets the vector table to the app and jumps there.
   matter. Read the bootloader version on the first board and confirm the app starts after a DFU flash
   with no power cycle.
 
+## Wireless telemetry (J3)
+
+Wireless telemetry comes from an external ESP32-C3 WiFi bridge plugged into J3 TELEM. It removes the telemetry cable during test flights without changing the board.
+
+**Why not on the board:**
+- **ExpressLRS:** a 2.4 GHz transmitter a few centimetres from the receiver can desensitise the RC link.
+- **Magnetometer:** about 300 mA transmit bursts on 3.3 V would undo the IST8310's quiet-corner placement.
+- **Antenna edge:** the antenna needs a board edge with no copper on any layer, and the edges are full.
+
+If the bridge proves useful, move it onboard in a later revision.
+
+- **Module:** a small ESP32-C3 board (XIAO ESP32C3 or similar, about $3 to $5) on a JST-GH lead. Mount it away from the receiver antenna and the GPS.
+- **Wiring:** J3 pin 1 `+5V_EXT` to the module's 5 V input, and pin 6 to GND. FC TX (pin 2) goes to module RX, and FC RX (pin 3) to module TX. FC `CTS` (pin 4) goes to module RTS, and FC `RTS` (pin 5) to module CTS. All signals are 3.3 V.
+- **Link:**
+  - USART6 (`PG14` TX, `PG9` RX, `PG15` CTS, `PG8` RTS, AF7) at 3 Mbaud, 8N1, RTS/CTS on.
+  - The ESP32-C3 UART tops out at 5 Mbaud, and the H743 USART6 at about 12.5 Mbit/s. WiFi throughput falls with range, below the UART rate at about 50 to 100 m.
+  - If 3 Mbaud is unreliable in the airframe, drop to 2 or 1.5 Mbaud. Both are still several times the 460800 baud debug UART.
+- **Bridge firmware:** a transparent UART-to-TCP bridge. The module joins a known network or runs its own access point. The module is flashed over its own USB port, not through the FC.
+- **FC firmware:**
+  - USART6 is unused today.
+  - Add a USART6 transport that carries the same shell, logs and telemetry as USART1 and USB CDC.
+  - Transmit through DMA from a ring buffer that drops whole frames when full. A WiFi stall then backs up through CTS into dropped telemetry, never into blocked flight code.
+- **Host:** the GUI and `board.py` take a TCP address as an alternative to a COM port.
+- **Flashing stays on USB:**
+  - Most likely the H743 ROM bootloader has no USART6 port (check AN2606).
+  - Taking images over the UART would make the boot stage larger.
+  - The VBUS gate is what stops an in-flight reset from entering the bootloader.
+  - The `dfu` shell command over the bridge is fine, but the image itself goes over USB-C between flights.
+- **Power budget:**
+  - `+5V_EXT` is shared by the GPS on J1 (about 50 mA), the ELRS receiver on J2 (up to 170 mA) and the bridge (transmit peaks about 350 mA). That is about 570 mA in total.
+  - V3's 43.2 kΩ RILIM set a 544 to 673 mA limit. At that limit, a bridge peak could current-limit the switch and brown out the GPS and RC receiver with it, which is a failsafe.
+  - R140 is therefore 24 kΩ (C25769): 989 to 1170 mA over part and 1% resistor tolerance, by TI's RILIM equations. Those equations reproduce the 43.2 kΩ figures exactly.
+  - Upstream has room: the power board's TPS5430 electronics rail is rated 3 A, the board itself draws about 530 mA, and the TPS2116 mux is rated 2.5 A.
+  - In the bridge firmware, cap transmit power at about 13 to 15 dBm. That cuts peaks to roughly 200 to 250 mA, leaving margin for a high-draw module or receiver.
+  - Measure the total on the bench with all three devices running and the bridge transmitting.
+- **USB-only power:** up to about 1.7 A with a full `+5V_EXT` load, above the 1.5 A USB-C source V3 specifies. Leave the bridge unplugged when running from USB alone. It isn't needed then, because the shell is on USB CDC.
+
 ## Open items
 
 1. **Stack fit:** confirm the outline, H1 to H4 and PB1 against the V3 power board layout before
-   routing.
-2. **IST8310 land pattern:** the datasheet has none, so the footprint copies JLCPCB's own
-   (`LGA-16_L3.0-W3.0-P0.50-BL_SQ`), rotated 90° so pin 1 is top-left. Check the rotation in JLCPCB's
-   placement preview, and set the footprint's type to SMD on the board (the library file lacks it).
-3. **J5 footprint:** the schematic uses KiCad's generic `PinHeader_2x07_P1.27mm_Vertical_SMD`.
-   Check it against Samtec's FTSH-107-01-L-DV-K drawing, or draw an exact one, before layout.
+   ordering.
+2. **IST8310 rotation:** the footprint copies JLCPCB's `LGA-16_L3.0-W3.0-P0.50-BL_SQ` rotated so
+   pin 1 is top-left; JLC's has pin 1 bottom-left, so expect a 90° or 270° CPL correction. Check it in
+   JLCPCB's placement preview at order time. J5 needs the same check.
+3. **J5 footprint:** done. `fc_brd:Samtec_FTSH-107-01-L-DV-K_2x07_P1.27mm_Vertical_SMD` follows Samtec's
+   recommended layout (Rev H): 2.79 × 0.74 mm pads, rows ±2.035 mm, matching JLC's
+   `HDR-SMD_14P-P1.27_FTSH-107-01-L-DV-K`.
 4. **Magnetic check:** once built, compare IST8310 readings with motors and servos off and at hover
    current, and confirm the buck and PB1 currents do not shift the field.
 5. **Unattended flash test:** on the first board, flash a deliberately crashing app and a hanging app
    over USB, and confirm `board.py` recovers both with no button press.
-6. All V3 open items that concern the MCU, sensors or USB still apply: the STM32H743 datasheet
+6. **DRC leftovers:** silkscreen cleanup. 11 GND pads have a single thermal spoke to the outer pour. All are connected, but the starved-thermal check still flags them. The malformed courtyards come from the Bosch library footprints.
+7. All V3 open items that concern the MCU, sensors or USB still apply: the STM32H743 datasheet
    review, 3.3 V and MCU thermal checks, and the BN-880 cable pin order.
