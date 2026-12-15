@@ -375,6 +375,6 @@ If the bridge proves useful, move it onboard in a later revision.
    current, and confirm the buck and PB1 currents do not shift the field.
 5. **Unattended flash test:** on the first board, flash a deliberately crashing app and a hanging app
    over USB, and confirm `board.py` recovers both with no button press.
-6. **DRC leftovers:** only the U103/J5 library-mismatch warnings remain. Silkscreen, starved thermals and the Bosch courtyards are clean (2026-12-15). The `Design/Lib` BMI323/BMP390 footprints had zero-length courtyard segments and doubled `*` texts; fixed in the library and U101/U102 updated from it.
+6. **DRC:** clean, with no violations or warnings (2026-12-15). Fixed in the libraries: the `Design/Lib` BMI323/BMP390 footprints had zero-length courtyard segments and doubled `*` texts, and the IST8310 and J5 footprints were not typed SMD.
 7. All V3 open items that concern the MCU, sensors or USB still apply: the STM32H743 datasheet
    review, 3.3 V and MCU thermal checks, and the BN-880 cable pin order.

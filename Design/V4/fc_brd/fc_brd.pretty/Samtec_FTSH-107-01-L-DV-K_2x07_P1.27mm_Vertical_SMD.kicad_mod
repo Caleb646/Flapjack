@@ -1,150 +1,172 @@
 (footprint "Samtec_FTSH-107-01-L-DV-K_2x07_P1.27mm_Vertical_SMD"
-  (version 20241229)
-  (generator "kicad-mcp")
-  (generator_version "9.0")
-  (layer "F.Cu")
-  (descr "Samtec FTSH-107-01-L-DV-K, 2x7 1.27 mm SMD header (STDC14). Land per Samtec FTSH-1XX-XX-XXX-DV-XXX footprint Rev H: 2.79 x 0.74 mm pads, 6.86 mm overall span. No alignment pegs (-K).")
-  (tags "Samtec FTSH STDC14 STLINK 2x07 1.27mm SMD")
-
-  (property "Reference" "REF**" (at 0 -5.5 0)
-    (layer "F.SilkS")
-    (uuid "ac539465-c5a8-4d69-9b84-7e337698ea9f")
-    (effects (font (size 1 1) (thickness 0.15)))
-  )
-  (property "Value" "Samtec_FTSH-107-01-L-DV-K_2x07_P1.27mm_Vertical_SMD" (at 0 5.5 0)
-    (layer "F.Fab")
-    (uuid "fe7b9deb-29a0-42a0-9990-f24f94461959")
-    (effects (font (size 1 1) (thickness 0.15)))
-  )
-  (property "Datasheet" "" (at 0 0 0)
-    (layer "F.Fab")
-    (uuid "29363823-27b0-42e5-b378-21451b74d561")
-    (effects (font (size 1 1) (thickness 0.15)))
-  )
-
-  (fp_rect
-    (start -3.7 -4.75)
-    (end 3.7 4.75)
-    (stroke (width 0.05) (type default))
-    (fill none)
-    (layer "F.CrtYd")
-    (uuid "0cb93d77-3c06-45ab-8178-95777bb475bb")
-  )
-
-  (fp_rect
-    (start -3.55 -4.65)
-    (end -3.35 -4.45)
-    (stroke (width 0.15) (type default))
-    (fill none)
-    (layer "F.SilkS")
-    (uuid "5e03e145-f133-4070-a82e-379596eb2e66")
-  )
-
-  (fp_rect
-    (start -1.715 -4.445)
-    (end 1.715 4.445)
-    (stroke (width 0.1) (type default))
-    (fill none)
-    (layer "F.Fab")
-    (uuid "59a5a830-87c2-4e3d-aaf2-1ddcfe780aab")
-  )
-
-  (pad "1" smd rect
-    (at -2.035 -3.81)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "6f7866f6-9b9a-4317-89f9-78e7bc8ddd59")
-  )
-
-  (pad "2" smd rect
-    (at 2.035 -3.81)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "5d0fccd0-5640-4764-ab5d-9ac0338ed864")
-  )
-
-  (pad "3" smd rect
-    (at -2.035 -2.54)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "f28a098a-1162-490d-972e-6863aed786c7")
-  )
-
-  (pad "4" smd rect
-    (at 2.035 -2.54)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "1b5b874b-af92-470b-b5da-dd51dda30ffa")
-  )
-
-  (pad "5" smd rect
-    (at -2.035 -1.27)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "ce7a6477-1f6d-4b4d-917d-8598b574f2c8")
-  )
-
-  (pad "6" smd rect
-    (at 2.035 -1.27)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "148a0cb4-b228-431f-8a5e-291e3daf58ad")
-  )
-
-  (pad "7" smd rect
-    (at -2.035 0)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "9f74f36a-9200-4105-ad47-02e62248f231")
-  )
-
-  (pad "8" smd rect
-    (at 2.035 0)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "26fc5641-3d1a-41af-916c-31ac42ec0362")
-  )
-
-  (pad "9" smd rect
-    (at -2.035 1.27)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "5347bd3b-02fd-4e3d-ba92-54c21bba1527")
-  )
-
-  (pad "10" smd rect
-    (at 2.035 1.27)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "9a874a87-a427-4ccd-99eb-03887a33eb12")
-  )
-
-  (pad "11" smd rect
-    (at -2.035 2.54)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "16d35ce4-e9e3-4162-9f65-8043ef538b81")
-  )
-
-  (pad "12" smd rect
-    (at 2.035 2.54)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "e7937e78-7a37-4e57-b8aa-d6b66576dcbc")
-  )
-
-  (pad "13" smd rect
-    (at -2.035 3.81)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "036fea8c-f850-43e1-a4fd-fcb7f65feb5a")
-  )
-
-  (pad "14" smd rect
-    (at 2.035 3.81)
-    (size 2.79 0.74)
-    (layers "F.Cu" "F.Paste" "F.Mask")
-    (uuid "1618414e-8082-4364-bc08-7ea16ed7cc76")
-  )
-
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Samtec FTSH-107-01-L-DV-K, 2x7 1.27 mm SMD header (STDC14). Land per Samtec FTSH-1XX-XX-XXX-DV-XXX footprint Rev H: 2.79 x 0.74 mm pads, 6.86 mm overall span. No alignment pegs (-K).")
+	(tags "Samtec FTSH STDC14 STLINK 2x07 1.27mm SMD")
+	(property "Reference" "REF**"
+		(at 0 -5.5 0)
+		(layer "F.SilkS")
+		(uuid "8a14f94b-054c-40e6-b0c2-3f90e09d17ab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Samtec_FTSH-107-01-L-DV-K_2x07_P1.27mm_Vertical_SMD"
+		(at 0 5.5 0)
+		(layer "F.Fab")
+		(uuid "98084d28-c9c2-459a-9a5a-4da6cf1357e8")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "773125c1-f4f8-411f-a661-32dc7177df06")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "fc8f449e-61c5-4056-b78a-e111b94b7b95")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -3.55 -4.65)
+		(end -3.35 -4.45)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "49bc8932-4194-4d99-b4b9-f10e2d48de16")
+	)
+	(fp_rect
+		(start -3.7 -4.75)
+		(end 3.7 4.75)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "ac58c477-f7b6-4459-9b67-d9e47932959d")
+	)
+	(fp_rect
+		(start -1.715 -4.445)
+		(end 1.715 4.445)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "88de4ec1-3658-4910-aa23-611abdb043ae")
+	)
+	(pad "1" smd rect
+		(at -2.035 -3.81)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "27d2e693-85e4-4de4-9edb-cd6ef3381652")
+	)
+	(pad "2" smd rect
+		(at 2.035 -3.81)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "43d126b7-a080-4046-9e8c-0efda42ae186")
+	)
+	(pad "3" smd rect
+		(at -2.035 -2.54)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "d049715e-6a9a-4cf1-a9c5-52499cef4983")
+	)
+	(pad "4" smd rect
+		(at 2.035 -2.54)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "9b50ed00-f223-4249-a2c9-5c388910ec29")
+	)
+	(pad "5" smd rect
+		(at -2.035 -1.27)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "a1133ac0-cc20-48cb-bdc4-23c327ff6aa2")
+	)
+	(pad "6" smd rect
+		(at 2.035 -1.27)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "c8a24b1d-4bec-4c9b-9acf-a2f982de94e7")
+	)
+	(pad "7" smd rect
+		(at -2.035 0)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "0e41fa9b-a9d8-4ed8-9a3f-7532f81e55a9")
+	)
+	(pad "8" smd rect
+		(at 2.035 0)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "66387c50-d156-44df-b135-6e174f7acc21")
+	)
+	(pad "9" smd rect
+		(at -2.035 1.27)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "2ebb7dcb-10ec-42f2-aea3-e52ec5cb5bf1")
+	)
+	(pad "10" smd rect
+		(at 2.035 1.27)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "956403d6-6f2e-4db2-9e41-464f643714e6")
+	)
+	(pad "11" smd rect
+		(at -2.035 2.54)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "5d3c29dc-812e-4f8b-97a4-c3ac44e83b83")
+	)
+	(pad "12" smd rect
+		(at 2.035 2.54)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "d8933102-af65-4e2e-a311-22b5beda6758")
+	)
+	(pad "13" smd rect
+		(at -2.035 3.81)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "5eda1b31-93d6-4bf2-9309-cdd39ae5ed4e")
+	)
+	(pad "14" smd rect
+		(at 2.035 3.81)
+		(size 2.79 0.74)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "6fc4a273-e41f-4b5f-8f1e-4030527bc853")
+	)
+	(embedded_fonts no)
 )
