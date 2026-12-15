@@ -47,7 +47,13 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The mux output (`+5V`) narrows to 0.187 mm for about 1.8 mm at U104 pin 7.
   - Realistic load is about 1.7 A, and the mux is rated 2.5 A. A 0.25 mm trace carries about 0.9 A at a 10 °C rise.
   - Fix: pours or traces of at least 0.8 mm, with 3–4 vias at each layer change.
-- [ ] **2. [✓] The buck's input capacitors are too far from the regulator.** TI SLVSFP4B §10.1 calls this loop the most critical part of the layout.
+- [x] **2. [✓] The buck's input capacitors are too far from the regulator.** *Fixed 2026-12-15; DRC and schematic parity are clean.*
+  - **C29 (10 µF):** moved to (156.55, 147.65), right beside C30. Its +5V pad is 2.85 mm from U2 pin 6 and its GND pad 2.97 mm from pin 4.
+  - **C30 (2.2 nF):** stays closest, as the high-frequency cap.
+  - **C28:** moved 0.65 mm right, to (158.65, 145.60), to clear C29's courtyard.
+  - **PGND:** pin 4, C30.2 and C29.2 now sit on a solid F.Cu GND pour (priority 3) with 6 GND vias. The pin 6 feed is widened to 0.4 mm.
+  - **Cleanup:** removed C29's old +5V stub and GND stub. The old GND via at (159.30, 150.25) stays as stitching.
+  - **Original finding:** TI SLVSFP4B §10.1 calls this loop the most critical part of the layout.
   - C28 and C29 (10 µF) are 4.3–4.6 mm from U2 VIN (pin 6). Only C30 (2.2 nF) is close, at 1.3 mm.
   - PGND (pin 4) reaches ground through a 0.2 mm trace and one via at (155.00, 148.40).
   - The grounds of output caps C31–C34 are 9–11 mm from PGND, through thermal reliefs and the In1 plane.
@@ -157,7 +163,7 @@ Item numbers are stable. Tick items off rather than renumbering.
     |---|---|---|
     | Bottom | D4, D5, D6 | 0.82 mm |
     | Top | J5 | 1.27 mm |
-    | Right | C28, C29 | 1.78 mm |
+    | Right | C28 (moved by item 2) | about 1.2 mm |
     | Left | SW2, SW3 | 2.1 mm |
     | Left | D1–D3 | 2.22 mm |
 
