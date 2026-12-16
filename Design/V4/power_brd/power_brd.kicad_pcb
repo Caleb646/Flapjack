@@ -6803,7 +6803,7 @@
 		(at 134.3 135 180)
 		(tags "10TPE220ML ")
 		(property "Reference" "C6"
-			(at 0 0 180)
+			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.SilkS")
 			(uuid "e3e0a442-bcb1-46db-96db-1bd74b069007")
@@ -13512,7 +13512,7 @@
 		(at 134.3 140.4 180)
 		(tags "10TPE220ML ")
 		(property "Reference" "C7"
-			(at 0 0 180)
+			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.SilkS")
 			(uuid "0e7b26f1-f408-43a2-aeee-64d2220a5dc1")
