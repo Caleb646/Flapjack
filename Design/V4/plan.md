@@ -151,7 +151,8 @@ the V3 sheets; all sheets connect through global labels, as in V3.
   `Inductor_SMD:L_Sunlord_SWPA4020S` (the XGL4020 footprint's pads sit inside the WPN terminals).
 - **ERC:** clean (no errors or warnings). The leftover no-connect flags and V3 notes were deleted in
   eeschema, and every sheet title reads "Flapjack V4 FC board".
-- **No LCSC number:** J1 to J3 and PB1 are hand-soldered, as in V3.
+- **No LCSC number:** PB1 is hand-soldered, as in V3. J1 to J3 are JLCPCB-placed since 2026-12-16
+  (C133065, C189895).
 
 ## Layout
 
@@ -188,7 +189,7 @@ Board coordinates are V3 MCU-board coordinates (KiCad minus 100), as in the V3
   - The +5V feeds to the buck input are 0.4 mm on B.Cu.
   - F.Cu and B.Cu carry GND pours, cut back from the top-left corner (x < 8, y < 6) so no outer copper sits under U103. The inner planes do run under it; they carry no switching loop.
   - GND pads that got only one thermal spoke have a short stub to the pour or a GND via. Y1 pad 2 and PB1 pad 2 have no room for one and use a solid zone connection instead.
-- **Pick and place:** U103 and J5 are SMD on the board; J1 to J3 and PB1 are excluded from the
+- **Pick and place:** U103, J1 to J3 and J5 are SMD on the board; PB1 is excluded from the
   position file (hand-soldered).
 
 ## Firmware changes

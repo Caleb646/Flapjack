@@ -8073,10 +8073,22 @@
 				)
 			)
 		)
+		(property "LCSC" "C133065"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "cdc8f7ad-d0c5-4453-ba81-2112c3dc114f")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/39b1393e-b946-4901-ba79-c4f82ee88280/9558bc72-4c02-521c-8aba-25ea77b06cff")
 		(sheetname "IO")
 		(sheetfile "io.kicad_sch")
-		(attr smd exclude_from_pos_files)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 5.485 -1.71)
@@ -9212,10 +9224,22 @@
 				)
 			)
 		)
+		(property "LCSC" "C133065"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "03abe6ba-ef36-43e6-b76b-4e7a47f9756c")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/39b1393e-b946-4901-ba79-c4f82ee88280/64517c71-1190-5295-a3ca-659e05ee7e1b")
 		(sheetname "IO")
 		(sheetfile "io.kicad_sch")
-		(attr smd exclude_from_pos_files)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 5.485 -0.26)
@@ -14730,10 +14754,22 @@
 				)
 			)
 		)
+		(property "LCSC" "C189895"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "e10e7ef0-c658-4617-8b46-a3454562b5fe")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/39b1393e-b946-4901-ba79-c4f82ee88280/8ef2712e-c47a-5bdc-902c-1cb7f8b13b6a")
 		(sheetname "IO")
 		(sheetfile "io.kicad_sch")
-		(attr smd exclude_from_pos_files)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 4.235 -1.71)

@@ -61,7 +61,8 @@ DRC with zone refill and schematic parity matches the baseline after every chang
 | Assembly remark | Rails on the top and bottom edges only, mouse bites not V-cut, no rail on the right (J4 overhang) | 19, 27 |
 | Depanel rails | Off | 19 |
 | J5 | Fitted (in BOM/CPL) | 23 |
-| J1–J3, PB1 | Hand-soldered, not in BOM/CPL | 22 |
+| J1–J3 | JLCPCB-placed since 2026-12-16 (C133065, C189895) | 22 |
+| PB1 | Hand-soldered, not in BOM/CPL | 22 |
 | Placement preview | Check U1, U103, J4, D1–D6 | 17, 18, 72 |
 | X-ray remark | Ask for U102 (BMP581) to be X-rayed | 73 |
 

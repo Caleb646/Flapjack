@@ -21,6 +21,8 @@ JLC_FIX = {
     'C5307809': (270, 0, 0),     # J5 FTSH-107
     'C212713': (180, 0, 0),      # C128, polarity bar on its pad 1 (+)
     'C5184243': (0, 0, 1.302),   # J4: the MC-311D footprint origin sits 1.302 mm from the GCT one
+    'C133065': (0, 0, 0.175),    # J1, J3 SM06B-GHS-TB (2026-12-16): origin 0.175 mm toward the tabs
+    'C189895': (0, 0, 0.25),     # J2 SM04B-GHS-TB (2026-12-16): origin 0.25 mm toward the tabs
 }
 
 b = pcbnew.LoadBoard(sys.argv[1])

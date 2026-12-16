@@ -439,6 +439,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   - H1–H4 are bare M3 holes and need no part.
   - JLCPCB stocks both JST headers: SM06B-GHS-TB as C133065 (34,700 in stock, $0.26) and SM04B-GHS-TB as C189895 (36,265, $0.30). Both are Extended. Letting JLCPCB place J1–J3 would cost about $5 more per order. Declined: they stay hand-soldered.
+  - **Changed 2026-12-16: JLCPCB places J1–J3.** The hand-buy spares cost as much as the loading fees, and the 1.25 mm GH headers are the hardest joints to hand-solder. Stock that day: C133065 33,962, C189895 35,789, both Extended. The schematic carries the LCSC numbers and the footprints are back in the position file. JLC's EasyEDA footprints match ours at the board's rotations; their origins sit 0.175 mm (SM06B) and 0.25 mm (SM04B) toward the mounting tabs, which `make_jlc.py` corrects. The JLC pads then land within 0.001 mm of ours. BOM: 46 lines, 124 parts. Gerbers are unchanged. PB1 stays the only hand-soldered part.
   - PB1 pins 1, 3 and 5 are solidly connected to the B.Cu +5V_PWR pour (item 1), so they take more heat. Use a larger tip and preheat if needed.
 
   Original finding:
