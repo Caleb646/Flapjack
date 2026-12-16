@@ -507,7 +507,25 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - Pour-to-edge clearance is 0.25 mm on all layers, against JLCPCB's 0.2 mm minimum: a thin margin.
-- [ ] **28. Copper clearance drops to 0.1016 mm in places.**
+- [x] **28. Copper clearance drops to 0.1016 mm in places.** *Checked 2026-12-15: no change.*
+  - JLCPCB's PCB capabilities page, Traces section, gives 0.09 / 0.09 mm (3.5 mil) minimum track and space for multilayer boards with 1 oz copper. It lists no surcharge. Our board rule is 0.1 mm, and DRC is clean against it.
+  - A DRC trial at 0.127 mm, after items 1–27, finds 264 spots under that figure: 217 on F.Cu and 47 on B.Cu. The tightest is 0.1016 mm, at 77 spots.
+  - The most common pairs:
+
+    | Nets | Spots |
+    |---|---:|
+    | +3V3 / GND | 23 |
+    | GPS_SCL / GPS_SDA | 10 |
+    | FLASH_CS / SWDIO | 7 |
+    | DBG_RX / DBG_TX | 6 |
+    | FLASH_MISO / SWO | 5 |
+    | BARO_SCK / GND | 5 |
+
+  - All are slow signals or DC, so 0.1 mm has no crosstalk or voltage concern. The worst case is 5 V next to 3.3 V, against IPC-2221's 0.1 mm for 0–15 V on coated outer layers.
+  - Mask expansion is 0, so every pad-to-track gap of 0.1 mm or more also meets JLCPCB's 0.09 mm from mask opening to track.
+  - Widening these gaps would mean re-routing much of the board for margin that the fab doesn't need. Left alone.
+
+  Original finding:
   - 269 spots are under 0.127 mm. All are above JLCPCB's 0.09 mm.
   - The tightest are SERVO1/SERVO5 and DBG_TX/DBG_RX on B.Cu, and IMU_INT near U101.
 - [ ] **29. The narrowest track is 0.112 mm** (90 segments), above JLCPCB's 0.09 mm.
