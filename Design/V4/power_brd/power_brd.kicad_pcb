@@ -15560,10 +15560,22 @@
 				)
 			)
 		)
+		(property "LCSC" "C17413469"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "db476708-1660-4ad5-ac9e-7af1bc106df0")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/927f0bb2-2447-556d-b26c-4efaf2516fe2/c65e0926-81a0-5717-9dd3-951bbb42f6e6")
 		(sheetname "Stack")
 		(sheetfile "stack.kicad_sch")
-		(attr smd exclude_from_pos_files)
+		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 11.115 2.86)

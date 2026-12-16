@@ -9,14 +9,14 @@ round.
 
 ## Requirements (decided 2026-12-15)
 
-- **Servos:** 4 outputs, S1 to S4, as in V3: right-angle 2.54 mm headers, two servos on each of two
-  3 A TPS5430 rails. `SERVO5`/`SERVO6` end at test pads TP1/TP2. `SERVO7`/`SERVO8` (PB1 pins 22/24)
+- **Servos:** 4 outputs, S1 to S4, as in V3: right-angle 2.54 mm headers, two outputs on each of two
+  3 A TPS5430 rails; normally one servo per rail (2026-12-16). `SERVO5`/`SERVO6` end at test pads TP1/TP2. `SERVO7`/`SERVO8` (PB1 pins 22/24)
   are unused.
 - **Motors:** 2 ESCs, JST-GH signal connectors and solder pads for ESC battery leads, as in V3.
 - **Battery:** standard LiPo, 2S to 6S (up to 25.2 V). V3's 26 V standoff TVS and the TPS5430s
   (36 V maximum) stay. 4.35 V/cell HV packs are out of scope.
-- **Build:** 4-layer, JLCPCB assembles the SMD parts on the top side, like the FC. XT60, servo headers,
-  PB1 and the ESC solder pads are hand-soldered, as in V3.
+- **Build:** 4-layer, JLCPCB assembles the SMD parts on the top side, like the FC. JLC also places PB1
+  (decided 2026-12-16). XT60, servo headers and the ESC solder pads are hand-soldered, as in V3.
 
 ## Changes from the V3 schematics
 

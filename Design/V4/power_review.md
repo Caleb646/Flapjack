@@ -64,12 +64,15 @@ All three TPS5430 designs match SLVS632L. Nothing here blocked the build.
   - **Fix:** a TVS on each servo rail, D5/D6 SMAJ6.0A (C152112). 6 V standoff, so the leakage at 5 V
     is negligible.
   - SMAJ5.0A was rejected: its 5 V standoff sits at the rail voltage, so it would leak.
-- **P12. [?] Servo stall current against the 3 A limit.** Two servos share each rail, and the TPS5430
+- **P12. [✓] Servo stall current against the 3 A limit.** Accepted 2026-12-16: normally one servo
+  runs on each rail, so a single stall stays inside the 3 A rating and L2/L3's 3.5 A. The note below
+  applies only if both outputs on a rail are used. Two servos share each rail, and the TPS5430
   limits at 4–6 A. A double stall trips the limit and the rail droops. The decision depends on the
   servo models. The SRP7050TA-150M is rated 3.5 A rms (6 A sat), so a held 4–6 A double stall
   also runs L2/L3 at about twice their rated heating; if double stalls are expected, move to a
   6.5 A+ rms 15 µH part on the same footprint as well.
-- **P13. [?] There is no fuse and no reverse-polarity protection.**
+- **P13. [✓] There is no fuse and no reverse-polarity protection.** Accepted 2026-12-16: neither is
+  wanted.
   - A reversed XT60 destroys the TVS and the bucks.
   - The TVS clamps at 42 V at 119 A, but regen into a disconnected bus can still exceed that.
   - Both are risks to accept or fix.
@@ -113,7 +116,9 @@ All three TPS5430 designs match SLVS632L. Nothing here blocked the build.
   - the +5V_PWR buck near PB1 pins 1/3/5;
   - one servo buck and its headers on the left, the other on the bottom;
   - nothing tall under the FC's USB-C.
-- **P22. [?] Which edge faces forward in the airframe.** This sets where the XT60 and servo headers
+- **P22. [✓] Which edge faces forward in the airframe.** Decided 2026-12-16: the edge opposite PB1
+  (the ESC edge, top in the layout) faces forward. That matches the FC, whose BMI323 +X arrow
+  points the same way; the ESC plugs and battery pads exit forward and the servo headers left. This sets where the XT60 and servo headers
   should exit. The layout assumes the FC's frame.
 
 ### Parts and BOM
@@ -133,7 +138,11 @@ All three TPS5430 designs match SLVS632L. Nothing here blocked the build.
 - **P27. [✓] Live stock (2026-12-15).** Every assembled part is in stock. The tightest is the
   SRP7050TA inductor (C2045384), 787 in stock against 15 needed. Order the Standard service: the
   electrolytics' reflow limits aren't given for Economic.
-- **P28. [?] PB1 by JLC or by hand.** JLC stocks the TFM (C17413469, 21 in stock, $9.58). The FC's
+- **P28. [✓] PB1 by JLC or by hand.** Decided 2026-12-16: JLC places PB1. The schematic has
+  LCSC C17413469, PB1 is back in the position file at 180°, and the BOM is 21 lines, 61 parts. JLC
+  has no EasyEDA footprint for it to check against; its alignment pins and pads are symmetric, so
+  0° and 180° fit the same, and only the long axis (left-right) matters in the preview. Stock was
+  21 on 2026-12-16; check before ordering. Original note: JLC stocks the TFM (C17413469, 21 in stock, $9.58). The FC's
   SFM was hand-soldered (FC item 22). The plan keeps both hand-soldered and leaves PB1 out of the
   CPL.
 
@@ -265,7 +274,7 @@ scratch copy, waiting for the board update (question at the end).
     - wire the ESC harness signal-only;
     - or accept it.
   - The board stays as is; this goes with P6.
-- **L16. [?] PB1 is hard to hand-solder.** Only 0.27 mm of pad shows past the body, and C14's 1.9 mm
+- **L16. [✓] PB1 is hard to hand-solder.** Moot: JLC places PB1 (P28). Only 0.27 mm of pad shows past the body, and C14's 1.9 mm
   body is 0.97 mm from the north row. That strengthens P28's case for JLC placing PB1.
 
 ### Re-review
@@ -279,7 +288,7 @@ One agent re-reviewed the layout on a scratch copy with the [F] footprints appli
 - **L17. [✓] The first L5 BATT_RTN via missed NT1.** It sat 0.5 mm off pad 1 with no F.Cu between,
   so it only stitched In1 to B.Cu.
   - **Fix:** replaced it with two vias inside the pad, at (140.4, 116.4) and (140.4, 117.6).
-- **L18. [?] PB1's pads get paste although nobody places PB1.** The stencil prints all 30 pads, and
+- **L18. [✓] PB1's pads get paste although nobody places PB1.** Moot: JLC places PB1 (P28). The stencil prints all 30 pads, and
   reflow leaves bumps that make L16's hand-soldering harder. Goes with P28:
   - have JLC place PB1;
   - or ask JLC to leave PB1 out of the stencil.
@@ -332,7 +341,7 @@ Three agents (circuit, layout, fab + FC mate) re-reviewed the board after the 6 
 - **R5. [✓] 6 V numbers corrected** in the section above: 6.23 V worst case, 19.1 mA, 2S headroom.
   The schematic notes now match: the 6 V rail notes, the 330 Ω / 270 Ω signal notes (H743, 19.1 mA),
   the root sheet's regulator line and the electronics rail's 4.92 V formula (with P16's edit).
-- **R6. [?] Inductor rating vs current limit.** Folded into P12 above.
+- **R6. [✓] Inductor rating vs current limit.** Folded into P12 above; accepted with one servo per rail.
 - **R7. [✓] Accepted:** DNP C24–C26 still get paste (harmless blobs, nothing bridges); ESC1/ESC2 MP
   pads 0.7 mm from the top edge (order with JLC edge rails).
 - Clean: the TPS5430 6 V design (ripple, loop 5–12 kHz crossover, ESR zero, min on-time, ratings),
