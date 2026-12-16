@@ -18268,16 +18268,16 @@
 		(sheetfile "sensors.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
-		(fp_rect
-			(start -1.7 -1.7)
-			(end -1.6 -1.6)
+		(fp_circle
+			(center -1.95 -1.8)
+			(end -1.7 -1.8)
 			(stroke
-				(width 0.15)
+				(width 0.1)
 				(type default)
 			)
-			(fill no)
+			(fill yes)
 			(layer "F.SilkS")
-			(uuid "c34d4f23-ba65-440f-88fe-76a6f35d23c1")
+			(uuid "c7a367e8-862f-4228-b519-073c16f338a7")
 		)
 		(fp_rect
 			(start -1.8 -1.8)

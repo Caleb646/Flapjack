@@ -599,7 +599,11 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - The BMP581 vent is uncovered. Add foam against prop wash.
-- [ ] **35. The IST8310 pin-1 dot at (104.35, 102.35) is only about 0.25 mm.**
+- [x] **35. The IST8310 pin-1 dot at (104.35, 102.35) is only about 0.25 mm.** *Fixed 2026-12-15.*
+  - U103's only silkscreen was a 0.1 mm open square with a 0.15 mm stroke. It is now a filled 0.6 mm dot at (104.05, 102.2), just outside the pin-1 corner. It clears the U103 and C105 labels, and partly covers the tented MAG_RST via, which is fine for silk.
+  - The edit was a one-off pcbnew python script, because no kicad MCP tool draws silk shapes. The user approved it for this item only.
+  - The footprint library is unchanged, so updating U103 from the library would bring the small square back.
+  - DRC with zone refill and schematic parity matches the baseline.
 - [ ] **36. Add a GND via right at U105 pin 2** to strengthen the USB ESD path.
 - [ ] **37. The USB pair geometry is uneven.** None of this matters at full speed (12 Mbit/s), but it would at high speed.
   - The last ~10 mm through R115, R116 and U105 is uncoupled, at about 120–128 Ω differential.
