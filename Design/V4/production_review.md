@@ -205,7 +205,21 @@ Item numbers are stable. Tick items off rather than renumbering.
   - Nothing reaches +5V, +3V3, VDDA, VBUS, +5V_EXT or GND.
   - +3V3 and GND are reachable only on J5's 1.27 mm pins, and PB1 is hidden when the boards are stacked.
   - Bare SMD pads cost nothing on the BOM.
-- [ ] **12. The mounting holes have no copper keep-out.**
+- [x] **12. The mounting holes have no copper keep-out.** *Fixed 2026-12-15.*
+  - Added a custom DRC rule in a new `Design/V4/fc_brd/fc_brd.kicad_dru` file. Every zone now keeps 1.7 mm from H1–H4 (`memberOfFootprint('H*')`), so every pour stops at r = 3.3 mm from the hole centre, on all four layers.
+
+    | Hole | Pour edge from centre (F / In1 / In2 / B) | Before |
+    |---|---|---|
+    | H1 | no pour / 3.30 / 3.30 / no pour | 1.80 on In1, In2 |
+    | H2–H4 | 3.30 on all four | 1.80 on all four |
+
+  - The +3V3 plane on In2 is now 1.7 mm from each hole wall, which clears a 5.5 mm M3 screw head (r 2.75).
+  - The rule applies only to zones. Tracks and vias keep the normal hole clearance, so nothing had to be rerouted; the closest is H2's DBG_TX via, 3.33 mm from the centre.
+  - The rule lives in the project, so later refills (KiCad, kicad-cli or the MCP) keep the keep-out without any rule areas being drawn.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors. ERC is unchanged.
+  - A 7 mm M3 washer (r 3.5) still overlaps 0.2 mm of mask-covered pour. Use a nylon washer, or no washer, if the frame is conductive.
+
+  Original finding:
   - H1–H4 (3.2 mm NPTH) have pours stopping 0.20 mm from the hole wall on all four layers. That includes **+3V3 on In2**.
   - A drill wander or a metal screw on a conductive frame risks a 3V3-to-GND short.
   - Screw heads also seat on mask over the GND pour.
