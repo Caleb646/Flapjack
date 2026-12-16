@@ -92,7 +92,13 @@ Item numbers are stable. Tick items off rather than renumbering.
   - Item 4 added a 1.0 mm "1" at (143.9, 100.2), level with pad 1 and outside the courtyard, so pin 1 is unambiguous.
   - The old 0.35 mm square is kept. It sits beside pin 1, and C38 is a non-polar ceramic, so it can't be misread as a polarity mark.
   - Removing the square would mean editing `fc_brd.pretty` and updating J5 from the library in the pcbnew GUI. The MCP can't delete footprint graphics.
-- [ ] **6. [✓] There is no board name, revision or date.** The title-block revision is empty, so the Gerber job file says "rev?".
+- [x] **6. [✓] There is no board name, revision or date.** *Fixed 2026-12-15.*
+  - Added F.SilkS text "FLAPJACK FC V4" (1.2 mm) and "2026-12-15" (1.0 mm) in the free area at (105.5, 146.6–148.7), above H3.
+  - The PCB title block now has revision `V4` and date 2026-12-15. There's no MCP tool for this, so it was set in pcbnew's Page Settings dialog.
+  - Gerber files now carry `%TF.ProjectId,fc_brd,…,V4*%`, and the job file's `Revision` is `V4`. DRC: 0 silk violations, 0 unconnected, 0 parity.
+  - The schematic title block still has no revision. Gerbers don't read it.
+
+  Original finding — the title-block revision was empty, so the Gerber job file said "rev?".
 - [ ] **7. U101 has a second, misleading mark.**
   - The BMI323_BOS footprint has a filled silk block at about (122.65–122.91, 144.56–144.94), opposite pin 1, that reads as another pin-1 mark.
   - The correct `*` is at (118.97, 144.0).

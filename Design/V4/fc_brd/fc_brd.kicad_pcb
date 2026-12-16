@@ -9,7 +9,8 @@
 	(paper "A4")
 	(title_block
 		(title "fc_brd")
-		(date "2026-12-14")
+		(date "2026-12-15")
+		(rev "V4")
 	)
 	(layers
 		(0 "F.Cu" signal)
@@ -28479,6 +28480,17 @@
 			)
 		)
 	)
+	(gr_text "2026-12-15"
+		(at 105.5 148.7 0)
+		(layer "F.SilkS")
+		(uuid "5214c904-079c-4012-aaa9-12c8cdee0c69")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
 	(gr_text "GPS"
 		(at 128 98.1 0)
 		(layer "F.SilkS")
@@ -28498,6 +28510,17 @@
 			(font
 				(size 1 1)
 				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "FLAPJACK FC V4"
+		(at 105.5 146.6 0)
+		(layer "F.SilkS")
+		(uuid "b6a6b29e-4725-4468-a60c-110d147d448d")
+		(effects
+			(font
+				(size 1.2 1.2)
+				(thickness 0.2)
 			)
 		)
 	)
