@@ -354,7 +354,34 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - Their JLCPCB parts (C2286, C2290) number the cathode as pad 2.
-- [ ] **19. [✓] Edge rails and fiducials are required.**
+- [x] **19. [✓] Edge rails and fiducials are required.** *Resolved 2026-12-15: order-form settings below; no board change.*
+  - JLCPCB's rules, from the assembly terms (updated 2026-12-08) and the edge-rail help page (2026-09-09):
+    - Part bodies must be at least 2.5 mm from the board edge.
+    - Tooling holes, edge rails and fiducials are required for assembly.
+    - Rails are at least 5 mm wide.
+  - With "Edge Rails/Fiducials: Added by JLCPCB", the quote form adds **two** 5 mm rails on opposite edges: "on the shorter sides", growing the board to 80 × 70 mm. JLCPCB's fiducials and tooling holes go on those rails.
+  - Our board is exactly 70 × 70 mm, so "shorter sides" does not pick a pair. State it in the assembly remark.
+  - Re-measured to the courtyard (pads in brackets):
+
+    | Edge | Parts | Courtyard (pads) | Rail |
+    |---|---|---|---|
+    | Bottom | D4, D5, D6 | 0.58 (0.88) mm | yes |
+    | Top | J5 | 1.00 (1.32) mm | yes |
+    | Left | SW2, SW3 | 1.36 (2.15) mm | no |
+    | Left | D1–D3 | 1.97 (2.27) mm | no |
+    | Right | C28 | 0.88 (1.18) mm | no |
+    | Right | J4 | overhangs 1.07 mm | no |
+
+  - Rails must go on the top and bottom edges. J4 overhangs the right edge, so no rail can go there. Top and bottom also hold the two closest parts, D4–D6 and J5.
+  - Rails on all four edges would need a cut-out around J4, which means a customer-made panel. That is not worth it for 5 boards.
+  - **Order form:**
+    - Edge Rails/Fiducials: **Added by JLCPCB**.
+    - Assembly remark: *"Please add the two 5 mm edge rails on the top and bottom edges (the 70 mm edges parallel to X in the Gerber). Do not add a rail on the right edge: the USB-C connector J4 overhangs it by about 1 mm."*
+  - Risk accepted: SW2, SW3, D1–D3 (left) and C28 (right) stay within 2.5 mm of edges with no rail. Those are the edges that lead and trail along the conveyor, not the clamped ones. If JLCPCB's DFM review objects, answer it there; moving edge parts is a board change outside this item.
+  - Leave "Depanel boards & edge rail before delivery" off. The rails snap off by hand.
+  - The rail fee for 4-layer boards is not shown without our Gerber; item 70 tracks `plan.md`'s cost note.
+
+  Original finding:
   - JLCPCB requires 2.5 mm between part bodies and the board edge, and requires tooling holes, rails and fiducials.
   - Parts closer than 2.5 mm:
 
