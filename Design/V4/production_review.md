@@ -405,7 +405,25 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - 65 vias sit within 0.15 mm of a pad's mask opening.
-- [ ] **21. Impedance control is not needed.**
+- [x] **21. Impedance control is not needed.** *Checked 2026-12-15: order-form setting, no board change.*
+  - The routed pair is 0.23 mm wide with a 0.15 mm gap, 0.38 mm centre to centre, on F.Cu over In1 GND.
+  - The coupled section runs about 13 mm from U1 to the USBLC6 / R115–R116 area.
+  - JLC04161H-7628 puts 0.2104 mm of 7628 prepreg between F.Cu and In1. Hammerstad microstrip with IPC-2141 edge coupling and 35 µm copper gives:
+
+    | εr | Z0 | Zdiff |
+    |---|---|---|
+    | 4.05 | 64.2 Ω | 97.4 Ω |
+    | 4.4 | 61.9 Ω | 93.9 Ω |
+    | 4.6 | 60.7 Ω | 92.0 Ω |
+
+    All three are inside USB's 90 Ω ± 15 %.
+  - At full speed (12 Mbit/s, edges of 4 ns or more) a 13 mm run is electrically short, so a controlled-impedance fee buys nothing.
+  - **Order form:**
+    - Impedance Control: **No**.
+    - Still pick the **JLC04161H-7628** stackup (free), as `plan.md` says. The numbers above assume it.
+  - JLCPCB's own impedance calculator is still not run (section H).
+
+  Original finding:
   - The USB pair works out to about 90–97 Ω differential on the coupled section.
   - USB full speed (12 Mbit/s) is insensitive to this at 25 mm.
   - Keeping the JLC04161H-7628 stackup does no harm.
