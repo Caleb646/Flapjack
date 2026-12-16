@@ -169,7 +169,7 @@ Item numbers are stable. Tick items off rather than renumbering.
     - The pins' F.Cu stubs run inward to them. The vias couldn't go west, because HSE_IN fans out right below the MOSI pin.
   - The U102-side vias are at (106.9, 127.39) for MISO and (105.37, 128.47) for MOSI. Both are more than 1 mm from Y1's courtyard.
   - The B.Cu legs run south around Y1, C2 and R1, then under the MCU's VDD caps (C3/C21/C22), on the far side of the In1 GND plane.
-  - Each line is now about 19.6 mm long. That is harmless at baro SPI rates.
+  - Each line is now about 23.5 mm long (re-review measurement; the first figure, 19.6 mm, was low). That is harmless at baro SPI rates.
   - No BARO_* copper (tracks or vias) now touches the courtyards of Y1, C2 or R1 on any layer. Before the change, both lines had tracks and vias inside Y1's courtyard on all four layers.
   - SCK, CS and INT were already outside the courtyard.
   - Two things still cross into these courtyards, both there before this change:
@@ -200,6 +200,7 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The footprints are excluded from the position file, so they don't reach the JLCPCB BOM/CPL. Those are built from the position file, and the NextPCB script skips parts without an LCSC number.
   - The symbols are excluded from the BOM (set in eeschema), and the footprints were synced to match.
   - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors. ERC has the 4 baseline warnings and 0 errors.
+  - TP2 (+3V3) and TP6 (GND) are 3.2 mm apart centre to centre, about 1.7 mm edge to edge. Probe them with care: a slipping probe can short +3V3 to GND.
 
   Original finding:
   - Nothing reaches +5V, +3V3, VDDA, VBUS, +5V_EXT or GND.
@@ -438,6 +439,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   - H1–H4 are bare M3 holes and need no part.
   - JLCPCB stocks both JST headers: SM06B-GHS-TB as C133065 (34,700 in stock, $0.26) and SM04B-GHS-TB as C189895 (36,265, $0.30). Both are Extended. Letting JLCPCB place J1–J3 would cost about $5 more per order. Declined: they stay hand-soldered.
+  - PB1 pins 1, 3 and 5 are solidly connected to the B.Cu +5V_PWR pour (item 1), so they take more heat. Use a larger tip and preheat if needed.
 
   Original finding:
   - J1, J2, J3, PB1 and H1–H4 are not in the BOM or CPL.
@@ -883,6 +885,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   - Our lands are package-pad sized, without the +25 µm, and sit 25 µm further out. Each still overlaps 92 % of its package pad. Pitch (0.5 mm) and pad gap (0.246 mm, minimum 0.2) meet Bosch's rules.
   - An LGA this small self-centres on reflow, and JLCPCB X-rays the leadless parts. Reshaping ten 0.25 mm pads under a fanned-out sensor isn't worth the risk for a 25 µm difference. Revisit only if X-ray or the first boards show opens on U102.
+  - The re-review found the real risk is stencil release, not pad overlap. With a 0.12 mm stencil our lands give an area ratio of about 0.55 (0.66 with 0.10 mm), against IPC-7525's 0.66. Bosch's land is only slightly better, at about 0.65, so reshaping the pads wouldn't fix it. **Order remark:** ask JLCPCB to X-ray U102 as well as the other leadless parts.
 
   Original finding:
   - `Design/V3/jlcpcb_parts.md` says the pinout is identical, but the pad sizes were not measured against Bosch's BMP581 land pattern.

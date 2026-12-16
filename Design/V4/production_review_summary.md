@@ -9,7 +9,7 @@ were regenerated from commit 42a297c.
 | Item | Change |
 |---|---|
 | 1 | `+5V_PWR`: pours on B.Cu and F.Cu, joined by 3 vias, for the 1 A paths |
-| 2 | Buck input capacitors C29/C30 moved next to U2; C28 nudged to clear |
+| 2 | Buck input capacitor C29 moved next to U2, beside C30; C28 nudged to clear |
 | 4, 5 | 29 silk labels on connectors and test points; J5 pin-1 mark is now a clear "1" |
 | 6 | Board name, revision and date in silk; title block revision `V4` |
 | 7 | U101's misleading filled silk block removed (library and board) |
@@ -63,6 +63,7 @@ DRC with zone refill and schematic parity matches the baseline after every chang
 | J5 | Fitted (in BOM/CPL) | 23 |
 | J1–J3, PB1 | Hand-soldered, not in BOM/CPL | 22 |
 | Placement preview | Check U1, U103, J4, D1–D6 | 17, 18, 72 |
+| X-ray remark | Ask for U102 (BMP581) to be X-rayed | 73 |
 
 Files: `~/Downloads/fc_brd_gerbers.zip` (12 files, no `B.Paste`), `fc_brd_bom.csv`, `fc_brd_cpl.csv`.
 NextPCB: `fc_brd_nextpcb_bom.csv` and `fc_brd_nextpcb_centroid.xlsx`.
