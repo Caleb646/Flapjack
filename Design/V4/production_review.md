@@ -467,7 +467,15 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## D. Warnings and potential issues on the board
 
-- [ ] **25. Thin silkscreen lines.** About 300 lines are 0.12 mm, from stock KiCad footprints, below JLCPCB's 0.15 mm guidance. They may print faint.
+- [x] **25. Thin silkscreen lines.** *Fixed 2026-12-15.*
+  - 295 silkscreen lines in 126 footprints were 0.12 mm. They are now 0.15 mm, including the polarity and pin-1 marks on the LEDs, U1, the SOT-23s and C128.
+  - The edit was a one-off pcbnew python script, because no kicad MCP tool sets line width. The user approved it for this item only.
+  - The footprint libraries are unchanged, so "Update footprints from library" would put the 0.12 mm lines back.
+  - DRC and ERC match the baseline (3 `lib_footprint_issues`; 3 `footprint_link_issues` + 1 `lib_symbol_issues`). No silk-over-copper or silk-overlap warnings appeared.
+  - The 5 zero-width silk shapes are filled polygons (U102's pin-1 mark and 4 board graphics), so they print.
+
+  Original finding:
+  - About 300 lines are 0.12 mm, from stock KiCad footprints, below JLCPCB's 0.15 mm guidance. They may print faint.
 - [ ] **26. The board's own plot settings have `subtractmaskfromsilk no`.**
   - The CLI export used `--subtract-soldermask`, so the current Gerbers are right.
   - A re-plot from the GUI would drop the subtraction.
