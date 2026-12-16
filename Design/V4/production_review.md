@@ -476,7 +476,13 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - About 300 lines are 0.12 mm, from stock KiCad footprints, below JLCPCB's 0.15 mm guidance. They may print faint.
-- [ ] **26. The board's own plot settings have `subtractmaskfromsilk no`.**
+- [x] **26. The board's own plot settings have `subtractmaskfromsilk no`.** *Fixed 2026-12-15.*
+  - The board's plot settings now have `subtractmaskfromsilk yes`, so a GUI plot also clips silk at mask openings, as the CLI export does.
+  - The edit was a one-off pcbnew python script, because no kicad MCP tool sets plot parameters. The user approved it for this item only. The diff is that one line.
+  - DRC matches the baseline.
+  - The CLI export still needs `--subtract-soldermask`: `kicad-cli pcb export gerbers` ignores the board's plot settings unless `--board-plot-params` is passed.
+
+  Original finding:
   - The CLI export used `--subtract-soldermask`, so the current Gerbers are right.
   - A re-plot from the GUI would drop the subtraction.
 - [ ] **27. Pour-to-edge clearance is 0.25 mm** on all layers, against JLCPCB's 0.2 mm minimum: a thin margin.
