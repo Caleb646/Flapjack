@@ -344,7 +344,16 @@ Item numbers are stable. Tick items off rather than renumbering.
   - U105 is not 180°-symmetric: a wrong turn swaps GND and VBUS.
   - The table assumes JLCPCB counts rotation counter-clockwise, as KiCad does.
   - Confirm each part in the preview, with pin 1 or + where the KiCad footprint has it.
-- [ ] **18. Check D3 and D6 in the preview.** Their JLCPCB parts (C2286, C2290) number the cathode as pad 2.
+- [x] **18. Check D3 and D6 in the preview.** *Checked 2026-12-15; no change needed.*
+  - JLCPCB's C2286 and C2290 do number the cathode as pad 2. Their EasyEDA symbols name pin 2 `K`, and their footprints draw the cathode bar on the pad 2 end. D1, D2, D4 and D5 (C84267, C2986058, C89811, C84269) have the cathode on pad 1, also marked on the footprint.
+  - On our board every LED's pad 1 is the cathode, on GND. The anode is fed through its resistor.
+  - At the current CPL angles JLCPCB's cathode lands on our GND pad for all six LEDs:
+    - D3 at 90° puts K on the lower pad, at y 130.49.
+    - D6 at 0° puts K on the left pad, at x 112.21.
+  - So the CPL needs no LED correction (see item 17). In the preview, each LED's cathode mark should sit on the GND pad: the lower pad for D1–D3, the left pad for D4–D6.
+
+  Original finding:
+  - Their JLCPCB parts (C2286, C2290) number the cathode as pad 2.
 - [ ] **19. [✓] Edge rails and fiducials are required.**
   - JLCPCB requires 2.5 mm between part bodies and the board edge, and requires tooling holes, rails and fiducials.
   - Parts closer than 2.5 mm:
