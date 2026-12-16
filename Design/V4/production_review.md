@@ -395,7 +395,16 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   - The board has no fiducials.
   - Choose "added by JLCPCB" with rails on the **top and bottom** edges. J4 overhangs the right edge by about 0.6 mm by design.
-- [ ] **20. Choose "Tented" for via covering.** 65 vias sit within 0.15 mm of a pad's mask opening.
+- [x] **20. Choose "Tented" for via covering.** *Checked 2026-12-15: order-form setting, no board change.*
+  - The board already tents vias front and back. No via overrides that: all 289 follow the board setting. "Tented" on the order form matches the files; it is JLCPCB's no-cost default.
+  - Recount: 126 vias sit within 0.15 mm of a pad's mask opening (mask expansion is 0, so that is the pad outline). 2 just touch their own pad's opening:
+    - the TP3 VDDA link via, by 0.071 mm;
+    - a J4 A4/B9 VBUS via, by 0.028 mm.
+  - Both are on the same net as the pad, and the overlap is smaller than the 0.125 mm annular ring, so no drill hole is exposed and no solder can wick into a via.
+  - **Order form:** Via Covering: **Tented**.
+
+  Original finding:
+  - 65 vias sit within 0.15 mm of a pad's mask opening.
 - [ ] **21. Impedance control is not needed.**
   - The USB pair works out to about 90–97 Ω differential on the coupled section.
   - USB full speed (12 Mbit/s) is insensitive to this at 25 mm.
