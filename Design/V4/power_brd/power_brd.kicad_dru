@@ -1,11 +1,11 @@
 (version 1)
 
-# Screw heads and washers sit on H1-H4. Pull every pour back to r = 3.3 mm (1.7 mm past the
-# 3.2 mm hole wall) on all layers, so a wandered drill or a metal screw cannot bridge two pours.
-# Same rule as the FC board, which shares the hole pattern.
+# Screw heads, M3 washers (r 3.5) and standoffs sit on H1-H4. Pull every pour back to r = 3.8 mm (2.2 mm past the
+# 3.2 mm hole wall) on all layers, so worn mask under metal hardware cannot tie BATT_RTN to the FC's GND.
+# The FC uses 1.7 mm; it only has GND there.
 (rule "mounting hole pour keep-out"
-  (constraint clearance (min 1.7mm))
-  (constraint hole_clearance (min 1.7mm))
+  (constraint clearance (min 2.2mm))
+  (constraint hole_clearance (min 2.2mm))
   (condition "A.Type == 'Zone' && B.memberOfFootprint('H*')"))
 
 # The TPS5430 PowerPAD is the regulator's ground and heat path (datasheet layout guide). Its pin
@@ -14,8 +14,35 @@
   (constraint zone_connection solid)
   (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('U2') || A.memberOfFootprint('U3') || A.memberOfFootprint('U4'))"))
 
-# R5 (servo-L feedback divider) and R18 (servo pulldown) return microamps; one spoke is plenty and
-# keeps the 0402s from tombstoning, which a solid tie on one end would invite.
+# R5 (servo-L feedback divider) and R18 (servo pulldown) return microamps, and the fill can only reach
+# one spoke on each; accept that instead of flagging a starved thermal.
 (rule "low-current ground spokes"
   (constraint min_resolved_spokes 1)
   (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('R5') || A.memberOfFootprint('R18'))"))
+
+# The bootstrap caps' PH pads sit in the solid switch-node pour, which would hold one end of the
+# 0805 back in reflow and tombstone it. Thermal spokes balance the two ends; the pour only reaches
+# one side of the pad, and one spoke carries the boot charge easily.
+(rule "bootstrap cap thermals"
+  (constraint zone_connection thermal_reliefs)
+  (constraint min_resolved_spokes 1)
+  (constraint thermal_spoke_width (opt 0.3mm))
+  (condition "A.Type == 'Pad' && (A.memberOfFootprint('C5') || A.memberOfFootprint('C9') || A.memberOfFootprint('C13'))"))
+
+# The default 0.5 mm spokes are as wide as an 0402 pad, so the ground end of these decoupling caps
+# reflows like a solid tie. Thin spokes for the 0402s with one end in a pour.
+(rule "0402 thin spokes"
+  (constraint thermal_spoke_width (opt 0.25mm))
+  (condition "A.Type == 'Pad' && (A.memberOfFootprint('C1') || A.memberOfFootprint('C17') || A.memberOfFootprint('C19') || A.memberOfFootprint('C21') || A.memberOfFootprint('C23'))"))
+
+# Each buck's catch-diode anode and output-cap returns are the high-dI/dt half of its hot loop, and the
+# SMC anode is also the diode's only heat path (about 1.2 W at 3 A from 25 V). Spokes would add
+# inductance and thermal resistance there. These pads are large, so solid ties don't tombstone them.
+(rule "buck loop grounds solid"
+  (constraint zone_connection solid)
+  (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('D2') || A.memberOfFootprint('D3') || A.memberOfFootprint('D4') || A.memberOfFootprint('C6') || A.memberOfFootprint('C7') || A.memberOfFootprint('C10') || A.memberOfFootprint('C11') || A.memberOfFootprint('C14') || A.memberOfFootprint('C15'))"))
+
+# NT1 is the one BATT_RTN-GND tie, so all three bucks' input return (up to about 7 A on 2S) crosses it.
+(rule "net tie solid"
+  (constraint zone_connection solid)
+  (condition "A.Type == 'Pad' && A.memberOfFootprint('NT1')"))

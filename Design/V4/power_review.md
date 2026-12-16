@@ -135,3 +135,131 @@ All three TPS5430 designs match SLVS632L. Nothing here blocked the build.
 - **P28. [?] PB1 by JLC or by hand.** JLC stocks the TFM (C17413469, 21 in stock, $9.58). The FC's
   SFM was hand-soldered (FC item 22). The plan keeps both hand-soldered and leaves PB1 out of the
   CPL.
+
+## B. Layout review
+
+Three review agents read the finished layout on 2026-12-15: FC interface and stack mechanics,
+current paths and the bucks, and fabrication, assembly and silkscreen. Each worked on a scratch copy
+with R1 updated from the library.
+
+Status marks as in section A, plus **[F]**: a footprint-library fix that is built and tested on a
+scratch copy, waiting for the board update (question at the end).
+
+### Section A's layout items
+
+- **P8 (high-current path).** The narrowest necks, worked out with a 0.1 mm finite-difference solve
+  over all four layers. Copper is 1 oz outer and 0.5 oz inner; current is 60 A burst and 40 A
+  continuous:
+
+  | Net | Neck | Current at 60 A | Rise, 60 A / 40 A | Drop at 60 A |
+  |---|---|---|---|---|
+  | BATT_IN | F.Cu, 7.1 mm wide, 0.64 mm long, XT60 to R1 | 60 A | heat-sunk by both terminals | 3.0 mV |
+  | +BATT | B.Cu, 6.6 mm, between J2 and J4 | 12.4 A | 19 °C / 7.5 °C | 8.4 mV |
+  | BATT_RTN | B.Cu, 8.1 mm, at x ≈ 140 | about 24 A | about 60 °C / 24 °C (IPC-2221; about 3 mm long and heat-sunk by J1, so lower in practice) | 8.7 mV |
+
+  Total copper loss is about 1.1 W at 60 A, against 1.8 W in the shunt. 1 oz outer copper is
+  enough.
+- **P9 (heat).** The bucks are 18 mm or more apart, and each PowerPAD is solid to GND through
+  8 vias.
+- **P10 (PowerPAD vias).** **[F]** Not fixed in section A. See L3.
+- **P21 (placement).** Done as planned.
+- **P26 (footprint details).** **[F]** The "Designator866" text is fixed in L4. J1 is now marked
+  through-hole.
+
+### Findings
+
+- **L1. [✓] The saved board had every zone unfilled.**
+  - DRC with `--refill-zones` hid it. A plain plot would have had no pours.
+  - **Fix:** the production step refills, saves, and then plots.
+- **L2. [✓] Buck hot loops.**
+  - The input caps sit 2–3 mm from VIN and pin 6.
+  - The catch-diode anode sits 7.6–7.9 mm from Cin−, and returned through one spoked GND via. The
+    loop is about 25 mm².
+  - The output-cap GND pads had no via within 2 mm.
+  - At U2, four +BATT vias cut In1 GND under the loop to 0.4 mm webs.
+  - **Fix:**
+    - D2, D3, D4, C6, C7, C10, C11, C14 and C15 GND pads are now solid to the pours, through a
+      `.kicad_dru` rule. The SMC anode is also the diode's heat path, about 1.2 W.
+    - Added GND vias: D2 to 6, D3 to 4, D4 to 3, and one more each by C4, C12/C29 and C8/C28.
+    - Removed the two middle +BATT vias at U2. Two are left, about 1.2 A each at 2S.
+    - The output-cap vias stay at 1–2 per pad. The space beside the pads carries the vertical
+      SERVO3/4/5/6, +3V3 and BATT_ALERT runs.
+  - Rotating the diodes to shorten the loop was not done; the vias and solid ties cover most of it.
+- **L3. [F] The PowerPAD thermal vias are open on both sides** (P10).
+  - Four of the eight sit inside the paste window, so up to about 40 % of the joint's solder could
+    wick to B.Cu.
+  - **Fix:** in `TPS5430DDAR.kicad_mod`:
+    - the via pads drop their mask layers, so they are tented on the bottom and opened on top only
+      by the PowerPAD's own mask window;
+    - the pads go from 0.5 to 0.55 mm, which gives a 0.17 mm ring against JLC's 0.15 mm.
+- **L4. [F] The TPS5430 footprint.** The stray "Designator866" prints on all three bucks. The
+  footprint also has no courtyard, so courtyard DRC skipped U2–U4, and pin 1 is marked only by a
+  longer silk line.
+  - **Fix:**
+    - delete the text;
+    - add a courtyard at ±3.5 × ±2.75 mm (C8/C12 sit 0.005 mm clear of it);
+    - add a filled pin-1 dot.
+- **L5. [✓] NT1 carried all the buck input return** (about 7 A on 2S) through two vias per side,
+  with spokes.
+  - **Fix:** NT1 is now solid to its pours. One more BATT_RTN via and three more GND vias.
+- **L6. [✓] +BATT via column at x = 130** carried about 3 A per via at 60 A. Added two vias below R1
+  pad 4.
+- **L7. [✓] Mounting-hole keep-out.** An M3 washer (r 3.5) overlapped the r 3.3 pour clearance. At
+  H2 a worn standoff could join BATT_RTN to the FC's GND.
+  - **Fix:** the pour keep-out is now r 3.8.
+  - The FC keeps r 3.3; it only has GND there.
+- **L8. [✓] XT60 polarity was effectively unmarked.** The footprint's "+" falls inside R1 pad 1 and
+  is clipped off. Added a 1.5 mm "+" below the body by pin 1.
+- **L9. [✓] Hand-soldered parts were in the position file.** J1, S1–S4 and PB1 are now excluded.
+  J1 and S1–S4 are marked through-hole.
+- **L10. [✓] Tombstoning.**
+  - The bootstrap caps' PH pads were solid in the switch-node pour. They now have thermal relief,
+    with one 0.3 mm spoke.
+  - The 0402 decoupling caps C1, C17, C19, C21 and C23 now have 0.25 mm spokes.
+- **L11. [✓] Silkscreen.**
+  - Moved 73 designators beside their parts and hid 6 that have no free silk beside them: C21, C28,
+    C29, TP5, TP6, and J2–J5's references (their values print instead).
+  - Added labels:
+    - servo pins S/+/−;
+    - ESC GH pins G/S;
+    - "ESC1 BAT+" etc. on the bottom ESC pads (the values, so KiCad mirrors them);
+    - "FLAPJACK PWR V4" and the date.
+  - Left as is, all from library outlines:
+    - the overhanging S1–S4/J1 outlines past the edge;
+    - C6/C10/C14 outline ends on the L pads;
+    - C2/C3 outline touch.
+
+    Gerbers subtract mask from silk.
+  - The servo and ESC labels are 0.8 mm tall, as on the FC. There's no room for 1.0 mm.
+- **L12. [✓] Plot settings** have drill marks on and mask subtraction off. Production exports pass
+  explicit options instead of the board's plot settings.
+- **L13. [✓] Checked and fine:**
+  - PB1 against the FC's PB1: pin-for-pin net match, pin 1, chirality, NPTH alignment pins.
+  - Outlines and holes coincide.
+  - Mated height is 11.81 mm. The tallest top part, C2, clears the FC by 2.8 mm.
+  - Every connector is reachable with the stack assembled.
+  - +5V_PWR carries about 1 A per TFM pin against a 3.7 A rating.
+  - Servo trunks drop 25 mV at 3 A.
+  - FB dividers are within 2.5 mm of FB and 0.9 mm or more from PH copper.
+  - In1 GND is continuous under the bucks.
+  - 25 V nets have 0.2 mm or more clearance; copper-to-edge is 0.5 mm.
+  - All rules are within JLC's 4-layer limits.
+  - LCSC fields match on all 85 symbols.
+  - The bottom side has paste-free wire pads only.
+- **L14. [✓] Accepted:**
+  - The Kelvin pair runs 2.9 mm apart (16 mm² loop). The INA226's averaging hides it.
+  - PH copper is about 52 mm² per buck, forced by the pin-out.
+  - Some servo and motor signals cross the battery planes, which is fine behind 270 Ω.
+  - D1's two +BATT vias are enough for a TVS.
+  - ESC2's wires leave past ESC1's joints or past J1.
+  - The XT60 and J2–J5 sit in heavy copper, so use an 80 W iron.
+  - There are no 3D models for J1, PB1, L1–L3, U2–U4, R1 or the 220 µF caps.
+- **L15. [?] The ESC GH ground pin parallels the ESC's battery lead.**
+  - Each ESC's signal ground is its BAT−. GH pin 1 on logic GND makes a second
+    BATT_RTN-to-GND path beside NT1, carrying about 0.5 A per ESC at 60 A through a GH contact.
+  - Options:
+    - wire the ESC harness signal-only;
+    - or accept it.
+  - The board stays as is; this goes with P6.
+- **L16. [?] PB1 is hard to hand-solder.** Only 0.27 mm of pad shows past the body, and C14's 1.9 mm
+  body is 0.97 mm from the north row. That strengthens P28's case for JLC placing PB1.
