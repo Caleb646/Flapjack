@@ -66,7 +66,9 @@ All three TPS5430 designs match SLVS632L. Nothing here blocked the build.
   - SMAJ5.0A was rejected: its 5 V standoff sits at the rail voltage, so it would leak.
 - **P12. [?] Servo stall current against the 3 A limit.** Two servos share each rail, and the TPS5430
   limits at 4–6 A. A double stall trips the limit and the rail droops. The decision depends on the
-  servo models.
+  servo models. The SRP7050TA-150M is rated 3.5 A rms (6 A sat), so a held 4–6 A double stall
+  also runs L2/L3 at about twice their rated heating; if double stalls are expected, move to a
+  6.5 A+ rms 15 µH part on the same footprint as well.
 - **P13. [?] There is no fuse and no reverse-polarity protection.**
   - A reversed XT60 destroys the TVS and the bucks.
   - The TVS clamps at 42 V at 119 A, but regen into a disconnected bus can still exceed that.
@@ -301,15 +303,41 @@ replaced from the library (one-off pcbnew python, approved). Zones are refilled 
 The servo rails move from 4.92 V to a fixed 6.01 V for the extra servo torque and speed.
 - R5/R7 3.3k → 2.55k (C2933383, extended): Vout = 1.221 × (1 + 10k/2.55k). R4/R6 stay 10k as the
   TPS5430 compensation expects.
-- D5/D6 SMAJ6.0A → SMAJ6.5A (C169450): a 6.0 V standoff part leaks at a 6.1 V worst-case rail; the
+- D5/D6 SMAJ6.0A → SMAJ6.5A (C169450): a 6.0 V standoff part leaks at the 6.23 V worst-case rail (Vref 1.196–1.245 V over
+  temperature, 1 % resistors); the
   6.5A breaks down at 7.2 V minimum.
-- R8–R11 270 → 330 Ω: a servo signal shorted to the 6 V rail stays at 18.2 mA, under the MCU pin's
+- R8–R11 270 → 330 Ω: a servo signal shorted to the 6 V rail stays at 19.1 mA worst case, under the MCU pin's
   20 mA. R12/R13 stay 270 Ω because the ESC plugs carry no rail. With the pin high-impedance, a
   short still puts 6 V on a 5.5 V-rated pin; accepted as a wiring-fault case.
 - Nets renamed to +6V_SERVO_L/R. The six rail zones were moved to the new nets with a one-off
   pcbnew script (approved); the MCP has no zone-net edit.
 - Silkscreen: "SERVO 6V" above S1, and the rail test points read "6V S1/3" and "6V S2/4".
 - Unchanged: L2/L3, D3/D4 and the 10 V output caps (60 % of rating).
-- The rail needs about 7.5 V in, so it droops on a low 2S pack. Servo current rises about 20 %,
+- The rail needs 7.3 V in at 1 A and 8.0 V at 3 A, so on 2S it runs about 5.3–5.9 V for most of
+  the pack; 6 V is only guaranteed from 3S. A servo rated 4.8–6.0 V can see 6.2 V. Servo current rises about 20 %,
   which makes P12 slightly worse.
 - DRC: 0 errors, 0 unconnected, 0 parity. ERC: 0. BOM is now 20 lines, 60 parts.
+
+### Review pass 3 (2026-12-16)
+
+Three agents (circuit, layout, fab + FC mate) re-reviewed the board after the 6 V change. No blockers.
+- **R1. [✓] Input-cap GND ends were spoked** while their +BATT ends sat solid (C4/C27/C8/C28/C12/C29,
+  25–34 % ring coverage). Added to the "buck loop grounds solid" rule; now 94–100 %.
+- **R2. [✓] Silkscreen nudges.** S1/S3/S2 designators sat nearer the next header down; moved up
+  0.3 mm. R7's ran under L2 and C22's inside H3's washer; moved 0.3 mm clear. C20's nudged off S3's
+  "S" label. Date now 2026-12-16.
+- **R3. [✓] GND pieces stitched at one end only.** Added GND vias at (140.0, 143.4) in the F.Cu island
+  by U2's divider, (131.95, 151.8) at the end of the B.Cu sliver and (124.4, 119.6) in the B.Cu region
+  above TP3.
+- **R4. [✓] `power_plan.md`** updated for SMAJ6.5A, 2.55k / 6.01 V and 330 Ω.
+- **R5. [✓] 6 V numbers corrected** in the section above: 6.23 V worst case, 19.1 mA, 2S headroom.
+  The schematic notes I added still say 18.2 mA and "about 7.5 V"; they join P16's one-off text edit,
+  along with "three TPS5430 5 V rails" on the root sheet, the 4.99 V note on the regulators sheet and
+  the "270 ohm ... 5 V rail ... STM32H747" note on the outputs sheet.
+- **R6. [?] Inductor rating vs current limit.** Folded into P12 above.
+- **R7. [✓] Accepted:** DNP C24–C26 still get paste (harmless blobs, nothing bridges); ESC1/ESC2 MP
+  pads 0.7 mm from the top edge (order with JLC edge rails).
+- Clean: the TPS5430 6 V design (ripple, loop 5–12 kHz crossover, ESR zero, min on-time, ratings),
+  TVS, FT pins on every servo/motor line, INA226, all voltage ratings, gerbers vs board, every CPL
+  rotation (D5/D6 C169450 needs no fix), BOM/LCSC, courtyards, PB1 30-pin match and heights, the
+  renamed rails' copper. DRC: 0 errors, 0 unconnected, 0 parity; ERC: 0.

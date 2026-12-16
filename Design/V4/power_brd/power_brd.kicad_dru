@@ -35,12 +35,13 @@
   (constraint thermal_spoke_width (opt 0.25mm))
   (condition "A.Type == 'Pad' && (A.memberOfFootprint('C1') || A.memberOfFootprint('C17') || A.memberOfFootprint('C19') || A.memberOfFootprint('C21') || A.memberOfFootprint('C23'))"))
 
-# Each buck's catch-diode anode and output-cap returns are the high-dI/dt half of its hot loop, and the
-# SMC anode is also the diode's only heat path (about 1.2 W at 3 A from 25 V). Spokes would add
-# inductance and thermal resistance there. These pads are large, so solid ties don't tombstone them.
+# Each buck's catch-diode anode, input-cap and output-cap returns are the high-dI/dt half of its hot
+# loop, and the SMC anode is also the diode's only heat path (about 1.2 W at 3 A from 25 V). Spokes
+# would add inductance and thermal resistance there. These pads are large, and the input caps' +BATT
+# ends already sit solid in the pour, so solid ties don't tombstone them.
 (rule "buck loop grounds solid"
   (constraint zone_connection solid)
-  (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('D2') || A.memberOfFootprint('D3') || A.memberOfFootprint('D4') || A.memberOfFootprint('C6') || A.memberOfFootprint('C7') || A.memberOfFootprint('C10') || A.memberOfFootprint('C11') || A.memberOfFootprint('C14') || A.memberOfFootprint('C15'))"))
+  (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('D2') || A.memberOfFootprint('D3') || A.memberOfFootprint('D4') || A.memberOfFootprint('C6') || A.memberOfFootprint('C7') || A.memberOfFootprint('C10') || A.memberOfFootprint('C11') || A.memberOfFootprint('C14') || A.memberOfFootprint('C15') || A.memberOfFootprint('C4') || A.memberOfFootprint('C27') || A.memberOfFootprint('C8') || A.memberOfFootprint('C28') || A.memberOfFootprint('C12') || A.memberOfFootprint('C29'))"))
 
 # NT1 is the one BATT_RTN-GND tie, so all three bucks' input return (up to about 7 A on 2S) crosses it.
 (rule "net tie solid"

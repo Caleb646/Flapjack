@@ -25,8 +25,10 @@ round.
 | PB1 pins 22 and 24 no longer go to GND; both are no-connect | The V4 FC carries `SERVO7`/`SERVO8` on them. A driven output into GND only stays safe because of R141/R142 on the FC |
 | `PWM_SP1`/`PWM_SP2` renamed `SERVO5`/`SERVO6` (nets and TP values) | Match the FC's net names |
 | R14/R15 MOTOR pulldowns 10 kΩ → 220 kΩ; new 220 kΩ R16–R19 on SERVO1–4_OUT | Review P1, P4 |
-| D5/D6 SMAJ6.0A on the servo rails | Review P11 |
-| R3/R5/R7 3.24 kΩ → 3.3 kΩ (4.92 V rails) | Review P15 |
+| D5/D6 SMAJ6.5A on the servo rails | Review P11; 6.5A since the rails went to 6 V |
+| R3 3.24 kΩ → 3.3 kΩ (4.92 V electronics rail) | Review P15 |
+| Servo rails 6.01 V: R5/R7 2.55 kΩ, nets `+6V_SERVO_L`/`R` | More servo torque and speed; see the "6 V servo rails" section of `power_review.md` |
+| R8–R11 servo series 270 Ω → 330 Ω | Keeps a signal shorted to the 6 V rail under the MCU pin's 20 mA |
 | C2/C3 → 8 × 9 mm polymer and 6.3 × 7.7 mm electrolytic, 100 µF 50 V each | Review P17 |
 | `BATT_RTN` net joined to `GND` by net tie NT1 | Review P18 |
 | TP3–TP7 on the rails and GND | Review P19 |
@@ -45,7 +47,7 @@ PB1 is `TFM-115-32-L-D-A` on the power board, mating with the FC's `SFM-115-02-L
 | 1, 3, 5 | `+5V_PWR` | Electronics rail to the FC's TPS2116 mux |
 | 29 | `+3V3` | From the FC; powers the INA226 |
 | 9, 11, 13 | `BATT_SDA`, `BATT_SCL`, `BATT_ALERT` | INA226 at 0x40 on the FC's I2C2 (the FC has the 2.2 kΩ pull-ups) |
-| 4, 6, 15, 17 | `SERVO1` to `SERVO4` | 270 Ω series and 220 kΩ pulldown on the power board |
+| 4, 6, 15, 17 | `SERVO1` to `SERVO4` | 330 Ω series and 220 kΩ pulldown on the power board |
 | 8, 19 | `MOTOR1`, `MOTOR2` | 270 Ω series and 220 kΩ pulldown on the power board |
 | 16, 18 | `SERVO5`, `SERVO6` | Test pads only |
 | 22, 24 | `SERVO7`, `SERVO8` on the FC | No-connect here |
