@@ -4322,7 +4322,7 @@
 		)
 		(uuid "c490e567-a722-551d-8b15-41ef5faa1e29")
 	)
-	(text "Pins 81 and 125. Value unconfirmed against DS12110."
+	(text "Pins 81 and 125. Value per DS12110 Table 15."
 		(exclude_from_sim no)
 		(at 258.022 21.59 0)
 		(effects

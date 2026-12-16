@@ -734,10 +734,11 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - Firmware should set them to analog mode.
-- [ ] **52. The schematic's "VCAP unconfirmed" note can be cleared.** *Confirmed 2026-12-15; the note's wording still needs a one-line schematic edit.*
+- [x] **52. The schematic's "VCAP unconfirmed" note can be cleared.** *Fixed 2026-12-15.*
   - DS12110 Rev 11, §6.3.2 / Table 15: CEXT = 2.2 µF ±20 %, ESR < 100 mΩ, on each VCAP pin. In LQFP176 the VCAP pins are 81 and 125 only. U1 pins 81 and 125 carry C19 and C20, 2.2 µF X5R each, which matches.
   - Also confirmed: the HSE note in `mcu_system.kicad_sch`. DS12110 Table 34 gives Gm_crit_max = 1.5 mA/V, and our 25 MHz crystal needs 0.83 mA/V.
   - Both schematic notes still say "unconfirmed". No kicad MCP tool edits or deletes schematic text, so the wording change waits for an eeschema session or an approved one-off edit.
+  - **Done (2026-12-15):** a one-off file edit approved by the user, limited to the text strings, because no MCP tool edits schematic text. `power.kicad_sch` now reads "Value per DS12110 Table 15." `mcu_system.kicad_sch` now cites "DS12110 Table 34" for the HSE limit. ERC and parity match the baseline.
 
   Original finding:
   - DS12110 confirms two 2.2 µF caps on pins 81 and 125.
@@ -953,6 +954,6 @@ The same five reviewers re-checked the board, schematic, production files and th
   - Item 22 gained a soldering note for PB1's +5V pins.
   - Item 11 gained a probing note for TP2/TP6.
   - Item 10's trace length was corrected.
-- [ ] **83. Two more schematic notes need wording.** *Open: no MCP tool edits schematic text.*
+- [x] **83. Another schematic note needs new wording.** *Fixed 2026-12-15.*
   - The `stack_debug.kicad_sch` note says SERVO5/SERVO6 "end at test pads TP1 and TP2". Those are the power board's pads; this board's TP1/TP2 are now +5V and +3V3.
-  - Together with item 52's two notes, this needs an eeschema session or an approved one-off edit.
+  - **Done:** reworded to "end at the power board's TP1/TP2 pads" in the same approved one-off edit as item 52.

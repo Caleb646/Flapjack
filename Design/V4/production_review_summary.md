@@ -95,7 +95,6 @@ The Gerbers were regenerated after the label moves; only `F_Silkscreen` changed.
 ## Still open
 
 - **Item 71, before ordering:** dry-fit a 1:1 print on the V3 power board.
-- **Items 52 and 83:** three schematic notes need new wording: two still say "unconfirmed", and one says "TP1 and TP2", which now names this board's pads, not the power board's. The VCAP and HSE values were confirmed
   against DS12110, but no MCP tool edits schematic text.
 - **Item 69:** magnetometer check with motors at hover, after build.
 - **Items 51, 53–65:** V4 firmware target work. These don't block the board order.
@@ -121,3 +120,4 @@ Each was approved by the user for its own item:
 - Item 25: silk line widths.
 - Item 26: plot settings.
 - Item 35: IST8310 pin-1 dot.
+- Items 52 and 83: wording of three schematic text notes.

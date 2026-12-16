@@ -2482,7 +2482,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "R141, R142: 680R. On the V3 power board, PB1 pins 22 and 24 are GND,\nso these limit SERVO7 and SERVO8 to 5 mA if firmware drives them.\nSERVO5 and SERVO6 end at test pads TP1 and TP2 there."
+	(text "R141, R142: 680R. On the V3 power board, PB1 pins 22 and 24 are GND,\nso these limit SERVO7 and SERVO8 to 5 mA if firmware drives them.\nSERVO5 and SERVO6 end at the power board's TP1/TP2 pads."
 		(exclude_from_sim no)
 		(at 40.64 96.52 0)
 		(effects

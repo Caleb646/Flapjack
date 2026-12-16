@@ -4794,7 +4794,7 @@
 		)
 		(uuid "92d3c78a-9faa-506c-878f-1d43cf996f55")
 	)
-	(text "gm_crit = 4 x 50 x (2 pi 25 MHz)^2 x (3 pF + 10 pF)^2 = 0.83 mA/V, limit 1.5 mA/V (unconfirmed for H743)."
+	(text "gm_crit = 4 x 50 x (2 pi 25 MHz)^2 x (3 pF + 10 pF)^2 = 0.83 mA/V, limit 1.5 mA/V (DS12110 Table 34)."
 		(exclude_from_sim no)
 		(at 106.39 24.13 0)
 		(effects
