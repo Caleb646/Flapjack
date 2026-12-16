@@ -852,9 +852,7 @@
 				(hide yes)
 				(effects
 					(font
-						(size 1.27 1.27)
-						italic
-					)
+						(size 1.27 1.27) italic)
 				)
 			)
 			(property "Datasheet" "https://www.ti.com/lit/gpn/tps5430"
@@ -862,9 +860,7 @@
 				(hide yes)
 				(effects
 					(font
-						(size 1.27 1.27)
-						italic
-					)
+						(size 1.27 1.27) italic)
 				)
 			)
 			(property "ki_keywords" "TPS5430DDAR"
@@ -3431,7 +3427,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 50V"
+		(property "Value" "10uF 50V X5R"
 			(at 88.392 44.45 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3442,7 +3438,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 85.09 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -3475,7 +3471,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL32B106KBJNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
 			(at 85.09 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -3486,7 +3482,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung"
+		(property "Manufacturer" "Samsung Electro-Mechanics"
 			(at 85.09 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -3497,9 +3493,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C138687" (at 85.09 43.18 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C13585"
+			(at 85.09 43.18 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "d6b1bb20-3509-55b6-abbe-e67b67b38208")
 		)
@@ -3906,9 +3908,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C2045384" (at 130.81 45.72 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C2045384"
+			(at 130.81 45.72 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "4805b001-325d-54c5-975b-98bda55b8c58")
 		)
@@ -4126,9 +4134,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C75274" (at 157.48 49.53 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C75274"
+			(at 157.48 49.53 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "3774a602-3c94-54f2-9844-1caef3cb813b")
 		)
@@ -4243,7 +4257,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "3.24k"
+		(property "Value" "3.3k"
 			(at 185.166 46.99 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4287,7 +4301,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C17609"
+		(property "LCSC" "C26010"
 			(at 182.88 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -4298,7 +4312,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805W8F3241T5E"
+		(property "MPN" "0805W8F3301T5E"
 			(at 182.88 45.72 0)
 			(hide yes)
 			(show_name no)
@@ -5180,7 +5194,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 50V"
+		(property "Value" "10uF 50V X5R"
 			(at 88.392 102.87 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5191,7 +5205,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 85.09 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -5224,7 +5238,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL32B106KBJNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
 			(at 85.09 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -5235,7 +5249,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung"
+		(property "Manufacturer" "Samsung Electro-Mechanics"
 			(at 85.09 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -5246,9 +5260,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C138687" (at 85.09 101.6 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C13585"
+			(at 85.09 101.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "468e57d3-22a8-56b8-aef1-7d4355011c55")
 		)
@@ -5655,9 +5675,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C2045384" (at 130.81 104.14 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C2045384"
+			(at 130.81 104.14 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "52dee090-29db-5010-b607-2fafd4592cb7")
 		)
@@ -5875,9 +5901,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C75274" (at 157.48 113.03 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C75274"
+			(at 157.48 113.03 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "c568dd42-eabf-5ede-9433-a25be315d058")
 		)
@@ -5992,7 +6024,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "3.24k"
+		(property "Value" "3.3k"
 			(at 185.166 105.41 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6036,7 +6068,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C17609"
+		(property "LCSC" "C26010"
 			(at 182.88 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -6047,7 +6079,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805W8F3241T5E"
+		(property "MPN" "0805W8F3301T5E"
 			(at 182.88 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -6929,7 +6961,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10uF 50V"
+		(property "Value" "10uF 50V X5R"
 			(at 88.392 162.56 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6940,7 +6972,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 85.09 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -6973,7 +7005,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL32B106KBJNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
 			(at 85.09 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -6984,7 +7016,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Samsung"
+		(property "Manufacturer" "Samsung Electro-Mechanics"
 			(at 85.09 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -6995,9 +7027,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C138687" (at 85.09 161.29 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C13585"
+			(at 85.09 161.29 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "31848f07-0c53-54b3-84de-dc377d4a488b")
 		)
@@ -7404,9 +7442,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C2045384" (at 130.81 163.83 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C2045384"
+			(at 130.81 163.83 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "87c62b37-b587-5e42-ac44-962df0e4822a")
 		)
@@ -7624,9 +7668,15 @@
 				)
 			)
 		)
-    (property "LCSC" "C75274" (at 157.48 172.72 0)
-      (effects (font (size 1.27 1.27)) (hide yes))
-    )
+		(property "LCSC" "C75274"
+			(at 157.48 172.72 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
 		(pin "1"
 			(uuid "b9ec50de-b064-5b01-91ce-ad29e22bc6ca")
 		)
@@ -7741,7 +7791,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "3.24k"
+		(property "Value" "3.3k"
 			(at 185.166 165.1 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7785,7 +7835,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C17609"
+		(property "LCSC" "C26010"
 			(at 182.88 163.83 0)
 			(hide yes)
 			(show_name no)
@@ -7796,7 +7846,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805W8F3241T5E"
+		(property "MPN" "0805W8F3301T5E"
 			(at 182.88 163.83 0)
 			(hide yes)
 			(show_name no)
@@ -8216,4 +8266,334 @@
 		)
 	)
 	(embedded_fonts no)
+	(symbol
+		(lib_id "Device:C")
+		(at 92.71 25.4 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "ff71a2b5-098e-413f-8667-eb188c27a8fb")
+		(property "Reference" "C27"
+			(at 90.17 25.4 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF 50V X5R"
+			(at 95.25 25.4 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+			(at 93.675 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 92.71 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 92.71 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+    (property "MPN" "CL31A106KBHNNNE" (at 92.71 25.4 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Samsung Electro-Mechanics" (at 92.71 25.4 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C13585" (at 92.71 25.4 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+		(pin "1"
+			(uuid "706d4dc0-eec1-497a-b652-2147067a609c")
+		)
+		(pin "2"
+			(uuid "cfe5b4ec-4d9d-4e2a-82e5-d86a4c8afbb3")
+		)
+		(instances
+			(project "power_brd"
+				(path "/88b6aed0-daab-5616-becc-0c4d3e653152/2cdde8a0-2241-5241-8b8a-066e3a67c8a9"
+					(reference "C27")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 92.71 85.09 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "259b07ce-19c5-4af3-bd9e-6209c7b4320e")
+		(property "Reference" "C28"
+			(at 90.17 85.09 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF 50V X5R"
+			(at 95.25 85.09 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+			(at 93.675 81.28 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 92.71 85.09 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 92.71 85.09 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+    (property "MPN" "CL31A106KBHNNNE" (at 92.71 85.09 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Samsung Electro-Mechanics" (at 92.71 85.09 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C13585" (at 92.71 85.09 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+		(pin "1"
+			(uuid "b7849028-8476-462c-ab48-ca5b0c70e615")
+		)
+		(pin "2"
+			(uuid "4bae8caf-59ea-47f3-9892-b4218ae3a2a3")
+		)
+		(instances
+			(project "power_brd"
+				(path "/88b6aed0-daab-5616-becc-0c4d3e653152/2cdde8a0-2241-5241-8b8a-066e3a67c8a9"
+					(reference "C28")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 92.71 143.51 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "dcdeedfb-3d10-45b3-a878-bb53441a8570")
+		(property "Reference" "C29"
+			(at 90.17 143.51 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF 50V X5R"
+			(at 95.25 143.51 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+			(at 93.675 139.7 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 92.71 143.51 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 92.71 143.51 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+    (property "MPN" "CL31A106KBHNNNE" (at 92.71 143.51 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "Manufacturer" "Samsung Electro-Mechanics" (at 92.71 143.51 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+    (property "LCSC" "C13585" (at 92.71 143.51 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+		(pin "1"
+			(uuid "3f448de0-d339-4dd7-81d5-2b66374889a6")
+		)
+		(pin "2"
+			(uuid "ea488262-b763-432a-bc2d-85c4f9df33ff")
+		)
+		(instances
+			(project "power_brd"
+				(path "/88b6aed0-daab-5616-becc-0c4d3e653152/2cdde8a0-2241-5241-8b8a-066e3a67c8a9"
+					(reference "C29")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+BATT"
+		(at 92.71 21.59 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "41432fed-e53f-45f1-8ad5-1a5872be711f")
+	)
+	(global_label "GND"
+		(at 92.71 29.209999999999997 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "1b2fe550-173f-4e2c-806f-4978959507db")
+	)
+	(global_label "+BATT"
+		(at 92.71 81.28 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "8add06f2-30e4-40da-b789-6d7633d48891")
+	)
+	(global_label "GND"
+		(at 92.71 88.9 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "7b95d7c8-6beb-4db4-ba7b-1e165b1ca9a2")
+	)
+	(global_label "+BATT"
+		(at 92.71 139.7 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "08866cd6-bba1-4ea3-974c-008fba40f68c")
+	)
+	(global_label "GND"
+		(at 92.71 147.32 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "c36484b6-c094-4d30-931f-88f5df7cc50c")
+	)
 )

@@ -1,6 +1,6 @@
 # Flapjack V4: power board plan
 
-**Status: schematics copied from V3, 2026-12-15.** The V3 power board was never laid out or built,
+**Status: schematic review done 2026-12-15 ([`power_review.md`](power_review.md)); layout next.** The V3 power board was never laid out or built,
 so V4 lays it out for the first time. The schematics are in [`power_brd/`](power_brd/).
 
 The V4 FC plan ([`plan.md`](plan.md)) assumed "the V3 power board is reused unchanged". The V3 power
@@ -24,6 +24,14 @@ round.
 |---|---|
 | PB1 pins 22 and 24 no longer go to GND; both are no-connect | The V4 FC carries `SERVO7`/`SERVO8` on them. A driven output into GND only stays safe because of R141/R142 on the FC |
 | `PWM_SP1`/`PWM_SP2` renamed `SERVO5`/`SERVO6` (nets and TP values) | Match the FC's net names |
+| R14/R15 MOTOR pulldowns 10 kΩ → 220 kΩ; new 220 kΩ R16–R19 on SERVO1–4_OUT | Review P1, P4 |
+| D5/D6 SMAJ6.0A on the servo rails | Review P11 |
+| R3/R5/R7 3.24 kΩ → 3.3 kΩ (4.92 V rails) | Review P15 |
+| C2/C3 → 8 × 9 mm polymer and 6.3 × 7.7 mm electrolytic, 100 µF 50 V each | Review P17 |
+| `BATT_RTN` net joined to `GND` by net tie NT1 | Review P18 |
+| TP3–TP7 on the rails and GND | Review P19 |
+| H1–H4 unplated, no net | Review P20 |
+| ESC1/ESC2 assembled by JLC; buck input caps two 1206 per buck (C27–C29 added) | Review P23, P24 |
 
 Everything else is V3 as committed in `819ef1e` (JLCPCB-stock parts and LCSC fields).
 
@@ -37,8 +45,8 @@ PB1 is `TFM-115-32-L-D-A` on the power board, mating with the FC's `SFM-115-02-L
 | 1, 3, 5 | `+5V_PWR` | Electronics rail to the FC's TPS2116 mux |
 | 29 | `+3V3` | From the FC; powers the INA226 |
 | 9, 11, 13 | `BATT_SDA`, `BATT_SCL`, `BATT_ALERT` | INA226 at 0x40 on the FC's I2C2 (the FC has the 2.2 kΩ pull-ups) |
-| 4, 6, 15, 17 | `SERVO1` to `SERVO4` | 270 Ω series on the power board |
-| 8, 19 | `MOTOR1`, `MOTOR2` | 270 Ω series and 10 kΩ pulldown on the power board |
+| 4, 6, 15, 17 | `SERVO1` to `SERVO4` | 270 Ω series and 220 kΩ pulldown on the power board |
+| 8, 19 | `MOTOR1`, `MOTOR2` | 270 Ω series and 220 kΩ pulldown on the power board |
 | 16, 18 | `SERVO5`, `SERVO6` | Test pads only |
 | 22, 24 | `SERVO7`, `SERVO8` on the FC | No-connect here |
 | all others | `GND` | |
@@ -50,7 +58,8 @@ the same frame:
 - **Outline:** 70.1 × 70.1 mm, (90.45, 93.45) to (160.55, 163.55).
 - **M3 holes:** H1 (96.8, 96.8), H2 (157.2, 96.8), H3 (96.8, 157.2), H4 (157.2, 157.2).
 - **PB1:** centred at (127.0, 158.0). Pin 1 is at (135.89, 156.635), pin 2 at (135.89, 159.365), and
-  pin 29 at (118.11, 156.635). The power board's TFM pin 1 must land under the FC's SFM pin 1.
+  pin 29 at (118.11, 156.635). The power board's TFM pin 1 must land under the FC's SFM pin 1, so
+  the TFM footprint is placed at (127.0, 158.0) **rotated 180°** (pin 1 at (135.89, 156.285)).
 - **Height:** power-board top-side parts must stay under the FC's underside. That leaves 11.81 mm
   minus the parts on the FC's underside (only PB1).
 - **FC overhangs:** J4 USB-C sits on the FC's right edge at y = 131.5 and overhangs it by about 1 mm.
@@ -58,7 +67,5 @@ the same frame:
 
 ## Next steps
 
-1. Review the schematics with review agents, the same process as the FC
-   ([`production_review.md`](production_review.md)). The findings go in `power_review.md`.
-2. Work through the findings.
-3. Lay out the board, then review the layout and production files the same way before ordering.
+1. Lay out the board ([`power_review.md`](power_review.md) section A's [L] items).
+2. Review the layout and production files with review agents, as for the FC, and fix the findings.

@@ -242,9 +242,20 @@ target for V4 and do not build V3 first.
     the divider's 3.0 V may sit below OTG's session-valid threshold.
   - Drivers still to write: W25Q128 NOR, BMP581, INA226, status LEDs, boot stage, watchdog.
   - Set unused MCU pins (about 80) to analog mode.
-  - Under USB-only power, don't drive the PB1 servo and motor pins high until the INA226 answers with a
-    battery voltage; only S7 and S8 have series resistors. Today `DShotBB_Init`, the ESC configuration
-    pass in `main.c` and servo PWM start all drive these pins at init, so they move behind that check.
+  - Under USB-only power, don't drive the PB1 servo and motor pins high until the INA226 reads a bus
+    voltage above 5.5 V (after its conversion-ready flag), and re-check it continuously. The INA226 runs
+    from the FC's +3V3, so it answers on USB alone. The power board's 270 Ω series resistors limit
+    back-feed on S1–S4 and MOTOR1/2 to about 10 mA; S7 and S8 have the FC's 680 Ω. Today `DShotBB_Init`,
+    the ESC configuration pass in `main.c` and servo PWM start all drive these pins at init, so they
+    move behind that check, and the ESC settings pass runs once the battery appears.
+  - INA226 (power board, [`power_review.md`](power_review.md) P3): address 0x40; write CONFIG (e.g.
+    0x4327) and CALIBRATION 0x0800 on every power-up, because it loses them with +3V3. That gives a
+    5 mA current LSB (±164 A full scale) with the 0.5 mΩ shunt; bus LSB is 1.25 mV. Current is signed.
+    `BATT_ALERT` is PF2, open-drain with the FC's R110 10 kΩ pull-up, so no internal pull; use APOL = 0
+    and the bus-under-voltage alert (BUL, MASK bit 12) with limit 0x1130 (5.5 V). Add a bench trim
+    factor for the shunt.
+  - The power board's MOTOR1/2 pulldowns are 220 kΩ, so the STM32's 30–50 kΩ internal pull-up still
+    idles the line high for the BLHeli_S boot settings write (`blheli_boot.c`).
   - Re-measure `IMU_ALIGN` and `MAG_ALIGN` on the first board.
 
 ## Decisions
