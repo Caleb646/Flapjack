@@ -1,0 +1,21 @@
+(version 1)
+
+# Screw heads and washers sit on H1-H4. Pull every pour back to r = 3.3 mm (1.7 mm past the
+# 3.2 mm hole wall) on all layers, so a wandered drill or a metal screw cannot bridge two pours.
+# Same rule as the FC board, which shares the hole pattern.
+(rule "mounting hole pour keep-out"
+  (constraint clearance (min 1.7mm))
+  (constraint hole_clearance (min 1.7mm))
+  (condition "A.Type == 'Zone' && B.memberOfFootprint('H*')"))
+
+# The TPS5430 PowerPAD is the regulator's ground and heat path (datasheet layout guide). Its pin
+# ring leaves no room for thermal spokes, so tie it solid to the GND pours instead.
+(rule "TPS5430 PowerPAD solid"
+  (constraint zone_connection solid)
+  (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('U2') || A.memberOfFootprint('U3') || A.memberOfFootprint('U4'))"))
+
+# R5 (servo-L feedback divider) and R18 (servo pulldown) return microamps; one spoke is plenty and
+# keeps the 0402s from tombstoning, which a solid tie on one end would invite.
+(rule "low-current ground spokes"
+  (constraint min_resolved_spokes 1)
+  (condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('R5') || A.memberOfFootprint('R18'))"))
