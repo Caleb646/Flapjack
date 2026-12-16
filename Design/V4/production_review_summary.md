@@ -2,7 +2,7 @@
 
 This summarises how the 77 items in [`production_review.md`](production_review.md) were resolved
 (2026-12-15). Each item there has the full reasoning and the original finding. The production files
-were regenerated from commit 42a297c.
+were regenerated after the re-review.
 
 ## Board changes (`fc_brd.kicad_pcb`)
 
@@ -81,10 +81,21 @@ NextPCB: `fc_brd_nextpcb_bom.csv` and `fc_brd_nextpcb_centroid.xlsx`.
 8. On the first board, read the ROM bootloader version. On V9.0, add an extra reset after power-on
    (item 48).
 
+## Re-review
+
+The same five reviewers re-checked everything at commit 0ec6879 and found no blockers. The fixes are
+items 78–83 in the review:
+- capacitor `Spec` fields corrected to X5R;
+- firmware notes corrected and extended;
+- R134's and R121's labels moved;
+- the 0.8 mm silk text accepted knowingly.
+
+The Gerbers were regenerated after the label moves; only `F_Silkscreen` changed.
+
 ## Still open
 
 - **Item 71, before ordering:** dry-fit a 1:1 print on the V3 power board.
-- **Item 52:** two schematic notes still say "unconfirmed". The VCAP and HSE values were confirmed
+- **Items 52 and 83:** three schematic notes need new wording: two still say "unconfirmed", and one says "TP1 and TP2", which now names this board's pads, not the power board's. The VCAP and HSE values were confirmed
   against DS12110, but no MCP tool edits schematic text.
 - **Item 69:** magnetometer check with motors at hover, after build.
 - **Items 51, 53–65:** V4 firmware target work. These don't block the board order.

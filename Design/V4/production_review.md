@@ -823,7 +823,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## G. Process and files
 
-- [x] **66. Regenerate the production files after any board change.** *Regenerated 2026-12-15 from commit 42a297c; redo after any later board change.*
+- [x] **66. Regenerate the production files after any board change.** *Regenerated 2026-12-15; Gerbers again after the item 80 label moves. Redo after any later board change.*
   - **JLCPCB** (`fc_brd/jlcpcb/`):
     - Gerbers from `kicad-cli pcb export gerbers --no-x2 --subtract-soldermask --check-zones`. `--check-zones` refills the stale pours.
     - Layers: F/In1/In2/B.Cu, F.Paste, F/B.Silkscreen, F/B.Mask, Edge.Cuts. `B.Paste` is left out (item 42).
@@ -921,3 +921,38 @@ Item numbers are stable. Tick items off rather than renumbering.
   - JLCPCB's own impedance calculator was not run.
   - The bottom-side silkscreen was not rendered.
   - How JLCPCB adds rails for a board that is exactly 70 × 70 mm is unconfirmed.
+
+## I. Re-review (2026-12-15)
+
+The same five reviewers re-checked the board, schematic, production files and this list at commit
+0ec6879. None found a blocker. What they raised and what was done:
+
+- [x] **78. Capacitor `Spec` fields were wrong.** *Fixed 2026-12-15.*
+  - C18–C25 and C28–C37 said X7R or X7S. JLCPCB lists every one of those LCSC parts as X5R, and C30 as 50 V rather than 25 V. The fields were corrected through the MCP and synced to the board. The BOMs use LCSC numbers, so they were already right.
+- [x] **79. Firmware notes were wrong or missing.** *Fixed 2026-12-15.*
+  - Item 46's resistor claim was corrected, and items 48–50 were filled in.
+  - `plan.md`'s V4 target checklist gained:
+    - `EXT_FAULT` handling;
+    - USART1 receive DMA;
+    - TIM3 for S7/S8;
+    - DShot staying bit-banged;
+    - the bootloader's stack-pointer limit.
+- [x] **80. Reference labels.** *Partly fixed 2026-12-15.*
+  - R134's and R121's labels were moved beside their own parts with the MCP. That also clears the R121/J2 text overlap.
+  - Left as they are, because no free spot exists at the current text size:
+    - R135's label sits 2.2 mm from its part, by "CM4";
+    - C24's label sits inside U1's pin ring;
+    - U102's label: moving it beside the part hits its own pin-1 mark.
+  - Also left: D5, C22 and R118 stay hidden (item 14), D1 and D2 labels sit 0.3 mm from the routed left edge (not a rail edge), and J1's two label rows are close but readable in a render.
+- [x] **81. 0.8 mm silk text is below JLCPCB's published 1.0 mm minimum.** *Accepted 2026-12-15.*
+  - Affected: 36 free labels and 9 references, all with 0.15 mm strokes (JLCPCB's minimum stroke is 0.153 mm, so the stroke itself passes).
+  - The labels are 0.8 mm because 1.0 mm doesn't fit at the 1.25 mm connector pitch or the 1.2 mm part pitch (item 14).
+  - JLCPCB doesn't hold orders for small text; at worst some labels blur. Raising the J2, J3 and TP labels to 1.0 mm would need another one-off text-size edit, which hasn't been approved.
+- [x] **82. Layout re-review notes.** *Recorded 2026-12-15.*
+  - Item 73 gained the stencil area-ratio point and an X-ray order remark for U102.
+  - Item 22 gained a soldering note for PB1's +5V pins.
+  - Item 11 gained a probing note for TP2/TP6.
+  - Item 10's trace length was corrected.
+- [ ] **83. Two more schematic notes need wording.** *Open: no MCP tool edits schematic text.*
+  - The `stack_debug.kicad_sch` note says SERVO5/SERVO6 "end at test pads TP1 and TP2". Those are the power board's pads; this board's TP1/TP2 are now +5V and +3V3.
+  - Together with item 52's two notes, this needs an eeschema session or an approved one-off edit.
