@@ -28699,6 +28699,58 @@
 		)
 		(embedded_fonts no)
 	)
+	(gr_poly
+		(pts
+			(xy 99.825 103.425) (xy 99.975 103.425) (xy 99.975 104.45) (xy 100.15 104.45) (xy 99.9 104.9) (xy 99.65 104.45)
+			(xy 99.825 104.45) (xy 99.825 103.425)
+		)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "5e747d39-ed1b-4774-92a2-d3deb128abda")
+	)
+	(gr_poly
+		(pts
+			(xy 99.825 103.425) (xy 100.85 103.425) (xy 100.85 103.25) (xy 101.3 103.5) (xy 100.85 103.75) (xy 100.85 103.575)
+			(xy 99.825 103.575) (xy 99.825 103.425)
+		)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "ac0cdade-940a-406c-a8b5-0b26417492e8")
+	)
+	(gr_poly
+		(pts
+			(xy 125.025 150.775) (xy 125.175 150.775) (xy 125.175 150) (xy 125.35 150) (xy 125.1 149.55) (xy 124.85 150)
+			(xy 125.025 150) (xy 125.025 150.775)
+		)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "54a7089e-4007-4eb1-bc16-56ea106ea37e")
+	)
+	(gr_poly
+		(pts
+			(xy 125.175 150.625) (xy 125.175 150.775) (xy 124.35 150.775) (xy 124.35 150.95) (xy 123.9 150.7)
+			(xy 124.35 150.45) (xy 124.35 150.625) (xy 125.175 150.625)
+		)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "8ad0f0d9-3dab-410c-b1c9-8dbee55079fd")
+	)
 	(gr_arc
 		(start 90.5 95.5)
 		(mid 91.085786 94.085786)
@@ -28838,6 +28890,28 @@
 			)
 		)
 	)
+	(gr_text "Y"
+		(at 99.9 105.35 0)
+		(layer "F.SilkS")
+		(uuid "d274d5ca-4a4d-41f6-9fb9-5fdbf8440386")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "X"
+		(at 101.75 103.5 0)
+		(layer "F.SilkS")
+		(uuid "2000987b-8f88-43b5-8895-2611acfc1c9d")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
 	(gr_text "3V3"
 		(at 106 158.9 0)
 		(layer "F.SilkS")
@@ -28897,6 +28971,28 @@
 		(at 119 155.9 0)
 		(layer "F.SilkS")
 		(uuid "1ebf7348-9893-48e8-9ab1-2fc417f219f7")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "Y"
+		(at 123.4 150.7 0)
+		(layer "F.SilkS")
+		(uuid "34a30ab3-5c03-4d72-b001-b4258f69c083")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "X"
+		(at 125.1 149.05 0)
+		(layer "F.SilkS")
+		(uuid "fe1c180f-1d82-4ece-8e94-38127de031f7")
 		(effects
 			(font
 				(size 0.8 0.8)

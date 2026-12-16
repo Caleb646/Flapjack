@@ -224,7 +224,21 @@ Item numbers are stable. Tick items off rather than renumbering.
   - A drill wander or a metal screw on a conductive frame risks a 3V3-to-GND short.
   - Screw heads also seat on mask over the GND pour.
   - Fix: a keep-out of about r = 3.3 mm, or at least 0.5 mm past the hole, on every layer.
-- [ ] **13. No IMU or magnetometer axis arrows on the silkscreen.** There are no X/Y arrows for U101 or U103.
+- [x] **13. No IMU or magnetometer axis arrows on the silkscreen.** *Fixed 2026-12-15.*
+  - Added X/Y arrows on F.SilkS for each sensor: filled polygons, 0.15 mm shafts, 0.8 mm letters.
+
+    | Sensor | Arrows at | +X | +Y | +Z | Source |
+    |---|---|---|---|---|---|
+    | U101 BMI323 | (123.9–125.6, 148.3–151.4), below-right of the IMU, right of R142 | up (−Y on the board) | left | out of the top face (right-handed) | Bosch BST-BMI323-DS000-13, Fig. 42 p.210, with pin 1 per Fig. 36 p.206 |
+    | U103 IST8310 | (99.4–102.3, 102.8–106.1), left of C105 | right | down | datasheet draws +Z out of the top face, so X/Y/Z is left-handed | iSentek IST8310 datasheet v1.2, 3D top view p.6, with pin 1 per Fig. 2 p.7 |
+
+  - Both parts sit at rotation 0 with pin 1 top-left, the same as each datasheet's top view, so the arrows copy the datasheet directions directly.
+  - The IST8310's datasheet axes are left-handed. The PX4 and ArduPilot drivers both negate Z to make the frame right-handed, so a V4 mag driver has to do the same before applying `MAG_ALIGN`.
+  - The arrows show the die axes. The firmware's `IMU_ALIGN`/`MAG_ALIGN` for V4 still have to be measured with the six-face test, as `common/align.h` says.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors.
+
+  Original finding:
+  - There are no X/Y arrows for U101 or U103.
 - [ ] **14. Reference labels sit next to the wrong part.**
 
   | Label | Problem |
