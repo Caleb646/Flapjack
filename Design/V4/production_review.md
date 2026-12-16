@@ -441,7 +441,13 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - J1, J2, J3, PB1 and H1–H4 are not in the BOM or CPL.
-- [ ] **23. Decide whether J5 is fitted.** Exclude it on the JLCPCB order, or clear its "DNP" mark in the NextPCB BOM.
+- [x] **23. Decide whether J5 is fitted.** *Decided 2026-12-15: fitted.*
+  - J5 (FTSH-107-01-L-DV-K, C5307809, $3.68, 1,774 in stock) is the only access to SWD, SWO, `NRST` and the STLINK-V3 virtual COM port on USART1. First bring-up and bench debugging use it, as on V1. USB-C flashing needs firmware that does not exist yet, or DFU through BOOT0.
+  - JLCPCB: no change. J5 is already in the BOM and CPL, with its rotation corrected in item 17.
+  - NextPCB: the BOM's `DNP` mark on J5 is stale. Clear it when the NextPCB files are regenerated (item 66).
+
+  Original finding:
+  - Exclude it on the JLCPCB order, or clear its "DNP" mark in the NextPCB BOM.
 - [ ] **24. The BOM has 44 part types, against the plan's estimate of about 37.**
   - The plan's cost table ($257) is out of date: the quotes were $270 (JLCPCB) and $273 (NextPCB).
 
@@ -535,7 +541,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## G. Process and files
 
-- [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date.
+- [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date. Generate the JLCPCB BOM and CPL with `fc_brd/make_jlc.py` (item 17), and clear J5's `DNP` in the NextPCB BOM (item 23).
 - [ ] **67. Some outputs are uncommitted.** `fc_brd/jlcpcb/`, `fc_brd/nextpcb/` and `fc_brd/fc_brd_2d_view.png` are untracked.
 - [ ] **68. [✓] KiCad lock files exist for `fc_brd`,** so the project may be open in a KiCad window. Close it before editing the board.
 - [ ] **69. Plan open item 4 remains:** compare IST8310 readings with motors and servos off and at hover.
