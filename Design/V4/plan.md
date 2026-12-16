@@ -37,7 +37,7 @@ new pin map, BGA fan-out and X-ray, so it is not worth it at this volume.
 - **Stackup:** JLC04161H-7628 (free). The 90 Ω USB pair geometry in the V3 pin map depends on it.
 - **Mechanics, fixed by the V3 power board:**
   - M3 holes and PB1 stay where they are on the V3 sensor board ([`placement.md`](../V3/sensor_brd/placement.md)):
-    H1 to H4 at (−3.2, −3.2), (57.2, −3.2), (−3.2, 57.2) and (57.2, 57.2) in V3 MCU coordinates, 12 mm standoffs, PB1 `SFM-115-02-L-D-A` centred at (27.0, 58.0)
+    H1 to H4 at (−3.2, −3.2), (57.2, −3.2), (−3.2, 57.2) and (57.2, 57.2) in V3 MCU coordinates, 12 mm standoffs (brass or nylon, with non-ferrous screws: H1 is 11.7 mm from the IST8310), PB1 `SFM-115-02-L-D-A` centred at (27.0, 58.0)
     with pin 1 at the right end and the odd row toward the board centre.
   - The 3 mm of extra outline can go on any side, as long as it contains H1 to H4 and PB1.
   - The M2 holes H5 and H6 are dropped: they only held the MCU board.

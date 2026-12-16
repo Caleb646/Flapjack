@@ -578,7 +578,16 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - The BMI323 is about 8.4 mm from PB1's body, so plugging the boards together flexes the board near the IMU.
-- [ ] **33. H1 is 11.7 mm from the IST8310.** Use non-ferrous screws and standoffs.
+- [x] **33. H1 is 11.7 mm from the IST8310.** Use non-ferrous screws and standoffs. *Resolved 2026-12-15: hardware spec, no board change.*
+  - Distances from U103's centre: H1 11.7 mm, H2 51.7 mm, H3 54.0 mm, H4 73.8 mm.
+  - At 12 mm, a steel M3 screw and standoff bend the local field. Hard- and soft-iron calibration removes most of the error, but only while the steel stays in exactly the same place and magnetisation. A swapped or re-tightened screw breaks it. The magnetometer on the GPS module is unused, so the board's IST8310 is the only heading source.
+  - Moving U103 or H1 is not an option: `plan.md` fixes both, H1 by the power board and U103 as the corner farthest from current loops.
+  - **Hardware:** brass or nylon standoffs, with brass, nylon or titanium screws. Avoid "stainless" unless it is known to be non-magnetic: A2/304 becomes weakly magnetic when cold-worked. H1 is the one that matters. The rest are 50 mm or more away, but using the same parts everywhere avoids mix-ups.
+  - `plan.md`'s mechanics line now says this.
+  - Calibrate the magnetometer with the final screws fitted, after the stack procedure in item 32.
+
+  Original finding:
+  - H1 is 11.7 mm from the IST8310. Use non-ferrous screws and standoffs.
 - [ ] **34. The BMP581 vent is uncovered.** Add foam against prop wash.
 - [ ] **35. The IST8310 pin-1 dot at (104.35, 102.35) is only about 0.25 mm.**
 - [ ] **36. Add a GND via right at U105 pin 2** to strengthen the USB ESD path.
