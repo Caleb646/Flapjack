@@ -239,7 +239,31 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - There are no X/Y arrows for U101 or U103.
-- [ ] **14. Reference labels sit next to the wrong part.**
+- [x] **14. Reference labels sit next to the wrong part.** *Fixed 2026-12-15.*
+  - Every flagged label now sits beside its own part, or is hidden where no free silk touches the part. Some neighbouring labels had to move to make room; they also now sit beside their own parts.
+
+    | Label | Now |
+    |---|---|
+    | D1, D2 | left of each LED |
+    | D5 | hidden: it is the middle LED, between D4 and D6, with no free silk beside it. R138 is centred over its column above the 5V label |
+    | R7 / R8 | R7 below R7; R8 above R8, with C20's label raised 0.5 mm. R120 and R121 are now right of their own parts (R121's label used to sit beside R120) |
+    | R108, R109, R110 | a column left of the three parts, row-aligned. R103's label moved beside R103, and C103's label moved 0.6 mm left |
+    | C22 | hidden: boxed in by C6, C21, C24 and U1's pins |
+    | C23 | in the gap left of C23. C21's label is in the same gap beside C21, and C3's label is left of C3 (C21's label used to sit there) |
+    | R1 | between C2 and R1 |
+    | R10 | right of R10 |
+    | R117 | left of R117 |
+    | R118 | hidden: the middle of R117–R119; R117's label is left of the trio and R119's right |
+    | R14 | below R14, left of U3's pin 1 |
+    | U102 | upper-left of the baro (left of C103) |
+
+  - R8, R120, R121, R108–R110, C21, C23 and R1 use 0.8/0.15 mm text, the same as the test-point labels, because 1.0 mm text doesn't fit at a 1.2 mm part pitch.
+  - Positions, rotations and hides were set with the MCP. The nine sizes were set with a one-off pcbnew python script, approved because the MCP has no text-size tool; the diff for that step is exactly those nine `size` lines.
+  - The three hidden labels stay on F.Fab for the assembly drawing.
+  - DRC shows only the 3 baseline library issues, no silk_overlap or silk_over_copper warnings, 0 unconnected items and 0 parity errors.
+  - Not addressed (not flagged): the LED resistor labels R134/R135 sit 3–4 mm right of their parts, past the CM7/CM4 text.
+
+  Original finding:
 
   | Label | Problem |
   |---|---|
