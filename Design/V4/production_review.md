@@ -616,22 +616,69 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - Add a GND via right at U105 pin 2 to strengthen the USB ESD path.
-- [ ] **37. The USB pair geometry is uneven.** None of this matters at full speed (12 Mbit/s), but it would at high speed.
+- [x] **37. The USB pair geometry is uneven.** *Accepted 2026-12-15: no change.*
+  - The STM32H743's OTG FS port is full speed only (12 Mbit/s, edges of 4 ns or more). At that speed, a 10 mm uncoupled section, the 4.45 mm hop to B.Cu and about 20 ps of skew are all electrically short.
+  - There is no high-speed PHY on the board, so the geometry can never matter on V4. Item 21's 92–97 Ω coupled section stays as is.
+
+  Original finding:
+  - None of this matters at full speed (12 Mbit/s), but it would at high speed.
   - The last ~10 mm through R115, R116 and U105 is uncoupled, at about 120–128 Ω differential.
   - D− hops to B.Cu for 4.45 mm over the +3V3 plane, with 2 vias plus a stub via to B7.
   - Skew is about 3 mm (about 20 ps) counting the via barrels.
-- [ ] **38. No ESD protection or series resistance on the off-board lines.**
+- [x] **38. No ESD protection or series resistance on the off-board lines.** *Accepted 2026-12-15: no change; handling rule added.*
+  - The lines stay inside the airframe, and the MCU pins have their built-in ESD structures. Adding protection means a new part type per line group, or series resistors, which also slow the I2C edges on J1 and PB1.
+  - **Handling rule:** plug and unplug the J1–J3 JST-GH leads and the PB1 stack only with the board and the power board unpowered: no USB and no battery. That removes the hot-plug case the finding is about.
+  - Revisit for V5 if a port is ever brought out of the airframe. Put 680 Ω in series on J3's UART lines first, since that is the one most likely to be hot-plugged to a laptop adapter.
+
+  Original finding:
   - This covers J1–J3 (UART, I2C) and PB1 (servo, motor, I2C).
   - It is acceptable inside an airframe; hot-plugging JST leads with 5 V present is the risk.
   - Optional: 680 Ω in series on the UART lines.
-- [ ] **39. The status LEDs run at about 0.6 mA.** That is fine indoors and hard to see outdoors.
-- [ ] **40. B.Cu signals reference the +3V3 plane (In2), not GND.** That is fine at these edge rates.
-- [ ] **41. Copper cleanup, all cosmetic.**
+- [x] **39. The status LEDs run at about 0.6 mA.** *Accepted 2026-12-15: no change.*
+  - Calculated currents at nominal Vf:
+
+    | LED | Drive | Resistor | Current |
+    |---|---|---|---|
+    | D1 green (CM7) | GPIO 3.3 V | R134 680 Ω | ~0.6 mA |
+    | D2 blue (CM4) | GPIO 3.3 V | R135 680 Ω | ~0.7 mA |
+    | D3 red (fault) | GPIO 3.3 V | R136 2.2 kΩ | ~0.6 mA |
+    | D4 yellow (+3V3) | +3V3 | R137 2.2 kΩ | ~0.6 mA |
+    | D5 amber (+5V) | +5V | R138 2.2 kΩ | ~1.4 mA |
+    | D6 white (VBUS) | VBUS | R139 1.5 kΩ | ~1.4 mA |
+
+  - The green and blue LEDs have only about 0.4 V of headroom at 3.3 V. Even a much smaller resistor would make their brightness depend mainly on Vf spread, and every new value adds a part type.
+  - The LEDs are for bench and pre-arm status. The first-flight goal (a held hover) does not depend on reading them outdoors.
+
+  Original finding:
+  - That is fine indoors and hard to see outdoors.
+- [x] **40. B.Cu signals reference the +3V3 plane (In2), not GND.** *Accepted 2026-12-15: no change.*
+  - In2 (+3V3) is a solid plane, tied to GND through the board's decoupling capacitors, so return current on B.Cu still has a low-impedance path. The fastest edges on B.Cu are SPI and SWD at a few ns over short runs, so a GND reference would change nothing measurable.
+
+  Original finding:
+  - That is fine at these edge rates.
+- [x] **41. Copper cleanup, all cosmetic.** *Accepted 2026-12-15: no change.*
+  - Acute or overlapping same-net junctions and near-zero-length segments are on the same net, so DRC passes and the fab merges them in the copper image. JLCPCB's DFM does not reject them.
+  - Cleaning them would take KiCad's track cleaner, run through pcbnew python because no MCP tool does it. That edits hundreds of segments for no electrical change, so it is left alone.
+
+  Original finding:
   - 26 same-net acute or overlapping junctions, for example GND at (153.72, 134.70) at 15°, and +3V3 at (141.28, 129.23) overlapping.
   - 16 near-zero-length segments.
-- [ ] **42. B_Paste carries 30 PB1 pads.** That is harmless with a top-only CPL; the layer could be left out of the zip.
-- [ ] **43. J4's shell pins get top paste (paste-in-hole).** Its GND and VBUS pad pairs share mask openings by footprint design.
-- [ ] **44. The sensors are Standard-PCBA-only.** The BMI323, BMP581 and IST8310 are listed "Standard Only" at JLCPCB, so Economic PCBA is impossible as designed.
+- [x] **42. B_Paste carries 30 PB1 pads.** *Resolved 2026-12-15: handled in item 66.*
+  - PB1 is hand-soldered and JLCPCB assembles the top side only, so the bottom paste layer is unused. Item 66 leaves `B.Paste` out of the Gerber zip. No bottom stencil gets made, and JLCPCB does not see bottom paste and ask whether the job is double-sided.
+
+  Original finding:
+  - That is harmless with a top-only CPL; the layer could be left out of the zip.
+- [x] **43. J4's shell pins get top paste (paste-in-hole).** *Accepted 2026-12-15: no change.*
+  - This is GCT's intended land pattern for the USB4105: the shell pins are pasted on top and reflowed through the hole. JLCPCB assembles the USB4105-GF-A-120 (C5184243) as an SMT part, and item 17 checked its CPL offset pad by pad.
+  - The shared mask openings on the GND and VBUS pad pairs join same-net pads only.
+
+  Original finding:
+  - Its GND and VBUS pad pairs share mask openings by footprint design.
+- [x] **44. The sensors are Standard-PCBA-only.** *Accepted 2026-12-15: no change.*
+  - This is already decided in `plan.md` (Board, Assembly): Standard PCBA was chosen because of these sensors. Item 19's rails and item 24's quote assume Standard.
+
+  Original finding:
+  - The BMI323, BMP581 and IST8310 are listed "Standard Only" at JLCPCB, so Economic PCBA is impossible as designed.
 
 ## E. Electrical and bring-up warnings
 
