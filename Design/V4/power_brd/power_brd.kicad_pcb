@@ -4003,6 +4003,7 @@
 		(property "Reference" "TP1"
 			(at 0.58 2.169999 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "ddc9b394-c1ed-4a29-ae9b-b49daea773bd")
 			(effects
 				(font
@@ -4287,7 +4288,7 @@
 		(descr "Diode SMA (DO-214AC)")
 		(tags "Diode SMA (DO-214AC)")
 		(property "Reference" "D6"
-			(at 0 2.75 0)
+			(at 5.4 0.1 0)
 			(layer "F.SilkS")
 			(uuid "51b89152-1f8e-464b-bb1b-597589b2a70d")
 			(effects
@@ -7795,6 +7796,7 @@
 		(property "Reference" "TP2"
 			(at 0.58 2.169999 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "c0161690-0308-4bcb-9298-fd3af872ab46")
 			(effects
 				(font
@@ -13068,6 +13070,7 @@
 		(property "Reference" "TP3"
 			(at 0.58 2.17 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "27a949a0-a4fc-46c6-9c79-f6e50f7dd7bb")
 			(effects
 				(font
@@ -16279,7 +16282,7 @@
 		(descr "Diode SMA (DO-214AC)")
 		(tags "Diode SMA (DO-214AC)")
 		(property "Reference" "D5"
-			(at 0 2.75 0)
+			(at 5.4 0.1 0)
 			(layer "F.SilkS")
 			(uuid "29c54164-cf5a-491c-bf6c-4f12328db2fa")
 			(effects
@@ -17536,6 +17539,7 @@
 		(property "Reference" "TP7"
 			(at 0.58 2.17 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "f990f2ab-c135-426c-bc20-870dd4ca8c0c")
 			(effects
 				(font
@@ -20436,6 +20440,7 @@
 		(property "Reference" "TP4"
 			(at 0.58 2.17 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "5cd65361-3f4d-497a-9718-1a0ea18cc4dc")
 			(effects
 				(font
@@ -21398,6 +21403,83 @@
 		(at 113.62 100.5 0)
 		(layer "F.SilkS")
 		(uuid "51da8399-a35a-44dd-b872-1147fd6196c6")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V S1/3"
+		(at 120.4 124 0)
+		(layer "F.SilkS")
+		(uuid "2db3f197-ce6d-42f4-9307-f6352b05f4fa")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V S2/4"
+		(at 120.4 142.35 0)
+		(layer "F.SilkS")
+		(uuid "15af10b9-7dbe-404d-8e60-76ea3a4a5a4f")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "VBAT"
+		(at 126 118.2 0)
+		(layer "F.SilkS")
+		(uuid "045c499f-bb31-47dd-ac1d-dd9b6af43e5a")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "GND"
+		(at 130.5 151 0)
+		(layer "F.SilkS")
+		(uuid "363dc4a9-a925-4cca-a3bc-34183929c010")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "S5"
+		(at 132 130 0)
+		(layer "F.SilkS")
+		(uuid "b275b3de-c456-4d97-bb91-10dbbdce8b6c")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "S6"
+		(at 135 130 0)
+		(layer "F.SilkS")
+		(uuid "f5788986-5caa-4690-a717-5872f61338e4")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "5V"
+		(at 135.7 150 0)
+		(layer "F.SilkS")
+		(uuid "83b21ad9-7b39-4895-9043-e048bcfc3269")
 		(effects
 			(font
 				(size 0.8 0.8)

@@ -291,3 +291,7 @@ replaced from the library (one-off pcbnew python, approved). Zones are refilled 
 - Production files are in `power_brd/jlcpcb/` (not committed): gerbers with separate PTH/NPTH drills,
   `power_brd_bom.csv` (18 lines, 60 parts) and `power_brd_cpl.csv`. They match the re-reviewed
   scratch copy apart from aperture numbering and the C6/C7 labels.
+- Test points now carry their net on the silkscreen in place of the TPn designator: VBAT (TP3),
+  5V (TP4, the FC supply), GND (TP7), 5V S1/3 (TP5) and 5V S2/4 (TP6) for the two servo rails, and
+  S5/S6 (TP1/TP2) for the spare FC servo outputs. D5/D6's designators moved right of the diodes to
+  make room.
