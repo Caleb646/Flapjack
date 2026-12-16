@@ -295,3 +295,21 @@ replaced from the library (one-off pcbnew python, approved). Zones are refilled 
   5V (TP4, the FC supply), GND (TP7), 5V S1/3 (TP5) and 5V S2/4 (TP6) for the two servo rails, and
   S5/S6 (TP1/TP2) for the spare FC servo outputs. D5/D6's designators moved right of the diodes to
   make room.
+
+### 6 V servo rails (2026-12-16)
+
+The servo rails move from 4.92 V to a fixed 6.01 V for the extra servo torque and speed.
+- R5/R7 3.3k → 2.55k (C2933383, extended): Vout = 1.221 × (1 + 10k/2.55k). R4/R6 stay 10k as the
+  TPS5430 compensation expects.
+- D5/D6 SMAJ6.0A → SMAJ6.5A (C169450): a 6.0 V standoff part leaks at a 6.1 V worst-case rail; the
+  6.5A breaks down at 7.2 V minimum.
+- R8–R11 270 → 330 Ω: a servo signal shorted to the 6 V rail stays at 18.2 mA, under the MCU pin's
+  20 mA. R12/R13 stay 270 Ω because the ESC plugs carry no rail. With the pin high-impedance, a
+  short still puts 6 V on a 5.5 V-rated pin; accepted as a wiring-fault case.
+- Nets renamed to +6V_SERVO_L/R. The six rail zones were moved to the new nets with a one-off
+  pcbnew script (approved); the MCP has no zone-net edit.
+- Silkscreen: "SERVO 6V" above S1, and the rail test points read "6V S1/3" and "6V S2/4".
+- Unchanged: L2/L3, D3/D4 and the 10 V output caps (60 % of rating).
+- The rail needs about 7.5 V in, so it droops on a low 2S pack. Servo current rises about 20 %,
+  which makes P12 slightly worse.
+- DRC: 0 errors, 0 unconnected, 0 parity. ERC: 0. BOM is now 20 lines, 60 parts.

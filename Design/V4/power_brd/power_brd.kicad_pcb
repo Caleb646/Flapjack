@@ -1308,7 +1308,7 @@
 			(drill 1)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "61013bab-ca31-4a0d-9d78-605ae32151c1")
 		)
 		(pad "3" thru_hole circle
@@ -1494,7 +1494,7 @@
 			(size 1.15 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.217391)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "7e769621-ea4e-45b9-a1fd-98389dfb5ab1")
 		)
 		(pad "2" smd roundrect
@@ -1721,7 +1721,7 @@
 				)
 			)
 		)
-		(property "Value" "+5V_SERVO_R"
+		(property "Value" "+6V_SERVO_R"
 			(at 0 1.75 0)
 			(layer "F.Fab")
 			(uuid "bc0bf08a-f148-4d75-a638-d82da5ec0acd")
@@ -1800,7 +1800,7 @@
 			(at 0 0)
 			(size 1.5 1.5)
 			(layers "F.Cu" "F.Mask")
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "4581286f-ed42-4378-88de-c5472fb5c80c")
 		)
 		(embedded_fonts no)
@@ -2803,7 +2803,7 @@
 			(drill 1)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "41968969-8a69-43bd-a2c4-68a319eb0bf3")
 		)
 		(pad "3" thru_hole circle
@@ -4298,7 +4298,7 @@
 				)
 			)
 		)
-		(property "Value" "SMAJ6.0A"
+		(property "Value" "SMAJ6.5A"
 			(at 0 2.6 0)
 			(layer "F.Fab")
 			(uuid "67af3ab0-fa6c-45fe-8ef3-90d6318420ab")
@@ -4335,7 +4335,7 @@
 				)
 			)
 		)
-		(property "MPN" "SMAJ6.0A"
+		(property "MPN" "SMAJ6.5A"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4347,7 +4347,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C152112"
+		(property "LCSC" "C169450"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4359,7 +4359,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "BORN"
+		(property "Manufacturer" "Shandong Jingdao Microelectronics"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4562,7 +4562,7 @@
 			(size 2.5 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.1388888889)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "882c0f89-af65-4a91-80b2-03d9a8d27548")
 		)
 		(pad "2" smd roundrect
@@ -4603,7 +4603,7 @@
 				)
 			)
 		)
-		(property "Value" "270"
+		(property "Value" "330"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "3a798efd-60cd-48b7-b4d4-366d4d6b7d5f")
@@ -4648,7 +4648,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF2700T5E"
+		(property "MPN" "0603WAF3300T5E"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4672,7 +4672,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22966"
+		(property "LCSC" "C23138"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5978,7 +5978,7 @@
 			(size 0.56 0.62)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "c2561526-350f-41eb-a556-76461efc2abc")
 		)
 		(pad "2" smd roundrect
@@ -6370,7 +6370,7 @@
 			(at -3.05435 0)
 			(size 2.4003 2.8956)
 			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "21f15336-767c-459b-835c-e757237c41a1")
 		)
 		(pad "2" smd rect
@@ -6780,7 +6780,7 @@
 			(at -3.05435 0)
 			(size 2.4003 2.8956)
 			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "460aa85c-5e4e-4fa8-978b-23ef794d8b17")
 		)
 		(pad "2" smd rect
@@ -7619,7 +7619,7 @@
 				)
 			)
 		)
-		(property "Value" "270"
+		(property "Value" "330"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "af943949-4049-4089-8304-5fa5ff74e7d7")
@@ -7664,7 +7664,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF2700T5E"
+		(property "MPN" "0603WAF3300T5E"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7688,7 +7688,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22966"
+		(property "LCSC" "C23138"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -8868,7 +8868,7 @@
 			(drill 1)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "36bec6d3-12fc-4782-9602-a3b6fedee039")
 		)
 		(pad "3" thru_hole circle
@@ -9261,7 +9261,7 @@
 			(at -3.05435 0)
 			(size 2.4003 2.8956)
 			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "c1b30e11-3bba-4bf9-8eb9-881cbc39f81c")
 		)
 		(pad "2" smd rect
@@ -10504,7 +10504,7 @@
 				)
 			)
 		)
-		(property "Value" "3.3k"
+		(property "Value" "2.55k"
 			(at 0 1.65 0)
 			(layer "F.Fab")
 			(uuid "72597f2c-2621-4d8c-904c-7efe416370d5")
@@ -10549,7 +10549,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C26010"
+		(property "LCSC" "C2933383"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10561,7 +10561,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805W8F3301T5E"
+		(property "MPN" "FRC0805F2551TS"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10573,7 +10573,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "UNI-ROYAL"
+		(property "Manufacturer" "FOJAN"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -11797,7 +11797,7 @@
 			(size 0.56 0.62)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "fe15fc73-df7f-4f1e-a4f5-b5c37768c7e9")
 		)
 		(pad "2" smd roundrect
@@ -11982,7 +11982,7 @@
 			(size 1.025 1.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.243902)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "2fe5b561-f322-41e3-bfcc-ff7bdae49679")
 		)
 		(pad "2" smd roundrect
@@ -13036,7 +13036,7 @@
 			(drill 1)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "ed4c4432-2444-4e4a-beea-9851255fb107")
 		)
 		(pad "3" thru_hole circle
@@ -13324,7 +13324,7 @@
 			(size 1.15 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.217391)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "d773b53a-300b-4bba-81c1-1def35148636")
 		)
 		(pad "2" smd roundrect
@@ -14246,7 +14246,7 @@
 			(size 0.56 0.62)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "6af3941f-6874-412e-a41b-ed389fe99788")
 		)
 		(pad "2" smd roundrect
@@ -14905,7 +14905,7 @@
 			(size 1.025 1.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.243902)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "67331854-98c3-46c8-b2fb-f98eb8096e4c")
 		)
 		(pad "2" smd roundrect
@@ -15276,7 +15276,7 @@
 			(size 1.15 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.217391)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "3cf40df2-9669-422c-b69c-ac909afa8109")
 		)
 		(pad "2" smd roundrect
@@ -15462,7 +15462,7 @@
 			(size 0.56 0.62)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "d257d603-08cf-4df5-bf57-fc406b0a07c5")
 		)
 		(pad "2" smd roundrect
@@ -16270,7 +16270,7 @@
 			(at 2.95 0)
 			(size 2.5 3.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "2933f178-9c99-46af-ac7d-90a96e6dc4c1")
 		)
 		(embedded_fonts no)
@@ -16292,7 +16292,7 @@
 				)
 			)
 		)
-		(property "Value" "SMAJ6.0A"
+		(property "Value" "SMAJ6.5A"
 			(at 0 2.6 0)
 			(layer "F.Fab")
 			(uuid "bd71c119-b7f4-42d3-9073-c62459cbdc99")
@@ -16329,7 +16329,7 @@
 				)
 			)
 		)
-		(property "MPN" "SMAJ6.0A"
+		(property "MPN" "SMAJ6.5A"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16341,7 +16341,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C152112"
+		(property "LCSC" "C169450"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16353,7 +16353,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "BORN"
+		(property "Manufacturer" "Shandong Jingdao Microelectronics"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16556,7 +16556,7 @@
 			(size 2.5 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.1388888889)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "a4140223-6056-4119-a68f-3101dee52b00")
 		)
 		(pad "2" smd roundrect
@@ -16741,7 +16741,7 @@
 			(size 0.56 0.62)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "7a014d64-cbe7-48d2-84b5-0ff286710e35")
 		)
 		(pad "2" smd roundrect
@@ -17649,7 +17649,7 @@
 				)
 			)
 		)
-		(property "Value" "3.3k"
+		(property "Value" "2.55k"
 			(at 0 1.65 0)
 			(layer "F.Fab")
 			(uuid "97d48621-15ae-487b-920e-05739144779d")
@@ -17694,7 +17694,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C26010"
+		(property "LCSC" "C2933383"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -17706,7 +17706,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805W8F3301T5E"
+		(property "MPN" "FRC0805F2551TS"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -17718,7 +17718,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "UNI-ROYAL"
+		(property "Manufacturer" "FOJAN"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18020,7 +18020,7 @@
 				)
 			)
 		)
-		(property "Value" "270"
+		(property "Value" "330"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "9add76d4-0895-44c4-92d2-fb7b95ab98d0")
@@ -18065,7 +18065,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF2700T5E"
+		(property "MPN" "0603WAF3300T5E"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18089,7 +18089,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22966"
+		(property "LCSC" "C23138"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18719,7 +18719,7 @@
 			(size 0.56 0.62)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "c8f2dfbf-1a24-4254-bfdb-aef10d4ab488")
 		)
 		(pad "2" smd roundrect
@@ -19111,7 +19111,7 @@
 			(at -3.05435 0)
 			(size 2.4003 2.8956)
 			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "4455c798-09d7-4502-a179-ebd2fc6fe22e")
 		)
 		(pad "2" smd rect
@@ -19795,7 +19795,7 @@
 				)
 			)
 		)
-		(property "Value" "+5V_SERVO_L"
+		(property "Value" "+6V_SERVO_L"
 			(at 0 1.75 0)
 			(layer "F.Fab")
 			(uuid "7c0d9b2d-d599-435b-93b6-3689bd0e11d6")
@@ -19874,7 +19874,7 @@
 			(at 0 0)
 			(size 1.5 1.5)
 			(layers "F.Cu" "F.Mask")
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "c6e37ad5-0a7b-485b-86ef-ffca6071db72")
 		)
 		(embedded_fonts no)
@@ -20025,7 +20025,7 @@
 				)
 			)
 		)
-		(property "Value" "270"
+		(property "Value" "330"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "9709f948-fa45-4dc6-bab4-21a6f8e4b81c")
@@ -20070,7 +20070,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF2700T5E"
+		(property "MPN" "0603WAF3300T5E"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -20094,7 +20094,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22966"
+		(property "LCSC" "C23138"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -20426,7 +20426,7 @@
 			(at 2.95 0)
 			(size 2.5 3.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "+5V_SERVO_R")
+			(net "+6V_SERVO_R")
 			(uuid "d5690224-b9a6-469b-84e3-75563820a9e1")
 		)
 		(embedded_fonts no)
@@ -20694,7 +20694,7 @@
 			(size 1.15 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.217391)
-			(net "+5V_SERVO_L")
+			(net "+6V_SERVO_L")
 			(uuid "2443cdbb-1039-4bae-8f0d-a7beeb06de30")
 		)
 		(pad "2" smd roundrect
@@ -21234,6 +21234,17 @@
 		(layer "Edge.Cuts")
 		(uuid "2e8f44df-a769-42f6-b9a3-debd4e14c663")
 	)
+	(gr_text "SERVO 6V"
+		(at 94.1 115.3 0)
+		(layer "F.SilkS")
+		(uuid "a2441c71-ed07-4013-94a0-37e02e582835")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
 	(gr_text "S"
 		(at 95.4 117.92 0)
 		(layer "F.SilkS")
@@ -21410,7 +21421,7 @@
 			)
 		)
 	)
-	(gr_text "5V S1/3"
+	(gr_text "6V S1/3"
 		(at 120.4 124 0)
 		(layer "F.SilkS")
 		(uuid "2db3f197-ce6d-42f4-9307-f6352b05f4fa")
@@ -21421,7 +21432,7 @@
 			)
 		)
 	)
-	(gr_text "5V S2/4"
+	(gr_text "6V S2/4"
 		(at 120.4 142.35 0)
 		(layer "F.SilkS")
 		(uuid "15af10b9-7dbe-404d-8e60-76ea3a4a5a4f")
@@ -23388,7 +23399,7 @@
 		(end 115.4 123.1)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(uuid "189d4f3e-3ba4-4c63-9af3-3bac6a90ed3a")
 	)
 	(segment
@@ -23396,7 +23407,7 @@
 		(end 96.6 120.45)
 		(width 0.8)
 		(layer "F.Cu")
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(uuid "479bbbec-4cf9-4b42-ac11-bdffa82090ff")
 	)
 	(segment
@@ -23404,7 +23415,7 @@
 		(end 115.4 121.5)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(uuid "4e871d5e-3cdc-48e4-8fa7-e69bf9a54222")
 	)
 	(segment
@@ -23412,7 +23423,7 @@
 		(end 96.52 120.1)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(uuid "bbc967bf-e1b2-4b77-adae-b2a679ee079d")
 	)
 	(segment
@@ -23420,7 +23431,7 @@
 		(end 96.52 129.6)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(uuid "d582b1d9-3a38-478d-a392-fff1e5b03aea")
 	)
 	(segment
@@ -23428,7 +23439,7 @@
 		(end 96.6 129.949999)
 		(width 0.8)
 		(layer "F.Cu")
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(uuid "e5308c0d-1904-46f5-83ea-c24233735a44")
 	)
 	(via
@@ -23437,71 +23448,8 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "01f46222-b042-43aa-a512-df0c17fc26fa")
-	)
-	(via
-		(at 117.5 121)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "08ab2440-624a-4c1d-a8cd-3a649b59fccb")
-	)
-	(via
-		(at 117.5 122.2)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "20fd527e-b660-48b7-a9e9-40d2d8959935")
-	)
-	(via
-		(at 117.2 126)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "2d9c4abd-e417-48df-82a7-8aea169d347c")
-	)
-	(via
-		(at 116 126)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "41976811-c9ab-4620-919a-8a72d68ab113")
-	)
-	(via
-		(at 117.2 127.2)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "49fdfcb3-ddd6-4d5c-8818-3c59696268ec")
-	)
-	(via
-		(at 116 127.2)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "4e6d115f-bd22-489e-abc4-968b689d60e3")
-	)
-	(via
-		(at 117.2 128.4)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "53bbe6df-042b-4dd4-bfa3-452a486c74f5")
+		(net "+6V_SERVO_L")
+		(uuid "256ec8e4-ce0c-4694-bf4e-8311c8f96368")
 	)
 	(via
 		(at 116.3 121)
@@ -23509,8 +23457,26 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "bb981f9f-c90a-4b53-9501-b6bad02dc9f3")
+		(net "+6V_SERVO_L")
+		(uuid "44fe393e-5598-4e6f-82e6-575e7d5d5e79")
+	)
+	(via
+		(at 117.2 128.4)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "5771ab6e-27c7-44e1-af2e-2a801e27b4ca")
+	)
+	(via
+		(at 116 126)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "815ffb57-034d-4646-bed1-864e82203b57")
 	)
 	(via
 		(at 116.3 122.2)
@@ -23518,8 +23484,53 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_L")
-		(uuid "c7191f29-3bdd-4b34-be12-e241d90476ba")
+		(net "+6V_SERVO_L")
+		(uuid "8d2b3c4c-6f45-4056-8ae5-8f8fdae94cc9")
+	)
+	(via
+		(at 116 127.2)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "9055a22c-77a2-43cb-838d-c9b082ba1682")
+	)
+	(via
+		(at 117.2 126)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "9c943fce-72cb-4f4c-a800-a5947a1708b7")
+	)
+	(via
+		(at 117.2 127.2)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "aca45546-e2f1-4f53-9ae8-795db4578d7d")
+	)
+	(via
+		(at 117.5 122.2)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "ba6b6020-a3fc-4a02-b473-8f12fe7b8363")
+	)
+	(via
+		(at 117.5 121)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_L")
+		(uuid "e4b3dfc7-fdeb-4fd6-9c74-e5a3f59eea22")
 	)
 	(segment
 		(start 93.5 117.92)
@@ -23630,7 +23641,7 @@
 		(end 96.6 148.95)
 		(width 0.8)
 		(layer "F.Cu")
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(uuid "3109709d-59fa-4e2e-a442-10f11cfb2b66")
 	)
 	(segment
@@ -23638,7 +23649,7 @@
 		(end 115.4 139.6)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(uuid "429f4962-90e5-4601-9b62-167641402339")
 	)
 	(segment
@@ -23646,7 +23657,7 @@
 		(end 115.4 141.2)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(uuid "71f67921-d310-4690-9a92-4694767b3b23")
 	)
 	(segment
@@ -23654,7 +23665,7 @@
 		(end 96.6 139.45)
 		(width 0.8)
 		(layer "F.Cu")
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(uuid "7566b602-14c3-4980-8276-cbeaccb84815")
 	)
 	(segment
@@ -23662,7 +23673,7 @@
 		(end 96.52 139.1)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(uuid "8a837ee4-a35e-4040-b024-664c7e7176ed")
 	)
 	(segment
@@ -23670,17 +23681,8 @@
 		(end 96.52 148.6)
 		(width 0.3)
 		(layer "F.Cu")
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(uuid "f093db9a-7d65-4583-80d2-8b941c898471")
-	)
-	(via
-		(at 117.5 140.3)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "3e0de957-9bc7-4057-9bc5-015d52ee6b56")
 	)
 	(via
 		(at 116 146.5)
@@ -23688,35 +23690,8 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "57fa858e-5759-4497-b856-9489447e1a35")
-	)
-	(via
-		(at 117.2 146.5)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "64fbd392-34f3-496e-a3c5-bdb21b95cede")
-	)
-	(via
-		(at 116.3 139.1)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "6c0e086b-e9e9-49bc-9052-9b9a6510e07a")
-	)
-	(via
-		(at 117.2 145.3)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "788f4434-9780-46a5-80ad-6b57b802f9e0")
+		(net "+6V_SERVO_R")
+		(uuid "0abdcdf8-0a51-45f1-92ef-82b21740d7b6")
 	)
 	(via
 		(at 116 145.3)
@@ -23724,8 +23699,26 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "799a581d-f287-4223-86c5-98456eb0dcd4")
+		(net "+6V_SERVO_R")
+		(uuid "13091692-4953-42e8-9bb6-352b36985793")
+	)
+	(via
+		(at 117.2 145.3)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_R")
+		(uuid "34470be3-2c39-408a-9e3b-d1a74ca730a6")
+	)
+	(via
+		(at 117.5 140.3)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_R")
+		(uuid "4d26a7ee-6e2e-4743-a4db-772c233944c0")
 	)
 	(via
 		(at 117.5 139.1)
@@ -23733,17 +23726,8 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "80e9557f-1569-4421-aeea-51b900aaa260")
-	)
-	(via
-		(at 117.2 144.1)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "8cfee0af-d9c3-4643-84a5-d5634ffcf5cf")
+		(net "+6V_SERVO_R")
+		(uuid "59bd8eab-3af3-462b-9d3c-80c60b064d83")
 	)
 	(via
 		(at 116 144.1)
@@ -23751,8 +23735,26 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "92ad7058-8225-4b0f-93b5-33be8994a425")
+		(net "+6V_SERVO_R")
+		(uuid "8df80c54-264c-4aca-8a54-f237bd0f8d71")
+	)
+	(via
+		(at 117.2 146.5)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_R")
+		(uuid "97cbe4bc-e785-42c6-a9f8-e61f2b602658")
+	)
+	(via
+		(at 117.2 144.1)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_R")
+		(uuid "b2bcf7f0-0a6a-4b0a-8538-11fc2d553610")
 	)
 	(via
 		(at 116.3 140.3)
@@ -23760,8 +23762,17 @@
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
 		(free yes)
-		(net "+5V_SERVO_R")
-		(uuid "c4fdfe5d-31f7-4c76-90b6-a58c927fed06")
+		(net "+6V_SERVO_R")
+		(uuid "e78e4326-b84c-4e53-ba63-2a74318c5cd9")
+	)
+	(via
+		(at 116.3 139.1)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "+6V_SERVO_R")
+		(uuid "f4e0f4a7-e6e3-4ca9-9ce1-d930bc8548e5")
 	)
 	(via
 		(at 140.4 101.6)
@@ -25733,7 +25744,7 @@
 		)
 	)
 	(zone
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(layer "F.Cu")
 		(uuid "4848a797-8f3e-4e94-9a53-4f34131a724b")
 		(hatch edge 0.5)
@@ -26054,7 +26065,7 @@
 		)
 	)
 	(zone
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(layer "F.Cu")
 		(uuid "bfd55db5-e9a6-4c7d-94e0-26c81e985bf4")
 		(hatch edge 0.5)
@@ -29001,7 +29012,7 @@
 		)
 	)
 	(zone
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(layer "B.Cu")
 		(uuid "630a0f15-fb2f-4a14-8858-cdceee604614")
 		(hatch edge 0.5)
@@ -29032,7 +29043,7 @@
 		)
 	)
 	(zone
-		(net "+5V_SERVO_L")
+		(net "+6V_SERVO_L")
 		(layer "B.Cu")
 		(uuid "9a0a13d1-7060-4d0a-8689-85e8e39679c4")
 		(hatch edge 0.5)
@@ -30303,7 +30314,7 @@
 		)
 	)
 	(zone
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(layer "B.Cu")
 		(uuid "d6e6aa5d-f6fb-47ea-b01b-eb8cadaeb138")
 		(hatch edge 0.5)
@@ -30334,7 +30345,7 @@
 		)
 	)
 	(zone
-		(net "+5V_SERVO_R")
+		(net "+6V_SERVO_R")
 		(layer "B.Cu")
 		(uuid "f9579937-cd88-46f6-a2d9-0995a21aaeb3")
 		(hatch edge 0.5)
