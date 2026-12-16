@@ -298,6 +298,9 @@ One agent re-reviewed the layout on a scratch copy with the [F] footprints appli
 The fixed `TPS5430DDAR.kicad_mod` is in `Flapjack_Power.pretty`, and R1 and U2–U4 on the board were
 replaced from the library (one-off pcbnew python, approved). Zones are refilled and saved.
 - DRC: 0 errors, 0 unconnected, 0 parity. The 26 warnings left are library silk on pads and edges.
+  Since 2026-12-16 three named rules in `power_brd.kicad_dru` set those exact cases to ignore
+  (connector silk past the edge, polarity marks on J1/C6/C10/C14's neighbours' pads, the C2/C3
+  outlines), so DRC shows 0 warnings. Gerbers are unchanged.
 - Production files are in `power_brd/jlcpcb/` (not committed): gerbers with separate PTH/NPTH drills,
   `power_brd_bom.csv` (18 lines, 60 parts) and `power_brd_cpl.csv`. They match the re-reviewed
   scratch copy apart from aperture numbering and the C6/C7 labels.

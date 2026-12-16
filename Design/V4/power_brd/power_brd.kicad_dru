@@ -47,3 +47,24 @@
 (rule "net tie solid"
   (constraint zone_connection solid)
   (condition "A.Type == 'Pad' && A.memberOfFootprint('NT1')"))
+
+# Accepted silkscreen warnings (power_review.md). Each rule names its parts, so new silk problems
+# elsewhere still show. The gerber export trims silk at the board edge and at mask openings.
+
+# S1-S4 and the XT60 overhang the board edge by design, so their body outlines run past it.
+(rule "accepted: overhanging connector silk"
+  (constraint silk_clearance (min 0mm))
+  (condition "A.Layer == 'F.Silkscreen' && B.Layer == 'Edge.Cuts' && (A.memberOfFootprint('S*') || A.memberOfFootprint('J1'))")
+  (severity ignore))
+
+# The XT60's own + mark lands on R1's pad; a board-level + beside J1 pin 1 replaces it. The C6/C10/C14
+# + marks touch their inductors' pads. JLC places these caps by pad 1, and their bodies are marked.
+(rule "accepted: footprint polarity marks on pads"
+  (constraint silk_clearance (min 0mm))
+  (condition "A.Layer == 'F.Silkscreen' && B.Type == 'Pad' && (A.memberOfFootprint('J1') || A.memberOfFootprint('C6') || A.memberOfFootprint('C10') || A.memberOfFootprint('C14'))")
+  (severity ignore))
+
+(rule "accepted: C2 and C3 outlines touch"
+  (constraint silk_clearance (min 0mm))
+  (condition "A.Layer == 'F.Silkscreen' && B.Layer == 'F.Silkscreen' && ((A.memberOfFootprint('C2') && B.memberOfFootprint('C3')) || (A.memberOfFootprint('C3') && B.memberOfFootprint('C2')))")
+  (severity ignore))
