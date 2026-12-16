@@ -23738,15 +23738,6 @@
 		(uuid "2d71151d-67c1-4399-b262-10df347cb1c7")
 	)
 	(via
-		(at 138.7 117.6)
-		(size 0.6)
-		(drill 0.3)
-		(layers "F.Cu" "B.Cu")
-		(free yes)
-		(net "/Battery/BATT_RTN")
-		(uuid "4c99801f-f3e6-4907-a832-1524d541ae40")
-	)
-	(via
 		(at 141.6 101.6)
 		(size 0.6)
 		(drill 0.3)
@@ -23864,6 +23855,15 @@
 		(uuid "a539129b-22af-466e-9f7a-127037f50914")
 	)
 	(via
+		(at 140.4 117.6)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "/Battery/BATT_RTN")
+		(uuid "bf8cebb8-7b09-4bbb-af98-a0d7679e58c6")
+	)
+	(via
 		(at 135 105.75)
 		(size 0.6)
 		(drill 0.3)
@@ -23880,6 +23880,15 @@
 		(free yes)
 		(net "/Battery/BATT_RTN")
 		(uuid "d87d81bc-a913-4696-b030-03a525b5cfb9")
+	)
+	(via
+		(at 140.4 116.4)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(free yes)
+		(net "/Battery/BATT_RTN")
+		(uuid "e0778092-17ad-417e-b5d7-25e8cb3705c2")
 	)
 	(via
 		(at 122.3 95.3)

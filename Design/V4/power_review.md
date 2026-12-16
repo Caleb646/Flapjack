@@ -201,7 +201,10 @@ scratch copy, waiting for the board update (question at the end).
     - add a filled pin-1 dot.
 - **L5. [✓] NT1 carried all the buck input return** (about 7 A on 2S) through two vias per side,
   with spokes.
-  - **Fix:** NT1 is now solid to its pours. One more BATT_RTN via and three more GND vias.
+  - **Fix:** NT1 is now solid to its pours.
+    - Pad 1 (BATT_RTN) has four in-pad vias. It has no F.Cu BATT_RTN around it, so they must sit in
+      the pad.
+    - Pad 2 (GND) has six vias.
 - **L6. [✓] +BATT via column at x = 130** carried about 3 A per via at 60 A. Added two vias below R1
   pad 4.
 - **L7. [✓] Mounting-hole keep-out.** An M3 washer (r 3.5) overlapped the r 3.3 pour clearance. At
@@ -263,3 +266,19 @@ scratch copy, waiting for the board update (question at the end).
   - The board stays as is; this goes with P6.
 - **L16. [?] PB1 is hard to hand-solder.** Only 0.27 mm of pad shows past the body, and C14's 1.9 mm
   body is 0.97 mm from the north row. That strengthens P28's case for JLC placing PB1.
+
+### Re-review
+
+One agent re-reviewed the layout on a scratch copy with the [F] footprints applied:
+- DRC: 0 errors, 0 unconnected, 0 parity.
+- No lib-mismatch, courtyard, starved-thermal or isolated-copper items.
+- Every [✓] and [F] item above was measured as fixed.
+- In1 GND and In2 +BATT are each one region.
+
+- **L17. [✓] The first L5 BATT_RTN via missed NT1.** It sat 0.5 mm off pad 1 with no F.Cu between,
+  so it only stitched In1 to B.Cu.
+  - **Fix:** replaced it with two vias inside the pad, at (140.4, 116.4) and (140.4, 117.6).
+- **L18. [?] PB1's pads get paste although nobody places PB1.** The stencil prints all 30 pads, and
+  reflow leaves bumps that make L16's hand-soldering harder. Goes with P28:
+  - have JLC place PB1;
+  - or ask JLC to leave PB1 out of the stencil.
