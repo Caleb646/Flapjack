@@ -588,7 +588,17 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - H1 is 11.7 mm from the IST8310. Use non-ferrous screws and standoffs.
-- [ ] **34. The BMP581 vent is uncovered.** Add foam against prop wash.
+- [x] **34. The BMP581 vent is uncovered.** Add foam against prop wash. *Resolved 2026-12-15: assembly step, no board change.*
+  - U102 is on the top side at (104, 126), the open face of the stack. Its courtyard is 102.6–105.4 × 124.6–127.4.
+  - The nearest top-side parts are C103/C104 at 0.66 mm, R103 at 1.75 mm and Y1 at 2.57 mm. All are low passives or a crystal, so foam can sit over them too.
+  - **After assembly and bench tests:**
+    - Cover U102 with a piece of **open-cell** foam about 8 × 8 × 5 mm (polyurethane filter foam or the usual flight-controller baro foam). Closed-cell foam or tape would seal the vent and stop pressure reaching the sensor.
+    - Glue the foam to the board around its edge, not on the sensor lid. The foam must not press on the part.
+    - Keep conformal coating, glue and flux residue off U102's lid vent.
+  - Prop wash then reaches the sensor only through the foam, which acts as a low-pass filter. Firmware can add the BMP581's own IIR filter on top.
+
+  Original finding:
+  - The BMP581 vent is uncovered. Add foam against prop wash.
 - [ ] **35. The IST8310 pin-1 dot at (104.35, 102.35) is only about 0.25 mm.**
 - [ ] **36. Add a GND via right at U105 pin 2** to strengthen the USB ESD path.
 - [ ] **37. The USB pair geometry is uneven.** None of this matters at full speed (12 Mbit/s), but it would at high speed.
