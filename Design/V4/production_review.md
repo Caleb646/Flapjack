@@ -800,22 +800,51 @@ Item numbers are stable. Tick items off rather than renumbering.
 ## G. Process and files
 
 - [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date. Generate the JLCPCB BOM and CPL with `fc_brd/make_jlc.py` (item 17), and clear J5's `DNP` in the NextPCB BOM (item 23). The zone fills saved in the board are stale after the MCP edits, so export the Gerbers with `--check-zones` (it refills), or refill and save first (item 31).
-- [ ] **67. Some outputs are uncommitted.** `fc_brd/jlcpcb/`, `fc_brd/nextpcb/` and `fc_brd/fc_brd_2d_view.png` are untracked.
-- [ ] **68. [✓] KiCad lock files exist for `fc_brd`,** so the project may be open in a KiCad window. Close it before editing the board.
-- [ ] **69. Plan open item 4 remains:** compare IST8310 readings with motors and servos off and at hover.
-- [ ] **70. Update `plan.md`'s cost table and its "no rails needed" note** (items 19 and 24).
+- [x] **67. Some outputs are uncommitted.** *Resolved 2026-12-15: kept untracked on purpose.*
+  - `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` are generated outputs. They are rebuilt from the committed board by item 66's commands, so they stay out of git, like the Gerbers in `Build/`. The copies in `~/Downloads` are what gets uploaded.
+  - `fc_brd_2d_view.png` was a scratch render and is deleted.
+
+  Original finding:
+  - `fc_brd/jlcpcb/`, `fc_brd/nextpcb/` and `fc_brd/fc_brd_2d_view.png` are untracked.
+- [x] **68. [✓] KiCad lock files exist for `fc_brd`,** *Resolved 2026-12-15.*
+  - No KiCad process was running. `~fc_brd.kicad_pro.lck` was a stale lock from 2026-12-14, so it is deleted.
+
+  Original finding:
+  - so the project may be open in a KiCad window. Close it before editing the board.
+- [ ] **69. Plan open item 4 remains:** compare IST8310 readings with motors and servos off and at hover. *Open 2026-12-15: a post-build test, tracked as `plan.md` open item 4; does not block the order.*
+- [x] **70. Update `plan.md`'s cost table and its "no rails needed" note** (items 19 and 24). *Fixed 2026-12-15.*
+  - `plan.md`, Board, Outline: rails and fiducials are required, added by JLCPCB on the top and bottom edges with mouse bites. The unverified "$25 engineering fee" line is gone.
+  - `plan.md`, Parts and cost:
+    - the part count is now 44 types (18 Basic, 5 Preferred Extended, 21 Extended);
+    - the real quotes, $270 at JLCPCB and $273 at NextPCB, now supersede the estimate table.
 
 ## H. Couldn't be verified
 
-- [ ] **71. Fit against the power board.** The repo has no V3 power-board layout. H1–H4 and PB1 match the V3 sensor board exactly.
-- [ ] **72. JLCPCB's rotation sign convention and LED tape orientation.** The placement preview settles both.
+- [ ] **71. Fit against the power board.** *Open 2026-12-15: needs the physical V3 power board; tracked as `plan.md` open item 1.*
+  - The repo still has no V3 power-board layout. H1–H4 and PB1 match the V3 sensor board numerically, and that board mated with the power board.
+  - **Before ordering:** dry-fit a 1:1 print of the F.Fab/Edge.Cuts layers on the V3 power board, checking the holes, PB1 and the J4 overhang.
+
+  Original finding:
+  - The repo has no V3 power-board layout. H1–H4 and PB1 match the V3 sensor board exactly.
+- [x] **72. JLCPCB's rotation sign convention and LED tape orientation.** *Resolved 2026-12-15 by items 17 and 18; check the preview at order time.*
+  - Item 17 checked all 44 LCSC footprints' EasyEDA origin and rotation against ours and baked 9 corrections into `make_jlc.py`. All 121 parts then land within 0.29 mm.
+  - Item 18 checked that every LED's cathode lands on GND.
+  - JLCPCB's placement preview remains the last check at order time, especially U1, U103, J4 and D1–D6.
+
+  Original finding:
+  - The placement preview settles both.
 - [ ] **73. The BMP581 on the BMP390 footprint.** `Design/V3/jlcpcb_parts.md` says the pinout is identical, but the pad sizes were not measured against Bosch's BMP581 land pattern.
 - [ ] **74. IST8310 pins.** RSTN on pin 14, and VPP on pin 7 (marked no-connect), were not checked against the datasheet.
 - [ ] **75. L1's start-winding dot orientation.**
 - [ ] **76. Datasheet sources.**
   - D1's forward voltage comes from distributor listings, not the NationStar datasheet.
   - Some alternate-function numbers come from memory and the V3 CubeMX check, not the DS12110 tables.
-- [ ] **77. Not run or not confirmed:**
+- [x] **77. Not run or not confirmed:** *Resolved 2026-12-15 (two of three); the rail method stays an order-time question.*
+  - **Impedance calculator:** JLCPCB's calculator, set to 4 layers, 1.6 mm, 1 oz outer, JLC04161H-7628, L1 over L2 and a 90 Ω non-coplanar differential pair with a 5.9 mil (0.15 mm) gap, gives a 9.74 mil (0.247 mm) track. Ours is 0.23 mm, about 93–94 Ω, which agrees with item 21. No impedance control is ordered.
+  - **Bottom silkscreen:** rendered. It holds only PB1's reference and pin-1 dot, both legible and clear of pads.
+  - **Rails on a 70 × 70 mm board:** the quote form says JLCPCB adds two 5 mm rails "on the shorter sides" (item 19). The assembly remark from items 19 and 27 asks for top and bottom rails with mouse bites. JLCPCB's DFM reply confirms or overrides this.
+
+  Original finding:
   - JLCPCB's own impedance calculator was not run.
   - The bottom-side silkscreen was not rendered.
   - How JLCPCB adds rails for a board that is exactly 70 × 70 mm is unconfirmed.

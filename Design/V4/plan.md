@@ -32,8 +32,11 @@ new pin map, BGA fan-out and X-ray, so it is not worth it at this volume.
 
 ## Board
 
-- **Outline:** 70 × 70 mm, 4-layer, 1.6 mm, ENIG. 70 × 70 is JLCPCB's Standard PCBA minimum, so
-  no rails or panel are needed. Rails would add a $25 engineering fee on 4-layer.
+- **Outline:** 70 × 70 mm, 4-layer, 1.6 mm, ENIG. 70 × 70 is JLCPCB's Standard PCBA minimum, but
+  JLCPCB still requires edge rails and fiducials for assembly. Order "Edge Rails/Fiducials: Added by
+  JLCPCB", with the assembly remark asking for rails on the top and bottom edges only, attached with
+  mouse bites (`production_review.md` items 19 and 27). The rail fee for 4-layer was not shown before
+  upload.
 - **Stackup:** JLC04161H-7628 (free). The 90 Ω USB pair geometry in the V3 pin map depends on it.
 - **Mechanics, fixed by the V3 power board:**
   - M3 holes and PB1 stay where they are on the V3 sensor board ([`placement.md`](../V3/sensor_brd/placement.md)):
@@ -100,8 +103,9 @@ Prices are JLCPCB live prices from 2026-12-14. Recheck stock on every Extended l
 | USB4105-GF-A-120 | USB-C receptacle | C5184243 | $1.06 | 6,448 |
 | WPN4020H2R2MT (Sunlord) | 3.3 V buck inductor | C98361 | $0.08 | 21,722 |
 
-Estimated parts cost is about $33 per board. The BOM is about 37 part types and 5 leadless parts per
-board that need X-ray: BMI323, BMP581, IST8310, TPS62912 and Y1.
+Estimated parts cost is about $33 per board. The final BOM is 44 part types (18 Basic, 5 Preferred
+Extended, 21 Extended; `production_review.md` item 24) and 5 leadless parts per board that need X-ray:
+BMI323, BMP581, IST8310, TPS62912 and Y1.
 
 | Cost, Standard PCBA | **2 of 5 PCBs assembled (chosen)** | All 5 assembled, for comparison |
 |---|---:|---:|
@@ -111,7 +115,10 @@ board that need X-ray: BMI323, BMP581, IST8310, TPS62912 and Y1.
 | Shipping | ~$20 | ~$25 |
 | **Total** | **~$257** | **~$366** |
 
-These totals supersede the ~$207 and ~$284 given in chat on 2026-12-14. Those left out the $14.93
+**Quoted with the real files (2026-12-14):** $270 at JLCPCB and $273 at NextPCB for the chosen 2 of 5,
+before any rail fee. These supersede the estimate in the table, which assumed 37 part types.
+
+The table totals superseded the ~$207 and ~$284 given in chat on 2026-12-14. Those left out the $14.93
 Standard handling fee and assumed fewer part types. JLCPCB coupons usually take $15 to $20 off.
 
 The order is 5 bare PCBs with 2 assembled. The other 3 stay bare for later assembly or rework, and
