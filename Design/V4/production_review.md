@@ -536,7 +536,22 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - The narrowest track is 0.112 mm (90 segments), above JLCPCB's 0.09 mm.
-- [ ] **30. Vias and traces run under the sensors.** Bosch and ST advise against this. The vias are tented, so there is no solder risk.
+- [x] **30. Vias and traces run under the sensors.** *Checked 2026-12-15: accepted, no change.*
+  - Re-checked by testing each via and track against each part's F.Fab body outline. The review's list was from bounding boxes, which over-count diagonal tracks.
+
+    | Part | Vias under the body | Foreign-net tracks under the body |
+    |---|---|---|
+    | U101 BMI323 | GND, IMU_SCK, IMU_MISO | SERVO7, SERVO8 on B.Cu |
+    | U102 BMP581 | GND, BARO_SCK | none |
+    | U103 IST8310 | GND, BATT_SDA, MAG_INT, MAG_RST | none |
+
+  - On F.Cu, only the sensor's own pad nets run under each body. Every via under a sensor is that sensor's own fan-out, sits between pads rather than in one, and is tented.
+  - The only foreign copper under a sensor is SERVO7 and SERVO8 on B.Cu under the BMI323. They are 1.6 mm below it, behind the In1 GND and In2 +3V3 planes, and carry at most 5 mA through R141/R142.
+  - Under the IST8310 there are only its own I2C, interrupt and reset lines, which carry milliamp pulses. A 1 mA DC current 1 mm away makes 0.2 µT, against the part's 0.3 µT resolution, and these lines carry no DC.
+  - Moving the vias out would mean re-doing three tight LGA fan-outs, so they stay.
+
+  Original finding:
+  - Vias and traces run under the sensors. Bosch and ST advise against this. The vias are tented, so there is no solder risk.
   - **BMI323:** the IMU_SCK via at (121.00, 144.67), and SERVO7, SERVO8, IMU_CS and IMU_SCK traces on B.Cu.
   - **BMP581:** the BARO_SCK via at (103.75, 125.73).
   - **IST8310:** the BATT_SDA via (105.32, 103.39) and the MAG_INT via (105.92, 103.29).
