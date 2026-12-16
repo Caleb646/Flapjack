@@ -161,7 +161,23 @@ Item numbers are stable. Tick items off rather than renumbering.
     | C103/C104 (BMP581) | 4–5 mm |
 
   - Fix: a GND via at every decoupling-cap ground pad and around the sensors.
-- [ ] **10. [✓] Barometer SPI lines run under the Y1 crystal.**
+- [x] **10. [✓] Barometer SPI lines run under the Y1 crystal.** *Fixed 2026-12-15.*
+  - Rerouted BARO_MOSI and BARO_MISO around Y1 on B.Cu.
+  - The MCU-side vias now sit inside U1's pin ring, under the MCU body:
+    - MISO: (115.6, 126.75).
+    - MOSI: (116.15, 127.25).
+    - The pins' F.Cu stubs run inward to them. The vias couldn't go west, because HSE_IN fans out right below the MOSI pin.
+  - The U102-side vias are at (106.9, 127.39) for MISO and (105.37, 128.47) for MOSI. Both are more than 1 mm from Y1's courtyard.
+  - The B.Cu legs run south around Y1, C2 and R1, then under the MCU's VDD caps (C3/C21/C22), on the far side of the In1 GND plane.
+  - Each line is now about 19.6 mm long. That is harmless at baro SPI rates.
+  - No BARO_* copper (tracks or vias) now touches the courtyards of Y1, C2 or R1 on any layer. Before the change, both lines had tracks and vias inside Y1's courtyard on all four layers.
+  - SCK, CS and INT were already outside the courtyard.
+  - Two things still cross into these courtyards, both there before this change:
+    - HSE_OUT runs inside Y1's courtyard. It is part of the oscillator, so this is expected.
+    - NRST crosses R1's courtyard on F.Cu. It is a slow, mostly static line, so it was left alone.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors.
+
+  Original finding:
   - BARO_MOSI runs on F.Cu between Y1's pads, from (108.67, 128.5) to (109.82, 128.5).
   - It drops through a via at (110.19, 128.13) under the crystal body.
   - BARO_MOSI and BARO_MISO also run under Y1 on B.Cu.
