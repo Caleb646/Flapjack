@@ -205,6 +205,28 @@ target for V4 and do not build V3 first.
   all four off with the V3 power board, which has no headers for them.
 - Everything else in the V3 list still applies: single-core H743 target, `PD8`/`PD9` receiver,
   BMP581 driver, INA226 driver, status LEDs, `USB33DEN`, 400 MHz clock tree.
+- **V4 target checklist** (from `production_review.md` items 46–65):
+  - Build: `STM32H743xx` in `mcu.cmake` with H743 startup and system files; replace the C1/C2 reset
+    flags; guard the `RCC_FLAG_D2CKRDY` wait in `platform.c`, which times out on single-core silicon.
+  - Clocks: 25 MHz HSE /5 ×160 /2 = 400 MHz; 48 MHz for USB (HSI48 + CRS, or PLL3Q); a USART6 kernel
+    clock that makes 3 Mbaud exact. 100 MHz is +1 % off.
+  - Linker: app at 0x08020000 behind the boot stage, not 0x08000000 with 1 MB.
+  - Debug: the WFI idle hook drops SWD unless `DBGMCU` keeps debug alive in sleep.
+  - Write the target fresh, not as a copy of `flapjack_v1`. The MMC5983 driver drives `PF4`, which
+    holds the IST8310 in reset, and the old RC (`PB10`/`PB11`) and flash (SPI3) pins are wrong. Select
+    IST8310 and BMP581 in `drivers/profiles/default.cmake`.
+  - I2C driver with a per-bus lock (IST8310 and INA226 share I2C2). The IST8310 needs a single-measurement
+    trigger, because the mag task waits on `PF3`.
+  - Servo driver: lift the 2-servo limit in `target.h` and the timer-handle array in `pwm.c`. Servos share
+    frame rates per timer: S1, S3, S5 and S6 on TIM5; S2 and S4 on TIM8.
+  - UART: add USART6 with RTS/CTS, DMA receive.
+  - USB: PCD HAL, `USB33DEN`, CDC class; turn off hardware VBUS sensing and read `PA9` as a GPIO, because
+    the divider's 3.0 V may sit below OTG's session-valid threshold.
+  - Drivers still to write: W25Q128 NOR, BMP581, INA226, status LEDs, boot stage, watchdog.
+  - Set unused MCU pins (about 80) to analog mode.
+  - Leave the PB1 servo and motor pins as inputs until the INA226 answers with a battery voltage. Under
+    USB-only power they would otherwise drive into the unpowered power board.
+  - Re-measure `IMU_ALIGN` and `MAG_ALIGN` on the first board.
 
 ## Decisions
 

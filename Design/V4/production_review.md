@@ -682,53 +682,120 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## E. Electrical and bring-up warnings
 
-- [ ] **45. [✓] USB-only power with everything attached draws about 1 A.** A plain PC port may current-limit, so use a 1.5 A USB-C supply on the bench.
-- [ ] **46. [✓] Under USB-only power, the board drives lines into the unpowered power board.**
+- [x] **45. [✓] USB-only power with everything attached draws about 1 A.** *Accepted 2026-12-15: bench rule.*
+  - **Bench rule:** when the power board is absent or unpowered, run the board from a USB-C supply rated 1.5 A or more, not a PC port.
+  - Without loads on J1–J3 and +5V_EXT, the board alone draws far less. The 1 A figure includes the GPS, receiver and telemetry bridge on +5V_EXT.
+
+  Original finding:
+  - A plain PC port may current-limit, so use a 1.5 A USB-C supply on the bench.
+- [x] **46. [✓] Under USB-only power, the board drives lines into the unpowered power board.** *Accepted 2026-12-15: firmware rule, no board change.*
+  - The injected current is limited by the 2.2 kΩ pull-ups and the 680 Ω servo resistors, to milliamps at most. That cannot damage the power board's parts, but it can partly power its INA226.
+  - **Firmware rule (added to `plan.md`, Firmware changes):** leave the PB1 servo and motor pins as inputs until the power board is known to be up, meaning the INA226 on I2C2 answers with a plausible battery voltage. The TPS2116's ST output (`MUX_ST`) only reaches pull-up R119, not the MCU, so it can't be used for this. The I2C pull-ups still feed the INA226, but that is limited to about 1 mA.
+  - On the bench, USB-only runs without the power board attached avoid this completely.
+
+  Original finding:
   - It drives the PB1 servo, motor and I2C lines.
   - For example, the 2.2 kΩ I2C pull-ups feed a fraction of a milliamp into the INA226's ESD diodes.
-- [ ] **47. [✓] If the power board browns out, USB takes the whole load,** including +5V_EXT at up to 1.17 A.
+- [x] **47. [✓] If the power board browns out, USB takes the whole load,** *Accepted 2026-12-15: no change.*
+  - This is the TPS2116's job: it fails over to VBUS so the MCU keeps running. If the USB source can't carry the load, VBUS sags and the board resets. That is no worse than the brown-out that started it, and in flight a power-board brown-out is already the bigger failure.
+  - TPS2553 (U108) limits +5V_EXT to 1.17 A, so a short on J1–J3 can't take the USB port down further.
+
+  Original finding:
+  - including +5V_EXT at up to 1.17 A.
 - [ ] **48. ROM bootloader V9.0 needs an extra reset after power-on.**
   - ST's workaround, a pull-up on PA11, cannot be used here: a pull-up on D− tells the USB host this is a low-speed device.
   - Read the bootloader version on the first board.
 - [ ] **49. PA3 (SERVO6) is pulled high while the ROM bootloader runs,** so a servo on it may twitch or drive to its end stop during DFU.
-- [ ] **50. Servos share timers, so they share frame rates.** S1 shares TIM5 with S3, S5 and S6; S2 and S4 share TIM8.
-- [ ] **51. About 80 MCU pins are unconnected.** Firmware should set them to analog mode.
+- [x] **50. Servos share timers, so they share frame rates.** *Accepted 2026-12-15: firmware constraint, recorded in `plan.md`.*
+  - S1, S3, S5 and S6 share TIM5, and S2 and S4 share TIM8, so each group has one frame rate. ESCs and servos sit on different timers. Set each group to its slowest device's rate, for example 50 Hz analog servos with 333 Hz digital ones.
+
+  Original finding:
+  - S1 shares TIM5 with S3, S5 and S6; S2 and S4 share TIM8.
+- [ ] **51. About 80 MCU pins are unconnected.** *Deferred 2026-12-15: firmware, recorded in `plan.md`.*
+  - Setting unused pins to analog mode at start-up saves a little current and removes floating inputs. It goes in the V4 target's GPIO init.
+
+  Original finding:
+  - Firmware should set them to analog mode.
 - [ ] **52. The schematic's "VCAP unconfirmed" note can be cleared.** DS12110 confirms two 2.2 µF caps on pins 81 and 125.
 
 ## F. Firmware (nothing blocks the board, but V4 won't run without it)
 
-- [ ] **53. There is no H743 or V4 target.** `Firmware/target` has only `flapjack_v1` (H747) and `nucleo_h747zi`.
-- [ ] **54. [✓] The clock tree stays at 64 MHz when HSE is set** (`platform/stm32h747/platform.c:197-255`, which keeps SYSCLK on HSI).
+- [ ] **53. There is no H743 or V4 target.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes.
+
+  Original finding:
+  - `Firmware/target` has only `flapjack_v1` (H747) and `nucleo_h747zi`.
+- [ ] **54. [✓] The clock tree stays at 64 MHz when HSE is set** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
+  - (`platform/stm32h747/platform.c:197-255`, which keeps SYSCLK on HSI).
   - V4 needs 25 MHz /5 ×160 /2 = 400 MHz.
   - It also needs 48 MHz for USB (HSI48 + CRS, or PLL3Q) and a clock for USART6.
-- [ ] **55. [✓] Init may fail on single-core silicon.** `platform.c:38` waits on `RCC_FLAG_D2CKRDY` with no single-core guard. The single-core build has only run in Renode.
-- [ ] **56. Switch the build to single core.**
+- [ ] **55. [✓] Init may fail on single-core silicon.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
+  - `platform.c:38` waits on `RCC_FLAG_D2CKRDY` with no single-core guard. The single-core build has only run in Renode.
+- [ ] **56. Switch the build to single core.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
   - Change `STM32H747xx` to `STM32H743xx` in `mcu.cmake`, with the H743 startup and system files.
   - Replace the C1/C2 reset flags (`platform.c:103-113`).
-- [ ] **57. The WFI idle hook (`main.c:49-62`) drops SWD on real hardware** unless DBGMCU is set.
-- [ ] **58. The linker script (`cm7_flash.ld:48`) still puts the app at 0x08000000 with 1 MB.** The boot-stage plan needs 0x08020000.
-- [ ] **59. Trap: copying the `flapjack_v1` target unchanged breaks V4.**
+- [ ] **57. The WFI idle hook (`main.c:49-62`) drops SWD on real hardware** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
+  - unless DBGMCU is set.
+- [ ] **58. The linker script (`cm7_flash.ld:48`) still puts the app at 0x08000000 with 1 MB.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
+  - The boot-stage plan needs 0x08020000.
+- [ ] **59. Trap: copying the `flapjack_v1` target unchanged breaks V4.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
   - The MMC5983 driver drives PF4, which holds the IST8310 in reset.
   - `flapjack_v1.h` would leave RC on PB10/PB11 (dead on V4) and flash on SPI3.
   - `drivers/profiles/default.cmake` needs IST8310 and BMP581 selected.
-- [ ] **60. There is no I2C driver; only bus IDs exist** (`core/ids.h:81-84`).
+- [ ] **60. There is no I2C driver; only bus IDs exist** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
+  - (`core/ids.h:81-84`).
   - It needs a per-bus lock, because the IST8310 and INA226 share I2C2.
   - The IST8310 also needs single-measurement triggering, because the mag task waits on PF3.
-- [ ] **61. [✓] The servo driver is fixed at 2 servos** (`target/target.h:42`). The timer-handle array in `pwm.c:28-44` overruns if a third timer is added.
-- [ ] **62. The UART driver can't run the telemetry port.**
+- [ ] **61. [✓] The servo driver is fixed at 2 servos** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
+  - (`target/target.h:42`). The timer-handle array in `pwm.c:28-44` overruns if a third timer is added.
+- [ ] **62. The UART driver can't run the telemetry port.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
   - It has no USART6 (`uart.c:29-44, 97-99`).
   - Flow control is hard-coded off.
   - It has no DMA, and receives with one interrupt per byte.
   - 3 Mbaud is +1% off with a 100 MHz kernel clock.
-- [ ] **63. USB needs firmware work.**
+- [ ] **63. USB needs firmware work.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
   - Add the PCD HAL to `mcu.cmake`, enable `USB33DEN`, and add a CDC class.
   - Turn hardware VBUS sensing off and read PA9 as a GPIO. The 3.0 V divider may sit below OTG's session-valid threshold.
-- [ ] **64. Still to write:**
+- [ ] **64. Still to write:** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
+
+  Original finding:
   - NOR-flash driver (`drivers/st/flash/` is NAND-only);
   - BMP581, INA226 and LED drivers;
   - boot stage;
   - watchdog.
-- [ ] **65. Re-measure `IMU_ALIGN` and `MAG_ALIGN` on V4.**
+- [ ] **65. Re-measure `IMU_ALIGN` and `MAG_ALIGN` on V4.** *Deferred 2026-12-15: V4 firmware bring-up; does not block the order.*
+  - Recorded in `plan.md`, Firmware changes, V4 target checklist.
 
 ## G. Process and files
 
