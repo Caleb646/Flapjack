@@ -123,7 +123,31 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## B. Should fix (cheap while the board is open)
 
-- [ ] **9. [✓] Only 33 GND vias on the whole board.**
+- [x] **9. [✓] Only 33 GND vias on the whole board.** *Fixed 2026-12-15.*
+  - Added 61 GND vias (0.45/0.2 mm), each with a 0.25 mm F.Cu stub from the pad. The board now has 103 GND vias and PTHs, up from 42 counting the item-1 additions.
+  - A script picked each spot: within 1.8 mm of the pad, over the In1 GND plane, 0.13 mm from other-net copper on F.Cu and B.Cu, and at least 0.27 mm hole to hole.
+  - Every decoupling-cap and sensor GND pad is now within 1.7 mm of a GND via, except:
+    - C8: 2.8 mm.
+    - C110: 2.6 mm.
+    - U1 pins 48, 71, 113 and 135: 2.2–2.9 mm.
+    - None of these had a legal spot any closer.
+  - New distances for the parts in the original table:
+
+    | Part | Before | After |
+    |---|---|---|
+    | C105/C106 (IST8310) | 13–16 mm | 0.6 mm |
+    | C15/C16 | 12–14 mm | 0.6 mm |
+    | C128 | 10.7 mm | 1.35 mm |
+    | U108 | 8.6 mm | 0.95 mm |
+    | C102 (BMI323) | 6 mm | 0.6 mm |
+    | U104 | 5.2 mm | 1.1 mm |
+    | C103/C104 (BMP581) | 4–5 mm | 0.6 mm |
+
+  - Also added: U103 GND pins 5 and 11, the U102 GND pins, J1/J2/J3 signal GND, J5 GND pins 5/7/11, and J4's A1/A12 GND.
+  - Still far from a GND via, but not decoupling: the LED cathodes, SW3, connector mounting pads, and pull resistors. They are fed through the F.Cu/B.Cu GND pours.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors.
+
+  Original finding:
   - Distance from these grounds to the nearest GND via:
 
     | Part | Distance |
