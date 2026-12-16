@@ -182,7 +182,26 @@ Item numbers are stable. Tick items off rather than renumbering.
   - It drops through a via at (110.19, 128.13) under the crystal body.
   - BARO_MOSI and BARO_MISO also run under Y1 on B.Cu.
   - ST AN2867: no signals under or near the crystal.
-- [ ] **11. There are no test points.**
+- [x] **11. There are no test points.** *Fixed 2026-12-15.*
+  - Added TP1–TP6, all bare 1.5 mm pads (`TestPoint:TestPoint_Pad_D1.5mm`) on the top side, which stays exposed when the boards are stacked. Each has a 0.8 mm silk label, and the TPx designators are hidden.
+
+    | TP | Net | Position | Connection |
+    |---|---|---|---|
+    | TP1 | +5V | (125.8, 156.8) | sits on +5V copper |
+    | TP2 | +3V3 | (115.8, 154.3) | sits on +3V3 copper |
+    | TP3 | VDDA | (114.5, 139.25) | B.Cu link: via at (114.45, 136.8) on the VDDA island → via at (114.5, 138.35) touching the pad |
+    | TP4 | VBUS | (128.3, 160.55) | sits on VBUS copper |
+    | TP5 | +5V_EXT | (153.25, 115.0) | under TELEM, by J3/J2 |
+    | TP6 | GND | (119.0, 154.25) | GND pour |
+
+  - TP3 needs the B.Cu link because no free spot touches VDDA copper. FB2's +3V3 trace closes off the VDDA island on F.Cu.
+  - The schematic symbols are in a new row on the Stack and Debug sheet: power symbols for the five rails, and a global label for +5V_EXT.
+  - Moved three references out of the way: C22 to (112.85, 138.71), R9 to (116.3, 142.64) and J2 to (151.4, 121.3), left of J2's pin labels.
+  - The footprints are excluded from the position file, so they don't reach the JLCPCB BOM/CPL. Those are built from the position file, and the NextPCB script skips parts without an LCSC number.
+  - The symbols are excluded from the BOM (set in eeschema), and the footprints were synced to match.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors. ERC has the 4 baseline warnings and 0 errors.
+
+  Original finding:
   - Nothing reaches +5V, +3V3, VDDA, VBUS, +5V_EXT or GND.
   - +3V3 and GND are reachable only on J5's 1.27 mm pins, and PB1 is hidden when the boards are stacked.
   - Bare SMD pads cost nothing on the BOM.
