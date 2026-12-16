@@ -161,9 +161,9 @@ scratch copy, waiting for the board update (question at the end).
   enough.
 - **P9 (heat).** The bucks are 18 mm or more apart, and each PowerPAD is solid to GND through
   8 vias.
-- **P10 (PowerPAD vias).** **[F]** Not fixed in section A. See L3.
+- **P10 (PowerPAD vias).** **[✓]** Not fixed in section A. See L3.
 - **P21 (placement).** Done as planned.
-- **P26 (footprint details).** **[F]** The "Designator866" text is fixed in L4. J1 is now marked
+- **P26 (footprint details).** **[✓]** The "Designator866" text is fixed in L4. J1 is now marked
   through-hole.
 
 ### Findings
@@ -185,14 +185,14 @@ scratch copy, waiting for the board update (question at the end).
     - The output-cap vias stay at 1–2 per pad. The space beside the pads carries the vertical
       SERVO3/4/5/6, +3V3 and BATT_ALERT runs.
   - Rotating the diodes to shorten the loop was not done; the vias and solid ties cover most of it.
-- **L3. [F] The PowerPAD thermal vias are open on both sides** (P10).
+- **L3. [✓] The PowerPAD thermal vias are open on both sides** (P10).
   - Four of the eight sit inside the paste window, so up to about 40 % of the joint's solder could
     wick to B.Cu.
   - **Fix:** in `TPS5430DDAR.kicad_mod`:
     - the via pads drop their mask layers, so they are tented on the bottom and opened on top only
       by the PowerPAD's own mask window;
     - the pads go from 0.5 to 0.55 mm, which gives a 0.17 mm ring against JLC's 0.15 mm.
-- **L4. [F] The TPS5430 footprint.** The stray "Designator866" prints on all three bucks. The
+- **L4. [✓] The TPS5430 footprint.** The stray "Designator866" prints on all three bucks. The
   footprint also has no courtyard, so courtyard DRC skipped U2–U4, and pin 1 is marked only by a
   longer silk line.
   - **Fix:**
@@ -282,3 +282,12 @@ One agent re-reviewed the layout on a scratch copy with the [F] footprints appli
   reflow leaves bumps that make L16's hand-soldering harder. Goes with P28:
   - have JLC place PB1;
   - or ask JLC to leave PB1 out of the stencil.
+
+### Board update (2026-12-16)
+
+The fixed `TPS5430DDAR.kicad_mod` is in `Flapjack_Power.pretty`, and R1 and U2–U4 on the board were
+replaced from the library (one-off pcbnew python, approved). Zones are refilled and saved.
+- DRC: 0 errors, 0 unconnected, 0 parity. The 26 warnings left are library silk on pads and edges.
+- Production files are in `power_brd/jlcpcb/` (not committed): gerbers with separate PTH/NPTH drills,
+  `power_brd_bom.csv` (18 lines, 60 parts) and `power_brd_cpl.csv`. They match the re-reviewed
+  scratch copy apart from aperture numbering and the C6/C7 labels.
