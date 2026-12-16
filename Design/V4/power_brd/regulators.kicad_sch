@@ -5,7 +5,7 @@
 	(uuid "2cdde8a0-2241-5241-8b8a-066e3a67c8a9")
 	(paper "A3")
 	(title_block
-		(title "Flapjack V3 power board: Regulators")
+		(title "Flapjack V4 power board: Regulators")
 		(rev "A")
 	)
 	(lib_symbols
@@ -2214,7 +2214,7 @@
 		)
 		(uuid "feb40647-1fc8-5bbf-809b-cc6c701dc9b3")
 	)
-	(text "Vout = 1.221 x (1 + 10k/3.24k) = 4.99 V. ENA floats (internal pull-up) so each rail is always on."
+	(text "Vout = 1.221 x (1 + 10k/3.3k) = 4.92 V. ENA floats (internal pull-up) so each rail is always on."
 		(exclude_from_sim no)
 		(at 16.51 21.59 0)
 		(effects
@@ -2236,7 +2236,7 @@
 		)
 		(uuid "2c06fd4a-541e-54f8-9720-9c2af3932bdb")
 	)
-	(text "All rails: SRP7050TA is 5.0 mm tall, keep it outside the MCU board outline."
+	(text "All rails: SRP7050TA is 5.0 mm tall, inside the 11.8 mm stack gap."
 		(exclude_from_sim no)
 		(at 16.51 26.67 0)
 		(effects
@@ -8510,7 +8510,7 @@
 		)
 		(uuid "7ae06e99-22de-4909-bc9b-8b00653cc57c")
 	)
-	(text "6 V servo rail: Vout = 1.221 x (1 + 10k/2.55k) = 6.01 V. Needs about 7.5 V in, so it droops on a low 2S pack."
+	(text "Vout = 1.221 x (1 + 10k/2.55k) = 6.01 V, 6.23 V max. Less on 2S."
 		(exclude_from_sim no)
 		(at 16.51 85.09 0)
 		(effects
@@ -8521,7 +8521,7 @@
 		)
 		(uuid "9c71e07b-4743-4d15-aa14-ed430f40f833")
 	)
-	(text "6 V servo rail: Vout = 1.221 x (1 + 10k/2.55k) = 6.01 V. Needs about 7.5 V in, so it droops on a low 2S pack."
+	(text "Vout = 1.221 x (1 + 10k/2.55k) = 6.01 V, 6.23 V max. Less on 2S."
 		(exclude_from_sim no)
 		(at 16.51 144.38 0)
 		(effects

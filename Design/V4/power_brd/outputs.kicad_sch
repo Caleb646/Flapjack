@@ -5,7 +5,7 @@
 	(uuid "d60c8f5f-fbb8-54aa-86a6-19f48dd0ed63")
 	(paper "A3")
 	(title_block
-		(title "Flapjack V3 power board: Outputs")
+		(title "Flapjack V4 power board: Outputs")
 		(rev "A")
 	)
 	(lib_symbols
@@ -1805,7 +1805,7 @@
 		)
 		(uuid "282c2c09-353a-5e55-ac4e-15e44c05d221")
 	)
-	(text "270 ohm limits a signal shorted to a 5 V rail to 18.5 mA (STM32H747 pin limit 20 mA)."
+	(text "MOTOR R12/R13: 270 ohm limits a signal shorted to 5 V to 18.5 mA (STM32H743 pin limit 20 mA)."
 		(exclude_from_sim no)
 		(at 16.51 130.53 0)
 		(effects
@@ -7620,7 +7620,7 @@
 		)
 		(uuid "87c706e0-340b-4eed-b294-f2024731824e")
 	)
-	(text "Servo R8-R11 are 330 ohm: a signal shorted to the 6 V servo rail draws 18.2 mA. MOTOR R12/R13 stay 270 ohm (no rail on the ESC plug)."
+	(text "Servo R8-R11: 330 ohm limits a signal shorted to the 6 V rail to 19.1 mA worst case. The ESC plug carries no rail."
 		(exclude_from_sim no)
 		(at 16.51 140.69 0)
 		(effects

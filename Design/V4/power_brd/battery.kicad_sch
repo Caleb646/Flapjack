@@ -5,7 +5,7 @@
 	(uuid "cb58cc2a-77fd-5ca4-8695-3d6947b776bb")
 	(paper "A4")
 	(title_block
-		(title "Flapjack V3 power board: Battery")
+		(title "Flapjack V4 power board: Battery")
 		(rev "A")
 	)
 	(lib_symbols
@@ -2709,7 +2709,7 @@
 		)
 		(uuid "6cf5ed26-d081-5e27-b654-1c4a407f5a8d")
 	)
-	(text "INA226 range: +/-81.92 mV = +/-164 A at 0.5 mOhm. Pull-ups are on the sensor board."
+	(text "INA226 range: +/-81.92 mV = +/-164 A at 0.5 mOhm. Pull-ups are on the FC."
 		(exclude_from_sim no)
 		(at 125.83 24.13 0)
 		(effects

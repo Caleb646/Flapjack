@@ -5,7 +5,7 @@
 	(uuid "88b6aed0-daab-5616-becc-0c4d3e653152")
 	(paper "A4")
 	(title_block
-		(title "Flapjack V3 power board")
+		(title "Flapjack V4 power board")
 		(rev "A")
 	)
 	(lib_symbols)
@@ -44,7 +44,7 @@
 		)
 		(uuid "f2e9be81-f3b4-519e-9205-0cb1e058543c")
 	)
-	(text "Regulators: three TPS5430 5 V rails."
+	(text "Regulators: TPS5430 rails, 5 V FC and 6 V servo supplies."
 		(exclude_from_sim no)
 		(at 16.51 57.15 0)
 		(effects
@@ -77,7 +77,7 @@
 		)
 		(uuid "6d952275-fb4f-5ad7-a81f-ce4b17bc3123")
 	)
-	(text "Net names follow Design/V3/pinmap.md."
+	(text "Net names match the FC board; see Design/V4/power_plan.md."
 		(exclude_from_sim no)
 		(at 16.51 64.77 0)
 		(effects

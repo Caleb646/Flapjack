@@ -5,7 +5,7 @@
 	(uuid "927f0bb2-2447-556d-b26c-4efaf2516fe2")
 	(paper "A4")
 	(title_block
-		(title "Flapjack V3 power board: Stack")
+		(title "Flapjack V4 power board: Stack")
 		(rev "A")
 	)
 	(lib_symbols
@@ -2027,7 +2027,7 @@
 		)
 		(uuid "9a982416-57af-5686-844b-14aadbc0fa5d")
 	)
-	(text "PB1: sensor board connector"
+	(text "PB1: FC board connector"
 		(exclude_from_sim no)
 		(at 16.51 16.3 0)
 		(effects
@@ -2039,7 +2039,7 @@
 		)
 		(uuid "260e08b8-ed92-525c-8518-1538c744166a")
 	)
-	(text "Pin assignment is from pinmap.md. +3V3 comes from the MCU board and powers only the INA226."
+	(text "Pin assignment: Design/V4/power_plan.md. +3V3 comes from the FC board, only for the INA226."
 		(exclude_from_sim no)
 		(at 16.51 21.59 0)
 		(effects

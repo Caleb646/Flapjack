@@ -81,13 +81,12 @@ All three TPS5430 designs match SLVS632L. Nothing here blocked the build.
 - **P15. [✓] Feedback divider.** R3/R5/R7 are 3.3 kΩ (C26010, Basic) instead of 3.24 kΩ (Extended).
   The rails come out at 1.221 × (1 + 10/3.3) = 4.92 V, inside the servos' and the FC's input range.
   This saves an Extended-part fee.
-- **P16. [?] Stale V3 schematic notes.** Three notes are out of date:
-  - "Pull-ups are on the sensor board";
-  - "keep it outside the MCU board outline";
-  - "Net names follow Design/V3/pinmap.md".
-
-  The kicad MCP has no tool to edit schematic text, so fixing them needs a one-off edit (question at
-  the end).
+- **P16. [✓] Stale V3 schematic notes.** Fixed by a one-off text edit (approved 2026-12-16, since the
+  kicad MCP has no tool to edit schematic text), together with the notes R5 below lists:
+  - pull-ups now "on the FC"; the SRP7050TA note now says it sits inside the 11.8 mm stack gap;
+  - net names and the PB1 pin assignment now point at `Design/V4/power_plan.md`; "sensor board" and
+    "MCU board" read "FC board";
+  - every sheet's title block now says V4.
 
 ### Mechanics
 
@@ -331,9 +330,8 @@ Three agents (circuit, layout, fab + FC mate) re-reviewed the board after the 6 
   above TP3.
 - **R4. [✓] `power_plan.md`** updated for SMAJ6.5A, 2.55k / 6.01 V and 330 Ω.
 - **R5. [✓] 6 V numbers corrected** in the section above: 6.23 V worst case, 19.1 mA, 2S headroom.
-  The schematic notes I added still say 18.2 mA and "about 7.5 V"; they join P16's one-off text edit,
-  along with "three TPS5430 5 V rails" on the root sheet, the 4.99 V note on the regulators sheet and
-  the "270 ohm ... 5 V rail ... STM32H747" note on the outputs sheet.
+  The schematic notes now match: the 6 V rail notes, the 330 Ω / 270 Ω signal notes (H743, 19.1 mA),
+  the root sheet's regulator line and the electronics rail's 4.92 V formula (with P16's edit).
 - **R6. [?] Inductor rating vs current limit.** Folded into P12 above.
 - **R7. [✓] Accepted:** DNP C24–C26 still get paste (harmless blobs, nothing bridges); ESC1/ESC2 MP
   pads 0.7 mm from the top edge (order with JLC edge rails).
