@@ -278,7 +278,14 @@ Item numbers are stable. Tick items off rather than renumbering.
   | R14 | 4.0 mm away |
   | U102 | Label sits above C103 |
 
-- [ ] **15. C128's polarity mark is ambiguous.** It is the same three-sided bracket as the LED cathode marks, but on C128 it marks +. Add a "+".
+- [x] **15. C128's polarity mark is ambiguous.** *Fixed 2026-12-15.*
+  - Added a 1.0/0.15 mm "+" on F.SilkS at (145.48, 161.75), directly below pad 1 (+5V), outside the bracket.
+  - Moved the C128 label 1 mm right, to (149.6, 161.92), so the "+" doesn't read as part of "C128".
+  - The bracket is unchanged. It is the stock KiCad `CP_EIA-7343-20_Kemet-V` silk, closed on the + end.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors.
+
+  Original finding:
+  - It is the same three-sided bracket as the LED cathode marks, but on C128 it marks +. Add a "+".
 - [ ] **16. [✓] U108 /FAULT is not connected.**
   - A current limit on +5V_EXT browns out the GPS and RC receiver together, with no signal to firmware.
   - Optional fix: route /FAULT to a spare EXTI pin with a 10 kΩ pull-up.

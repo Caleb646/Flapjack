@@ -2491,7 +2491,7 @@
 		(descr "Tantalum Capacitor SMD Kemet-V (7343-20 Metric), IPC-7352 nominal, (Body size from: http://www.kemet.com/Lists/ProductCatalog/Attachments/253/KEM_TC101_STD.pdf)")
 		(tags "capacitor tantalum")
 		(property "Reference" "C128"
-			(at -0.02 3.323 0)
+			(at 1 3.323 0)
 			(layer "F.SilkS")
 			(uuid "96294d04-3fc7-4cda-a6d8-0bd6d631f390")
 			(effects
@@ -29271,6 +29271,17 @@
 		(at 143.9 100.2 0)
 		(layer "F.SilkS")
 		(uuid "8b4c7ef2-c533-4f25-ad4a-ed605b00ecf4")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "+"
+		(at 145.48 161.75 0)
+		(layer "F.SilkS")
+		(uuid "4102b766-d8f4-488b-991e-1ee5fcb0c897")
 		(effects
 			(font
 				(size 1 1)
