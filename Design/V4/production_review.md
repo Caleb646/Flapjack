@@ -306,7 +306,29 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## C. Order-form actions (no board change)
 
-- [ ] **17. Correct 8 rotations in JLCPCB's placement preview.**
+- [x] **17. Correct 8 rotations in JLCPCB's placement preview.** *Fixed 2026-12-15.*
+  - Checked every BOM part (44 LCSC numbers, 121 placements) against the EasyEDA footprint JLCPCB places it with. JLCPCB's public part data gives that footprint's pads. Pads were matched by number, and by cathode / + for the LEDs and C128.
+  - The corrections now live in the CPL rather than in the order form. `fc_brd/make_jlc.py` (new, the production generator from item 66, previously only a scratch script) applies them per LCSC number:
+
+    | Ref | LCSC | KiCad | CPL now | Notes |
+    |---|---|---:|---:|---|
+    | U1 | C89597 | 0 | 270 | |
+    | U3 | C97521 | 0 | 270 | |
+    | U103 | C2683055 | 0 | 270 | |
+    | U104 | C3235557 | 0 | 270 | |
+    | U105 | C7519 | −90 | 180 | |
+    | U108 | C55266 | 0 | 180 | |
+    | J5 | C5307809 | 90 | 0 | |
+    | C128 | C212713 | 0 | 180 | JLCPCB's polarity bar is on its pad 1; ours is + on pad 1 |
+    | J4 | C5184243 | 90 | 90 | **New:** Mid X moves −1.302 mm. The MC-311D footprint's origin sits 1.302 mm from the GCT footprint's, so the connector would have been placed 1.3 mm off |
+
+  - All eight review angles were right. J4's offset was not in the review.
+  - Placed per the new CPL, every one of the 121 parts lands its pads on ours within 0.29 mm. The largest residuals, C128 and U108, are pad-length differences that are symmetric about the centre.
+  - D1–D6 need no change. D3 and D6 (C2286, C2290) number the cathode as pad 2, but their CPL angles already put cathode on cathode; see item 18.
+  - Still confirm U1, U105, J4 and C128 in the preview. The table assumes JLCPCB counts rotation counter-clockwise, as KiCad does. A wrong sense would show U1's pin 1 in the opposite corner.
+  - The production files in `fc_brd/jlcpcb/` were not regenerated; that is item 66. Use `make_jlc.py`; its docstring has the commands.
+
+  Original finding:
 
   | Ref | Package | CPL now | Expected |
   |---|---|---:|---:|
