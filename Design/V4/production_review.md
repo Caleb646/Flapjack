@@ -286,7 +286,20 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - It is the same three-sided bracket as the LED cathode marks, but on C128 it marks +. Add a "+".
-- [ ] **16. [✓] U108 /FAULT is not connected.**
+- [x] **16. [✓] U108 /FAULT is not connected.** *Fixed 2026-12-15.*
+  - U108 pin 4 now drives `EXT_FAULT` to `PH15` (EXTI15, a free line), with a 10 kΩ pull-up R143 to +3V3 (C25744, the board's existing 10k). The external pull-up keeps the pin defined without relying on firmware setting `GPIO_PULLUP`. The pin map row is in `plan.md`.
+  - Schematic: the no-connect flags on U108 pin 4 and U1 `PH15` were removed with a one-off file edit, approved because the MCP cannot delete no-connects; the diff was exactly those two blocks. R143 sits beside U108 on the IO sheet, and a global label joins it to `PH15` on the MCU Ports E-I sheet.
+  - Board:
+    - Pad 4 was boxed in by the EXT_ILIM loop, so the lower half of the under-body GND track from U108 to C130 was removed. C130 GND keeps its own via at (150.25, 112.2), and U108 pin 2 keeps its via at (146.41, 109.0).
+    - `/FAULT` leaves through a via under U108 at (148.5, 110.45), runs on B.Cu between the +5V and TX vias, and returns to F.Cu at (146.0, 114.3).
+    - R143 sits at (144.2, 114.6) with its own +3V3 via. The trace runs to `PH15` under R143 at y 115.25.
+  - That trace takes the room C13's GND pad needed for its top thermal spoke, so C13 pad 2 is now a solid zone connection, as Y1 and PB1 already were. This was set with a one-off pcbnew python script, approved because the MCP has no zone-connection tool; the diff is that one line.
+  - C13's label moved below C13, because R143 now sits where it was.
+  - DRC shows only the 3 baseline library issues, 0 unconnected items and 0 parity errors. ERC is at its baseline.
+  - Firmware has no V4 target yet. When one is written, `PH15` needs a falling-edge EXTI, or a poll, to report a +5V_EXT current limit.
+  - U2 PG and U104 ST are still not read, as accepted below.
+
+  Original finding:
   - A current limit on +5V_EXT browns out the GPS and RC receiver together, with no signal to firmware.
   - Optional fix: route /FAULT to a spare EXTI pin with a 10 kΩ pull-up.
   - U2 PG and U104 ST are not read by the MCU either. That is acceptable.

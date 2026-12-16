@@ -3410,10 +3410,6 @@
 		(uuid "87cfd9ef-2b46-5027-b67d-5a3e5f451a9f")
 	)
 	(no_connect
-		(at 81.28 107.95)
-		(uuid "919bbd75-c832-53b1-b0eb-89438356dc3e")
-	)
-	(no_connect
 		(at 81.28 62.23)
 		(uuid "a409776c-c1d1-4027-b260-086bafec6192")
 	)
@@ -4852,5 +4848,15 @@
 				)
 			)
 		)
+	)
+	(global_label "EXT_FAULT"
+		(at 81.28 107.94999999999999 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ecabe8ea-3be9-4592-8107-7df4dd1f953e")
 	)
 )

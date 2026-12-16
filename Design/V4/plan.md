@@ -60,7 +60,7 @@ new pin map, BGA fan-out and X-ray, so it is not worth it at this volume.
 
 ## Pin changes from V3
 
-Only the magnetometer, the debug path and the servo outputs change. Every other active pin is as in the V3 pin map.
+Only the magnetometer, the debug path, the servo outputs and the external 5 V fault flag change. Every other active pin is as in the V3 pin map.
 
 | Net | MCU pin | V3 | V4 |
 |---|---|---|---|
@@ -74,6 +74,7 @@ Only the magnetometer, the debug path and the servo outputs change. Every other 
 | `PWM_SP1` → `SERVO5` | `PA2` (TIM5_CH3) | Spare PWM, PB1 pin 16 | Servo output on the same pin |
 | `PWM_SP2` → `SERVO6` | `PA3` (TIM5_CH4) | Spare PWM, PB1 pin 18 | Servo output on the same pin. The 10 kΩ pull-up stays for the bootloader |
 | `SERVO7` / `SERVO8` | `PB0` / `PB1` (TIM3_CH3 / TIM3_CH4, AF2) | Spare | PB1 pins 22 / 24 through 680 Ω R141 / R142 |
+| `EXT_FAULT` | `PH15` (EXTI15) | Unused | U108 TPS2553 `/FAULT`, open drain, active low, with a 10 kΩ pull-up R143 to +3V3. Goes low while the +5V_EXT current limit or thermal shutdown is active |
 
 **Servo outputs.** The FC board drives eight servo signals, so more servos only need a new power
 board. The V3 power board brings out S1 to S4; `SERVO5` and `SERVO6` end at its test pads TP1 and TP2,

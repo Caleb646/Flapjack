@@ -2132,10 +2132,6 @@
 		)
 		(uuid "fda70000-fce2-5c96-b956-4723cc95b8fe")
 	)
-	(no_connect
-		(at 147.32 39.37)
-		(uuid "3e03654c-1cfa-59fa-91f1-f6b500ba94ca")
-	)
 	(wire
 		(pts
 			(xy 91.44 40.64) (xy 88.9 40.64)
@@ -7695,5 +7691,200 @@
 				)
 			)
 		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 162.56 35.56 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "e1633e1b-7633-41cc-952d-66e7c7991a95")
+		(property "Reference" "R143"
+			(at 166.37 34.29 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 166.37 36.83 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+			(at 160.782 35.56 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 162.56 35.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 162.56 35.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+    (property "LCSC" "C25744" (at 162.56 35.56 0)
+      (effects (font (size 1.27 1.27)) (hide yes))
+    )
+		(pin "1"
+			(uuid "e4aa41ac-95cd-4445-a8b5-f12e68ee27bf")
+		)
+		(pin "2"
+			(uuid "43286cba-e553-4f40-8f02-59e635331bb0")
+		)
+		(instances
+			(project "fc_brd"
+				(path "/80396d2b-30c6-46e4-a830-369e84a21a7d/39b1393e-b946-4901-ba79-c4f82ee88280"
+					(reference "R143")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+3V3")
+		(at 162.56 31.75 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "e400beb5-1d8a-4c73-be2d-6d206f4f4ac2")
+		(property "Reference" "#PWR0143"
+			(at 162.56 27.94 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3V3"
+			(at 162.56 27.94 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 162.56 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 162.56 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+3V3\""
+			(at 162.56 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "684281bf-a5cc-4a11-a0ce-b2334eee6d1f")
+		)
+		(instances
+			(project "fc_brd"
+				(path "/80396d2b-30c6-46e4-a830-369e84a21a7d/39b1393e-b946-4901-ba79-c4f82ee88280"
+					(reference "#PWR0143")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 147.32 39.37) (xy 162.56 39.370000000000005)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0738db38-fe72-4c5a-a679-a35784dabdb7")
+	)
+	(wire
+		(pts
+			(xy 162.56 39.37) (xy 168.91 39.37)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f95e9d4f-3b24-4681-b746-68132a2638d9")
+	)
+	(junction
+		(at 162.56 39.37)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "b6998e73-62d5-434a-8c84-196104ac222d")
+	)
+	(global_label "EXT_FAULT"
+		(at 168.91 39.37 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "e7f9e5dd-f005-49c8-bd59-c34d06a0842c")
 	)
 )
