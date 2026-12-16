@@ -376,7 +376,7 @@ Item numbers are stable. Tick items off rather than renumbering.
   - Rails on all four edges would need a cut-out around J4, which means a customer-made panel. That is not worth it for 5 boards.
   - **Order form:**
     - Edge Rails/Fiducials: **Added by JLCPCB**.
-    - Assembly remark: *"Please add the two 5 mm edge rails on the top and bottom edges (the 70 mm edges parallel to X in the Gerber). Do not add a rail on the right edge: the USB-C connector J4 overhangs it by about 1 mm."*
+    - Assembly remark: *"Please add the two 5 mm edge rails on the top and bottom edges (the 70 mm edges parallel to X in the Gerber). Attach them with a routed gap and mouse bites, not V-cut: copper comes within 0.25 mm of those edges. Do not add a rail on the right edge: the USB-C connector J4 overhangs it by about 1 mm."* (Mouse-bite wording added by item 27.)
   - Risk accepted: SW2, SW3, D1–D3 (left) and C28 (right) stay within 2.5 mm of edges with no rail. Those are the edges that lead and trail along the conveyor, not the clamped ones. If JLCPCB's DFM review objects, answer it there; moving edge parts is a board change outside this item.
   - Leave "Depanel boards & edge rail before delivery" off. The rails snap off by hand.
   - The rail fee for 4-layer boards is not shown without our Gerber; item 70 tracks `plan.md`'s cost note.
@@ -485,7 +485,28 @@ Item numbers are stable. Tick items off rather than renumbering.
   Original finding:
   - The CLI export used `--subtract-soldermask`, so the current Gerbers are right.
   - A re-plot from the GUI would drop the subtraction.
-- [ ] **27. Pour-to-edge clearance is 0.25 mm** on all layers, against JLCPCB's 0.2 mm minimum: a thin margin.
+- [x] **27. Pour-to-edge clearance is 0.25 mm** on all layers, against JLCPCB's 0.2 mm minimum: a thin margin. *Resolved 2026-12-15: order-form remark, no board change.*
+  - JLCPCB's PCB capabilities page, Outline section, gives different minimums for copper to the board edge:
+
+    | Edge type | Minimum |
+    |---|---|
+    | Routed | 0.2 mm |
+    | Mouse-bite panel | 0.2 mm |
+    | V-cut | 0.4 mm (edge position ±0.4 mm) |
+
+  - The left and right edges stay routed, so 0.25 mm meets the rule there.
+  - The top and bottom edges get JLCPCB's rails (item 19). Its docs don't say whether those rails are V-cut or mouse-bitten. A trial with a 0.5 mm edge rule found copper under 0.4 mm on both edges:
+    - GND and +3V3 pours at 0.25 mm, on all 4 layers;
+    - J1's two GND mounting pads, 0.35 mm from the top edge;
+    - about 16 GND track segments by D4–D6, 0.33–0.47 mm from the bottom edge.
+  - Decision: keep the board and ask for mouse bites. Item 19's assembly remark now asks for the rails to be attached with a routed gap and mouse bites, not V-cut.
+  - If JLCPCB's DFM review insists on V-cut, make the board V-cut safe:
+    - raise `min_copper_edge_clearance` to 0.5 mm and refill;
+    - re-route the bottom-edge GND tracks by D4–D6;
+    - move J1 about 0.15 mm inward.
+
+  Original finding:
+  - Pour-to-edge clearance is 0.25 mm on all layers, against JLCPCB's 0.2 mm minimum: a thin margin.
 - [ ] **28. Copper clearance drops to 0.1016 mm in places.**
   - 269 spots are under 0.127 mm. All are above JLCPCB's 0.09 mm.
   - The tightest are SERVO1/SERVO5 and DBG_TX/DBG_RX on B.Cu, and IMU_INT near U101.
