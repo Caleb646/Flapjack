@@ -567,7 +567,17 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The 0.225 mm gap at U2's pins 2–3 is unchanged and set by the package's 0.5 mm pitch.
   - DRC with zone refill and schematic parity matches the baseline.
   - The saved zone fills are stale, here and since earlier MCP edits, so item 66 must refill them.
-- [ ] **32. The BMI323 is about 8.4 mm from PB1's body,** so plugging the boards together flexes the board near the IMU.
+- [x] **32. The BMI323 is about 8.4 mm from PB1's body,** so plugging the boards together flexes the board near the IMU. *Accepted 2026-12-15: assembly procedure, no board change.*
+  - The gap is courtyard to courtyard: U101 ends at y = 146.6 and PB1 starts at 155.0. The centres are 13 mm apart.
+  - The placement is deliberate. `plan.md` (Placement, Sensors) moved U101 to (21, 45), below the STM32's IMU SPI pins, because the stack-centre spot (26, 27) is under the STM32.
+  - PB1 sits on the H3–H4 row, 0.8 mm off the screw line. Force applied over PB1 therefore goes almost straight into the standoffs. Flex at the IMU comes from pressing elsewhere, or from screws pulling the board against a connector that is not fully seated.
+  - Moving U101 would mean re-placing and re-routing the STM32 side, so the risk is handled in assembly:
+    1. Seat PB1 first, with the H1–H4 screws loose. Press only over PB1, between H3 and H4, with the power board supported underneath. Never press at the board centre.
+    2. Check that both boards sit flat on all four standoffs, then tighten the screws evenly. A gap at a standoff means the connector is not seated: reseat it rather than letting the screws pull the board down.
+    3. Calibrate the IMU bias only after the stack is screwed together, so any residual stress is in the calibration.
+
+  Original finding:
+  - The BMI323 is about 8.4 mm from PB1's body, so plugging the boards together flexes the board near the IMU.
 - [ ] **33. H1 is 11.7 mm from the IST8310.** Use non-ferrous screws and standoffs.
 - [ ] **34. The BMP581 vent is uncovered.** Add foam against prop wash.
 - [ ] **35. The IST8310 pin-1 dot at (104.35, 102.35) is only about 0.25 mm.**
