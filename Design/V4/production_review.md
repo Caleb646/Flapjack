@@ -528,7 +528,14 @@ Item numbers are stable. Tick items off rather than renumbering.
   Original finding:
   - 269 spots are under 0.127 mm. All are above JLCPCB's 0.09 mm.
   - The tightest are SERVO1/SERVO5 and DBG_TX/DBG_RX on B.Cu, and IMU_INT near U101.
-- [ ] **29. The narrowest track is 0.112 mm** (90 segments), above JLCPCB's 0.09 mm.
+- [x] **29. The narrowest track is 0.112 mm** (90 segments), above JLCPCB's 0.09 mm. *Checked 2026-12-15: no change.*
+  - The current count is 86 segments at 0.112 mm, 51 mm in total. Separately, one 0.3 mm VDDA neck-down is 0.125 mm wide. Everything else is 0.15 mm or wider.
+  - Most of the 86 are neck-downs into fine-pitch pads: U1 31, U3 9, PB1 6, U102 5, J4 4, and a few each at U101, U103, U104 and U108. The longest run is 5.6 mm.
+  - All are signal or sense nets carrying milliamps, such as SPI, I2C, SWD, CC1/CC2, `USB_VBUS` sense and HSE. None carries supply current.
+  - JLCPCB's multilayer minimum is 0.09 mm, with ±20 % width tolerance. A 0.112 mm track finishes at 0.090–0.134 mm, so it stays at or above the minimum even at the low end.
+
+  Original finding:
+  - The narrowest track is 0.112 mm (90 segments), above JLCPCB's 0.09 mm.
 - [ ] **30. Vias and traces run under the sensors.** Bosch and ST advise against this. The vias are tented, so there is no solder risk.
   - **BMI323:** the IMU_SCK via at (121.00, 144.67), and SERVO7, SERVO8, IMU_CS and IMU_SCK traces on B.Cu.
   - **BMP581:** the BARO_SCK via at (103.75, 125.73).
