@@ -99,7 +99,13 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The schematic title block still has no revision. Gerbers don't read it.
 
   Original finding — the title-block revision was empty, so the Gerber job file said "rev?".
-- [ ] **7. U101 has a second, misleading mark.**
+- [x] **7. U101 has a second, misleading mark.** *Fixed 2026-12-15.*
+  - Removed the filled silk block from `Design/Lib/BMI323_BOS.kicad_mod` using KiCad python `FootprintLoad`/`FootprintSave`, then updated U101 from the library in pcbnew.
+  - That update stripped U101's MPN, Manufacturer and LCSC fields. An MCP schematic-to-board sync restored them.
+  - U101 now has only the `*` at pin 1. DRC: 0 unconnected, 0 parity.
+  - V1, V2 and the V3 sensor board keep their own embedded copies of the footprint, so they are unchanged.
+
+  Original finding:
   - The BMI323_BOS footprint has a filled silk block at about (122.65–122.91, 144.56–144.94), opposite pin 1, that reads as another pin-1 mark.
   - The correct `*` is at (118.97, 144.0).
   - Fix: remove the block from the footprint.

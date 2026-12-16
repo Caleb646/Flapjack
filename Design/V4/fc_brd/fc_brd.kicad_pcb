@@ -9334,11 +9334,10 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "7eb4bc52-720d-411a-a5df-4fd8ba8462c6")
+			(uuid "5a65440b-1214-490c-b58d-9a401a38ea66")
 			(effects
 				(font
 					(size 1.27 1.27)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -9346,11 +9345,10 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "8b4a17a9-94a8-4bee-8cf6-6cbb57aa5ba6")
+			(uuid "df44fcef-618a-4387-ab05-41587f069bf4")
 			(effects
 				(font
 					(size 1.27 1.27)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -9358,11 +9356,10 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "88974a01-66b8-4b1c-b320-efadc5c87a01")
+			(uuid "a1aa87e9-91ce-4817-aa81-59a54431c769")
 			(effects
 				(font
 					(size 1.27 1.27)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -9450,18 +9447,6 @@
 			)
 			(layer "F.SilkS")
 			(uuid "833b8a2a-d323-40bc-829e-53d791ec6f29")
-		)
-		(fp_poly
-			(pts
-				(xy 1.905 -0.4405) (xy 1.905 -0.059499) (xy 1.651 -0.059499) (xy 1.651 -0.4405)
-			)
-			(stroke
-				(width 0)
-				(type solid)
-			)
-			(fill yes)
-			(layer "F.SilkS")
-			(uuid "e03bed19-fce5-45e7-85da-781132bbf1cf")
 		)
 		(fp_line
 			(start -1.7526 -1.4478)
