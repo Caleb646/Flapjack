@@ -80,8 +80,8 @@ Only the magnetometer, the debug path, the servo outputs and the external 5 V fa
 | `EXT_FAULT` | `PH15` (EXTI15) | Unused | U108 TPS2553 `/FAULT`, open drain, active low, with a 10 kΩ pull-up R143 to +3V3. Goes low while the +5V_EXT current limit or thermal shutdown is active |
 
 **Servo outputs.** The FC board drives eight servo signals, so more servos only need a new power
-board. The V3 power board brings out S1 to S4; `SERVO5` and `SERVO6` end at its test pads TP1 and TP2,
-and PB1 pins 22 and 24 are GND on it. R141 and R142 limit a driven `SERVO7` or `SERVO8` to 5 mA into
+board. The V3 power board brings out S1 to S4; `SERVO5` and `SERVO6` end at its test pads TP1 and TP2
+(the power board's, not this board's TP1/TP2), and PB1 pins 22 and 24 are GND on it. R141 and R142 limit a driven `SERVO7` or `SERVO8` to 5 mA into
 that GND. A power board for eight servos needs headers for `SERVO5` to `SERVO8`, pins 22 and 24 off
 GND, and servo rail current for eight servos (V3 has two 3 A rails of two servos each).
 
@@ -214,9 +214,10 @@ target for V4 and do not build V3 first.
   BMP581 driver, INA226 driver, status LEDs, `USB33DEN`, 400 MHz clock tree.
 - **V4 target checklist** (from `production_review.md` items 46–65):
   - Build: `STM32H743xx` in `mcu.cmake` with H743 startup and system files; replace the C1/C2 reset
-    flags; guard the `RCC_FLAG_D2CKRDY` wait in `platform.c`, which times out on single-core silicon.
-  - Clocks: 25 MHz HSE /5 ×160 /2 = 400 MHz; 48 MHz for USB (HSI48 + CRS, or PLL3Q); a USART6 kernel
-    clock that makes 3 Mbaud exact. 100 MHz is +1 % off.
+    flags; guard the first `RCC_FLAG_D2CKRDY` wait in `platform.c` (lines 37–41), which may hang on single-core
+    silicon.
+  - Clocks: 25 MHz HSE /5 ×160 /2 = 400 MHz; 48 MHz for USB (HSI48 + CRS, or PLL3Q); USART1 and USART6
+    kernel clocks that make 3 Mbaud exact. 100 MHz is +1 % off.
   - Linker: app at 0x08020000 behind the boot stage, not 0x08000000 with 1 MB.
   - Debug: the WFI idle hook drops SWD unless `DBGMCU` keeps debug alive in sleep.
   - Write the target fresh, not as a copy of `flapjack_v1`. The MMC5983 driver drives `PF4`, which
@@ -225,14 +226,25 @@ target for V4 and do not build V3 first.
   - I2C driver with a per-bus lock (IST8310 and INA226 share I2C2). The IST8310 needs a single-measurement
     trigger, because the mag task waits on `PF3`.
   - Servo driver: lift the 2-servo limit in `target.h` and the timer-handle array in `pwm.c`. Servos share
-    frame rates per timer: S1, S3, S5 and S6 on TIM5; S2 and S4 on TIM8.
-  - UART: add USART6 with RTS/CTS, DMA receive.
+    frame rates per timer: S1, S3, S5 and S6 on TIM5; S2 and S4 on TIM8; S7 and S8 on TIM3. `pwm.c`
+    fixes every timer at 20 ms, so per-group rates need new code.
+  - DShot stays bit-banged: TIM12 (`PH6`/`PH9`) has no DMA request, so timer-DMA DShot can't run on
+    these pins.
+  - UART: add USART6 with RTS/CTS and DMA receive. The debug USART1 also needs DMA receive at 3 Mbaud.
+  - `EXT_FAULT` (`PH15`): no internal pull (R143 is the pull-up). It is a level, low for as long as
+    +5V_EXT is overloaded, so trigger on both edges or poll it. The TPS2553 holds it off for about
+    7.5 ms, so brief current-limit spikes never show. Report it as a +5V_EXT (GPS and receiver)
+    overload.
+  - The ROM bootloader's Go command requires the image's initial stack pointer to be below RAM end
+    − 16 bytes (AN2606, every H74x version). `cm7_flash.ld` puts `_estack` exactly at the end of
+    RAM_D1, so lower it before starting any image through USB DFU.
   - USB: PCD HAL, `USB33DEN`, CDC class; turn off hardware VBUS sensing and read `PA9` as a GPIO, because
     the divider's 3.0 V may sit below OTG's session-valid threshold.
   - Drivers still to write: W25Q128 NOR, BMP581, INA226, status LEDs, boot stage, watchdog.
   - Set unused MCU pins (about 80) to analog mode.
-  - Leave the PB1 servo and motor pins as inputs until the INA226 answers with a battery voltage. Under
-    USB-only power they would otherwise drive into the unpowered power board.
+  - Under USB-only power, don't drive the PB1 servo and motor pins high until the INA226 answers with a
+    battery voltage; only S7 and S8 have series resistors. Today `DShotBB_Init`, the ESC configuration
+    pass in `main.c` and servo PWM start all drive these pins at init, so they move behind that check.
   - Re-measure `IMU_ALIGN` and `MAG_ALIGN` on the first board.
 
 ## Decisions

@@ -5868,7 +5868,7 @@
 				)
 			)
 		)
-		(property "Spec" "X7R 10V"
+		(property "Spec" "X5R 25V"
 			(at 44.45 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -6086,7 +6086,7 @@
 				)
 			)
 		)
-		(property "Spec" "X7R 10V"
+		(property "Spec" "X5R 25V"
 			(at 76.2 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -7684,7 +7684,7 @@
 				)
 			)
 		)
-		(property "Spec" "X7R 10V, ESR < 100 mohm"
+		(property "Spec" "X5R 16V, ESR < 100 mohm"
 			(at 261.62 38.1 0)
 			(hide yes)
 			(show_name no)
@@ -8271,7 +8271,7 @@
 				)
 			)
 		)
-		(property "Spec" "X7R 10V, ESR < 100 mohm"
+		(property "Spec" "X5R 16V, ESR < 100 mohm"
 			(at 278.13 38.1 0)
 			(hide yes)
 			(show_name no)
@@ -8714,7 +8714,7 @@
 				)
 			)
 		)
-		(property "Spec" "X7R 10V"
+		(property "Spec" "X5R 16V"
 			(at 185.42 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -13235,7 +13235,7 @@
 				)
 			)
 		)
-		(property "Spec" "X7R 10V"
+		(property "Spec" "X5R 25V"
 			(at 132.08 106.68 0)
 			(hide yes)
 			(show_name no)

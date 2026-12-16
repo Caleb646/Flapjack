@@ -639,7 +639,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
     | LED | Drive | Resistor | Current |
     |---|---|---|---|
-    | D1 green (CM7) | GPIO 3.3 V | R134 680 Ω | ~0.6 mA |
+    | D1 green (CM7) | GPIO 3.3 V | R134 680 Ω | ~0.7 mA |
     | D2 blue (CM4) | GPIO 3.3 V | R135 680 Ω | ~0.7 mA |
     | D3 red (fault) | GPIO 3.3 V | R136 2.2 kΩ | ~0.6 mA |
     | D4 yellow (+3V3) | +3V3 | R137 2.2 kΩ | ~0.6 mA |
@@ -689,8 +689,8 @@ Item numbers are stable. Tick items off rather than renumbering.
   Original finding:
   - A plain PC port may current-limit, so use a 1.5 A USB-C supply on the bench.
 - [x] **46. [✓] Under USB-only power, the board drives lines into the unpowered power board.** *Accepted 2026-12-15: firmware rule, no board change.*
-  - The injected current is limited by the 2.2 kΩ pull-ups and the 680 Ω servo resistors, to milliamps at most. That cannot damage the power board's parts, but it can partly power its INA226.
-  - **Firmware rule (added to `plan.md`, Firmware changes):** leave the PB1 servo and motor pins as inputs until the power board is known to be up, meaning the INA226 on I2C2 answers with a plausible battery voltage. The TPS2116's ST output (`MUX_ST`) only reaches pull-up R119, not the MCU, so it can't be used for this. The I2C pull-ups still feed the INA226, but that is limited to about 1 mA.
+  - Only SERVO7 and SERVO8 have series resistors (R141/R142, 680 Ω). SERVO1–6 and MOTOR1/2 go straight to PB1, so a pin driven high into an unpowered servo or ESC input is limited only by the GPIO's drive, tens of milliamps, and can back-power the ESC's MCU. The 2.2 kΩ I2C pull-ups can partly power the INA226 too. Pins held low inject nothing. *(Corrected 2026-12-15 by the re-review: the first version said the 680 Ω resistors limited every servo line.)*
+  - **Firmware rule (added to `plan.md`, Firmware changes):** don't drive the PB1 servo and motor pins high until the power board is known to be up, meaning the INA226 on I2C2 answers with a plausible battery voltage. The TPS2116's ST output (`MUX_ST`) only reaches pull-up R119, not the MCU, so it can't be used for this. The I2C pull-ups still feed the INA226, but that is limited to about 1 mA. Today `DShotBB_Init` (`dshot.c:56-68`), the ESC configuration pass (`main.c:224-228`) and servo PWM start (`pwm.c:142-147`) all drive these pins at init, so V4 has to move them behind the INA226 check.
   - On the bench, USB-only runs without the power board attached avoid this completely.
 
   Original finding:
@@ -703,10 +703,11 @@ Item numbers are stable. Tick items off rather than renumbering.
   Original finding:
   - including +5V_EXT at up to 1.17 A.
 - [x] **48. ROM bootloader V9.0 needs an extra reset after power-on.** *Checked 2026-12-15: no board change; check on the first board.*
-  - Confirmed in AN2606 Rev 71, Table 146 (STM32H74x/75x bootloader versions). Only V9.0 (0x90) lists "additional reset needed after power off/on", with "a pull up on PA11" as the workaround. V9.1 and V9.2 don't. ST's current production version is V9.2.
+  - Confirmed in AN2606 Rev 71, Table 146 (STM32H74x/75x bootloader versions). Only V9.0 (0x90) lists "additional reset needed after power off/on", with "a pull up on PA11" as the workaround. V9.1 and V9.2 don't. AN2606 doesn't say which version ships on current parts. V9.0 also locks `PWR_CR3` until power-off (fixed in V9.1); `plan.md` Hazards covers that.
   - ST gives no resistor value. A 1.5 kΩ-class pull-up on D− would signal low speed. A weak one, 100 kΩ or more against the host's 15 kΩ pull-down, would not. That makes a fix possible on a V5 if V9.0 parts ever turn up.
   - Separately, V9.1 only, when USART1 is used: the bootloader also drives PB14's data out of PA9. On our board PA9 is the VBUS-sense divider's midpoint, so that is harmless.
   - **First board:** read the bootloader version with STM32CubeProgrammer, which reports it on connecting over USB DFU or UART. On V9.0, power-cycle and then reset once more before DFU.
+  - Every bootloader version also requires the started image's initial stack pointer to be below RAM end − 16 bytes for its Go command. `cm7_flash.ld` puts `_estack` exactly at the end of RAM_D1, so lower it before starting an image through USB DFU (added to `plan.md`'s V4 target checklist).
 
   Original finding:
   - ST's workaround, a pull-up on PA11, cannot be used here: a pull-up on D− tells the USB host this is a low-speed device.
@@ -715,11 +716,14 @@ Item numbers are stable. Tick items off rather than renumbering.
   - Confirmed and wider than stated. AN2606 Rev 71, Table 145, configures USART2 at start-up: PA3 (SERVO6) as RX with a pull-up, and PA2 (SERVO5) as TX. PA3 also has its own 10 kΩ pull-up (kept for the bootloader, `plan.md`), so it is high either way.
   - S5 and S6 only reach the power board's spare header path. `plan.md` already says to leave them off with the V3 power board.
   - **Bench rule:** with servos fitted to S5 or S6, remove the servo or the servo power before entering DFU.
+  - PA2 idles high as push-pull TX only on V9.0; from V9.1 it stays an input until USART2 is detected. PA3 is RX with a pull-up on every version.
+  - The bench rule can't be followed during unattended USB flashing. That's fine with the V3 power board, which has no S5/S6 headers, but a power board for eight servos will need a fix (for example, servo power switched by firmware).
 
   Original finding:
   - so a servo on it may twitch or drive to its end stop during DFU.
 - [x] **50. Servos share timers, so they share frame rates.** *Accepted 2026-12-15: firmware constraint, recorded in `plan.md`.*
   - S1, S3, S5 and S6 share TIM5, and S2 and S4 share TIM8, so each group has one frame rate. ESCs and servos sit on different timers. Set each group to its slowest device's rate, for example 50 Hz analog servos with 333 Hz digital ones.
+  - S7 and S8 share TIM3. `pwm.c` gives each timer one prescaler and a fixed 20 ms period, so per-group rates need new code (in `plan.md`'s checklist).
 
   Original finding:
   - S1 shares TIM5 with S3, S5 and S6; S2 and S4 share TIM8.
