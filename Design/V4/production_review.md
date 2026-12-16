@@ -427,7 +427,20 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The USB pair works out to about 90–97 Ω differential on the coupled section.
   - USB full speed (12 Mbit/s) is insensitive to this at 25 mm.
   - Keeping the JLC04161H-7628 stackup does no harm.
-- [ ] **22. Confirm hand-soldering of the parts left out of JLCPCB's files.** J1, J2, J3, PB1 and H1–H4 are not in the BOM or CPL.
+- [x] **22. Confirm hand-soldering of the parts left out of JLCPCB's files.** *Confirmed 2026-12-15: hand-soldered, as `plan.md` says.*
+  - All four are excluded from the position file, so `make_jlc.py` leaves them out of the BOM and CPL. Per assembled board, buy and fit:
+
+    | Ref | Part | Side | Notes |
+    |---|---|---|---|
+    | J1, J3 | JST SM06B-GHS-TB (GPS, TELEM) | top | SMD, 1.25 mm pitch, plus 2 mounting pads |
+    | J2 | JST SM04B-GHS-TB (RC) | top | SMD, 1.25 mm pitch, plus 2 mounting pads |
+    | PB1 | Samtec SFM-115-02-L-D-A | bottom | Only underside part; JLCPCB placing it would make this a double-sided assembly |
+
+  - H1–H4 are bare M3 holes and need no part.
+  - JLCPCB stocks both JST headers: SM06B-GHS-TB as C133065 (34,700 in stock, $0.26) and SM04B-GHS-TB as C189895 (36,265, $0.30). Both are Extended. Letting JLCPCB place J1–J3 would cost about $5 more per order. Declined: they stay hand-soldered.
+
+  Original finding:
+  - J1, J2, J3, PB1 and H1–H4 are not in the BOM or CPL.
 - [ ] **23. Decide whether J5 is fitted.** Exclude it on the JLCPCB order, or clear its "DNP" mark in the NextPCB BOM.
 - [ ] **24. The BOM has 44 part types, against the plan's estimate of about 37.**
   - The plan's cost table ($257) is out of date: the quotes were $270 (JLCPCB) and $273 (NextPCB).
