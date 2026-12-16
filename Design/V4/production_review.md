@@ -817,7 +817,23 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## G. Process and files
 
-- [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date. Generate the JLCPCB BOM and CPL with `fc_brd/make_jlc.py` (item 17), and clear J5's `DNP` in the NextPCB BOM (item 23). The zone fills saved in the board are stale after the MCP edits, so export the Gerbers with `--check-zones` (it refills), or refill and save first (item 31).
+- [x] **66. Regenerate the production files after any board change.** *Regenerated 2026-12-15 from commit 42a297c; redo after any later board change.*
+  - **JLCPCB** (`fc_brd/jlcpcb/`):
+    - Gerbers from `kicad-cli pcb export gerbers --no-x2 --subtract-soldermask --check-zones`. `--check-zones` refills the stale pours.
+    - Layers: F/In1/In2/B.Cu, F.Paste, F/B.Silkscreen, F/B.Mask, Edge.Cuts. `B.Paste` is left out (item 42).
+    - Drill as Excellon, mm, PTH and NPTH files separate.
+    - `fc_brd_gerbers.zip` holds 12 files.
+    - BOM and CPL from `make_jlc.py`: 44 lines, 121 parts.
+  - **NextPCB** (`fc_brd/nextpcb/`):
+    - The BOM was rebuilt from the JLCPCB BOM, keeping the earlier manufacturer data.
+    - J5's `DNP` is cleared (item 23).
+    - J4 corrected: the old file still had the superseded USB4105-GF-A (C3020560), now USB4105-GF-A-120 (C5184243).
+    - R143 is on the 10k line.
+    - The centroid (CSV and XLSX) uses KiCad's own rotations, without JLCPCB's library corrections, and matches the BOM's 121 parts.
+  - All six files are copied to `~/Downloads`, replacing the 2026-12-15 morning versions.
+
+  Original finding:
+  - The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date. Generate the JLCPCB BOM and CPL with `fc_brd/make_jlc.py` (item 17), and clear J5's `DNP` in the NextPCB BOM (item 23). The zone fills saved in the board are stale after the MCP edits, so export the Gerbers with `--check-zones` (it refills), or refill and save first (item 31).
 - [x] **67. Some outputs are uncommitted.** *Resolved 2026-12-15: kept untracked on purpose.*
   - `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` are generated outputs. They are rebuilt from the committed board by item 66's commands, so they stay out of git, like the Gerbers in `Build/`. The copies in `~/Downloads` are what gets uploaded.
   - `fc_brd_2d_view.png` was a scratch render and is deleted.
