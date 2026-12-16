@@ -851,10 +851,42 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - The placement preview settles both.
-- [ ] **73. The BMP581 on the BMP390 footprint.** `Design/V3/jlcpcb_parts.md` says the pinout is identical, but the pad sizes were not measured against Bosch's BMP581 land pattern.
-- [ ] **74. IST8310 pins.** RSTN on pin 14, and VPP on pin 7 (marked no-connect), were not checked against the datasheet.
-- [ ] **75. L1's start-winding dot orientation.**
-- [ ] **76. Datasheet sources.**
+- [x] **73. The BMP581 on the BMP390 footprint.** *Checked 2026-12-15: accepted, no change.*
+  - Pinout: matches. Bosch BST-BMP581-DS004 rev 1.13, Table 28, gives 1 VDDIO, 2 SCK, 3 VSS, 4 SDI, 5 SDO, 6 CSB, 7 INT, 8 VSS, 9 VSS, 10 VDD. That is the same numbering as our BMP390 symbol, and each pin's net is right.
+  - Land pattern, Bosch §8.2 / Fig. 32 against ours:
+
+    | | Size (radial × tangential) | Opposite-row centres | Radial extent |
+    |---|---|---|---|
+    | Package pad | 0.275 × 0.25 mm | 1.525 mm | 0.625–0.900 mm |
+    | Bosch land (+25 µm a side) | 0.325 × 0.30 mm | 1.525 mm | 0.600–0.925 mm |
+    | Ours | 0.279 × 0.254 mm | 1.575 mm | 0.647–0.927 mm |
+
+  - Our lands are package-pad sized, without the +25 µm, and sit 25 µm further out. Each still overlaps 92 % of its package pad. Pitch (0.5 mm) and pad gap (0.246 mm, minimum 0.2) meet Bosch's rules.
+  - An LGA this small self-centres on reflow, and JLCPCB X-rays the leadless parts. Reshaping ten 0.25 mm pads under a fanned-out sensor isn't worth the risk for a 25 µm difference. Revisit only if X-ray or the first boards show opens on U102.
+
+  Original finding:
+  - `Design/V3/jlcpcb_parts.md` says the pinout is identical, but the pad sizes were not measured against Bosch's BMP581 land pattern.
+- [x] **74. IST8310 pins.** *Checked 2026-12-15: matches; VPP floating accepted.*
+  - Against iSentek IST8310 datasheet V1.8, §2.2:
+    - every pin's net matches;
+    - RSTN is pin 14 (MAG_RST);
+    - pin 10 is C1 with the specified 4.7 µF (C107);
+    - CAD0 and CAD1 are at VSS, giving I2C address 0x0C.
+  - Pin 7 VPP is a test pin: "connection to DVDD is suggested, otherwise can be floating." Ours floats, which the datasheet allows.
+  - Tying it to DVDD would mean removing the schematic no-connect, which no MCP tool can do, and adding a +3V3 via under the magnetometer. Left floating. Tie it to DVDD on V5.
+
+  Original finding:
+  - RSTN on pin 14, and VPP on pin 7 (marked no-connect), were not checked against the datasheet.
+- [x] **75. L1's start-winding dot orientation.** *Checked 2026-12-15: orientation doesn't matter.*
+  - Sunlord's WPN catalog (rev 2023/06/01) labels the dot on the WPN4020H only as "Mark". It defines no winding start or polarity and gives no orientation rule.
+  - Our land matches Sunlord's recommendation: 1.1 × 3.7 mm pads with a 1.9 mm gap.
+- [x] **76. Datasheet sources.** *Checked 2026-12-15.*
+  - **D1 NCD0603G1:** NationStar's datasheet gives VF 2.5 / 3.0 / 3.6 V (min / typ / max) at 10 mA, and absolute maximum IF 20 mA.
+  - **D2 Everlight 19-217/BHC:** VF 2.5–3.1 V at 5 mA, absolute maximum IF 10 mA.
+  - At about 1 mA, their 680 Ω resistors keep both far below the limits. The item 39 currents stand, with Vf lower at these currents than the datasheet's test points.
+  - **Alternate functions:** every AF number in `plan.md` matches DS12110 Rev 11, Table 10. Examples: TIM5 on PA0–PA3, AF2; TIM8 on PC6/PC7, AF3; TIM3 on PB0/PB1, AF2; TIM12 on PH6/PH9, AF2; USART6 on PG8/PG9/PG14/PG15, AF7; USART1 on PB14/PB15, AF4; USART3 on PD8/PD9, AF7; I2C1/I2C2, AF4; SPI1/SPI2/SPI5, AF5.
+
+  Original finding:
   - D1's forward voltage comes from distributor listings, not the NationStar datasheet.
   - Some alternate-function numbers come from memory and the V3 CubeMX check, not the DS12110 tables.
 - [x] **77. Not run or not confirmed:** *Resolved 2026-12-15 (two of three); the rail method stays an order-time question.*
