@@ -604,7 +604,18 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The edit was a one-off pcbnew python script, because no kicad MCP tool draws silk shapes. The user approved it for this item only.
   - The footprint library is unchanged, so updating U103 from the library would bring the small square back.
   - DRC with zone refill and schematic parity matches the baseline.
-- [ ] **36. Add a GND via right at U105 pin 2** to strengthen the USB ESD path.
+- [x] **36. Add a GND via right at U105 pin 2** to strengthen the USB ESD path. *Checked 2026-12-15: already in place, no change.*
+  - U105 sits at (149, 131.5), rotated 270°. Pin 2 (GND) is a 0.6 × 1.32 mm pad running y = 129.70–131.02.
+  - A GND via (0.45/0.2 mm) already sits at (148.9, 129.41), off the pad's outer end. Its copper edge is 0.065 mm from the pad, joined by a 0.25 mm stub, so the ESD current reaches the In1 GND plane through about 0.3 mm of track plus one via.
+  - Pin 2 also joins J4's ground directly, through the F.Cu track to (149.53, 128.0).
+  - A second via can't go any closer:
+    - via-in-pad is not allowed with tented vias;
+    - the space between pins 2 and 5, under the body, holds CONN_DP on F.Cu and the CONN_DM via and B.Cu run at y = 131.5.
+
+    A second via further out would cut inductance by well under half and is not worth re-routing the USB pair.
+
+  Original finding:
+  - Add a GND via right at U105 pin 2 to strengthen the USB ESD path.
 - [ ] **37. The USB pair geometry is uneven.** None of this matters at full speed (12 Mbit/s), but it would at high speed.
   - The last ~10 mm through R115, R116 and U105 is uncoupled, at about 120–128 Ω differential.
   - D− hops to B.Cu for 4.45 mm over the +3V3 plane, with 2 vias plus a stub via to B7.
