@@ -448,7 +448,21 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - Exclude it on the JLCPCB order, or clear its "DNP" mark in the NextPCB BOM.
-- [ ] **24. The BOM has 44 part types, against the plan's estimate of about 37.**
+- [x] **24. The BOM has 44 part types, against the plan's estimate of about 37.** *Checked 2026-12-15: no change; `plan.md` is updated in item 70.*
+  - Still 44 types and 121 placed parts after items 1–23. R143 (item 16) reuses the 10k C25744.
+  - JLCPCB library types, looked up 2026-12-15:
+
+    | Type | Count | Parts |
+    |---|---:|---|
+    | Basic | 18 | 12 pF, 100 nF, 1 µF, 2.2 µF, 4.7 µF, 10 µF, 22 µF; 0 Ω, 1.5k, 2.2k, 5.1k, 10k, 15k, 100k; red and white LEDs; SW2/SW3; W25Q128 |
+    | Preferred Extended | 5 | 2.2 nF, 470 nF, 680 Ω, 24k, yellow LED |
+    | Extended | 21 | 10.7k, 3.40k, 30.1k; green, blue and amber LEDs; FB1, FB2; C128, J4, J5, L1; U1, U2, U101–U105, U108, Y1 |
+
+  - The over-run on the plan's 37 comes from the 6 LED colours, the 3 precision divider/limit resistors and the 2 ferrite beads. The ICs, connectors and C128 have no Basic alternative.
+  - No cheap swap found: JLCPCB's only Basic 0603 LEDs are the red and white already used. Its Basic green and yellow are 0805, and the 0603 green/blue/yellow alternatives (C72043, C72041, C72038) are out of stock. Cutting LED colours or re-picking divider values would be a design change, so it is left alone.
+  - The real quotes stand: $270 at JLCPCB and $273 at NextPCB. Item 70 updates `plan.md`'s cost table and part-type count.
+
+  Original finding:
   - The plan's cost table ($257) is out of date: the quotes were $270 (JLCPCB) and $273 (NextPCB).
 
 ## D. Warnings and potential issues on the board
