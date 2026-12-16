@@ -555,7 +555,18 @@ Item numbers are stable. Tick items off rather than renumbering.
   - **BMI323:** the IMU_SCK via at (121.00, 144.67), and SERVO7, SERVO8, IMU_CS and IMU_SCK traces on B.Cu.
   - **BMP581:** the BARO_SCK via at (103.75, 125.73).
   - **IST8310:** the BATT_SDA via (105.32, 103.39) and the MAG_INT via (105.92, 103.29).
-- [ ] **31. The buck's VO trace (y = 149.6) passes 0.375 mm from L1's SW pad.**
+- [x] **31. The buck's VO trace (y = 149.6) passes 0.375 mm from L1's SW pad.** *Fixed 2026-12-15.*
+  - The BUCK_VO line runs from L1 pad 2 to U2 pin 3. Its 0.25 mm route, re-done through the kicad MCP, is now (152.125, 147.75) → (151.6, 148.275) → (151.6, 150.1) → (147.6, 150.1) → (147.6, 148.7).
+  - Gap to SW copper, before and after:
+
+    | Section | Before | After |
+    |---|---|---|
+    | Horizontal run under L1 pad 1 | 0.375 mm | 0.875 mm |
+    | Vertical leg beside the pad | 0.425 mm | 0.543 mm |
+
+  - The 0.225 mm gap at U2's pins 2–3 is unchanged and set by the package's 0.5 mm pitch.
+  - DRC with zone refill and schematic parity matches the baseline.
+  - The saved zone fills are stale, here and since earlier MCP edits, so item 66 must refill them.
 - [ ] **32. The BMI323 is about 8.4 mm from PB1's body,** so plugging the boards together flexes the board near the IMU.
 - [ ] **33. H1 is 11.7 mm from the IST8310.** Use non-ferrous screws and standoffs.
 - [ ] **34. The BMP581 vent is uncovered.** Add foam against prop wash.
@@ -630,7 +641,7 @@ Item numbers are stable. Tick items off rather than renumbering.
 
 ## G. Process and files
 
-- [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date. Generate the JLCPCB BOM and CPL with `fc_brd/make_jlc.py` (item 17), and clear J5's `DNP` in the NextPCB BOM (item 23).
+- [ ] **66. Regenerate the production files after any board change.** The files in `~/Downloads`, `fc_brd/jlcpcb/` and `fc_brd/nextpcb/` go out of date. Generate the JLCPCB BOM and CPL with `fc_brd/make_jlc.py` (item 17), and clear J5's `DNP` in the NextPCB BOM (item 23). The zone fills saved in the board are stale after the MCP edits, so export the Gerbers with `--check-zones` (it refills), or refill and save first (item 31).
 - [ ] **67. Some outputs are uncommitted.** `fc_brd/jlcpcb/`, `fc_brd/nextpcb/` and `fc_brd/fc_brd_2d_view.png` are untracked.
 - [ ] **68. [✓] KiCad lock files exist for `fc_brd`,** so the project may be open in a KiCad window. Close it before editing the board.
 - [ ] **69. Plan open item 4 remains:** compare IST8310 readings with motors and servos off and at hover.
