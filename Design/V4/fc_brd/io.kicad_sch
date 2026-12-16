@@ -2017,7 +2017,7 @@
 		)
 		(uuid "de5e75a4-29a9-5997-82dd-7c99b6c992eb")
 	)
-	(text "About 0.6 mA each at the assumed Vf: green 2.0 V, blue 2.9 V, red 1.9 V."
+	(text "About 0.6-0.7 mA each at the assumed Vf: green 2.8 V, blue 2.9 V, red 1.9 V."
 		(exclude_from_sim no)
 		(at 16.51 77.33 0)
 		(effects
@@ -7017,7 +7017,7 @@
 				)
 			)
 		)
-		(property "Value" "2.2k"
+		(property "Value" "680R"
 			(at 34.29 86.336 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7060,7 +7060,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25879"
+		(property "LCSC" "C25130"
 			(at 34.29 83.82 0)
 			(hide yes)
 			(show_name no)

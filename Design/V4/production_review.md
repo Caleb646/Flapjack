@@ -109,7 +109,14 @@ Item numbers are stable. Tick items off rather than renumbering.
   - The BMI323_BOS footprint has a filled silk block at about (122.65–122.91, 144.56–144.94), opposite pin 1, that reads as another pin-1 mark.
   - The correct `*` is at (118.97, 144.0).
   - Fix: remove the block from the footprint.
-- [ ] **8. [✓] D1 (green heartbeat LED on PE3) will be very dim.**
+- [x] **8. [✓] D1 (green heartbeat LED on PE3) will be very dim.** *Fixed 2026-12-15.*
+  - R134 is now 680R (C25130: UNI-ROYAL 0402WGF6800TCE, Extended, 689,317 in stock today), in `io.kicad_sch` and on the board. D1 now gets about 0.7 mA at Vf 2.8 V instead of about 0.3 mA.
+  - The CDFER snapshot confirms NCD0603G1 is rated 2.6–3.6 V.
+  - C25130 was already used by R135 and R141, and 2.2k (C25879) is still used by R136–R138, so the number of part types is unchanged.
+  - The IO-sheet note now reads "About 0.6-0.7 mA each at the assumed Vf: green 2.8 V, blue 2.9 V, red 1.9 V." It was edited in eeschema, because the MCP can't edit schematic text.
+  - Parity is clean and ERC shows 0 errors.
+
+  Original finding:
   - NCD0603G1 (C84267) is an InGaN part rated 2.6–3.6 V, not the 2.0 V the schematic note assumes.
   - R134 (2.2 kΩ) gives it about 0.3 mA.
   - Fix: change R134 to 680 Ω (C25130). That value is already on the BOM, so it adds no part type.
