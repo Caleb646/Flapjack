@@ -702,10 +702,22 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - including +5V_EXT at up to 1.17 A.
-- [ ] **48. ROM bootloader V9.0 needs an extra reset after power-on.**
+- [x] **48. ROM bootloader V9.0 needs an extra reset after power-on.** *Checked 2026-12-15: no board change; check on the first board.*
+  - Confirmed in AN2606 Rev 71, Table 146 (STM32H74x/75x bootloader versions). Only V9.0 (0x90) lists "additional reset needed after power off/on", with "a pull up on PA11" as the workaround. V9.1 and V9.2 don't. ST's current production version is V9.2.
+  - ST gives no resistor value. A 1.5 kΩ-class pull-up on D− would signal low speed. A weak one, 100 kΩ or more against the host's 15 kΩ pull-down, would not. That makes a fix possible on a V5 if V9.0 parts ever turn up.
+  - Separately, V9.1 only, when USART1 is used: the bootloader also drives PB14's data out of PA9. On our board PA9 is the VBUS-sense divider's midpoint, so that is harmless.
+  - **First board:** read the bootloader version with STM32CubeProgrammer, which reports it on connecting over USB DFU or UART. On V9.0, power-cycle and then reset once more before DFU.
+
+  Original finding:
   - ST's workaround, a pull-up on PA11, cannot be used here: a pull-up on D− tells the USB host this is a low-speed device.
   - Read the bootloader version on the first board.
-- [ ] **49. PA3 (SERVO6) is pulled high while the ROM bootloader runs,** so a servo on it may twitch or drive to its end stop during DFU.
+- [x] **49. PA3 (SERVO6) is pulled high while the ROM bootloader runs,** *Accepted 2026-12-15: bench rule.*
+  - Confirmed and wider than stated. AN2606 Rev 71, Table 145, configures USART2 at start-up: PA3 (SERVO6) as RX with a pull-up, and PA2 (SERVO5) as TX. PA3 also has its own 10 kΩ pull-up (kept for the bootloader, `plan.md`), so it is high either way.
+  - S5 and S6 only reach the power board's spare header path. `plan.md` already says to leave them off with the V3 power board.
+  - **Bench rule:** with servos fitted to S5 or S6, remove the servo or the servo power before entering DFU.
+
+  Original finding:
+  - so a servo on it may twitch or drive to its end stop during DFU.
 - [x] **50. Servos share timers, so they share frame rates.** *Accepted 2026-12-15: firmware constraint, recorded in `plan.md`.*
   - S1, S3, S5 and S6 share TIM5, and S2 and S4 share TIM8, so each group has one frame rate. ESCs and servos sit on different timers. Set each group to its slowest device's rate, for example 50 Hz analog servos with 333 Hz digital ones.
 
@@ -716,7 +728,13 @@ Item numbers are stable. Tick items off rather than renumbering.
 
   Original finding:
   - Firmware should set them to analog mode.
-- [ ] **52. The schematic's "VCAP unconfirmed" note can be cleared.** DS12110 confirms two 2.2 µF caps on pins 81 and 125.
+- [ ] **52. The schematic's "VCAP unconfirmed" note can be cleared.** *Confirmed 2026-12-15; the note's wording still needs a one-line schematic edit.*
+  - DS12110 Rev 11, §6.3.2 / Table 15: CEXT = 2.2 µF ±20 %, ESR < 100 mΩ, on each VCAP pin. In LQFP176 the VCAP pins are 81 and 125 only. U1 pins 81 and 125 carry C19 and C20, 2.2 µF X5R each, which matches.
+  - Also confirmed: the HSE note in `mcu_system.kicad_sch`. DS12110 Table 34 gives Gm_crit_max = 1.5 mA/V, and our 25 MHz crystal needs 0.83 mA/V.
+  - Both schematic notes still say "unconfirmed". No kicad MCP tool edits or deletes schematic text, so the wording change waits for an eeschema session or an approved one-off edit.
+
+  Original finding:
+  - DS12110 confirms two 2.2 µF caps on pins 81 and 125.
 
 ## F. Firmware (nothing blocks the board, but V4 won't run without it)
 
