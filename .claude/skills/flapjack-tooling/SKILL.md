@@ -43,7 +43,8 @@ the tool modules directly** (e.g. `python Scripts/sim/bridge.py`); go through `b
 | Drive the SIL from the bridge | `python Scripts/board.py sim --port socket://localhost:4000 --rc-port socket://localhost:4001 --imu-port socket://localhost:4010 --rate 400` |
 | Fly a scripted flight plan | `... sim --port socket://localhost:4000 --rc-port socket://localhost:4001 --plan Scripts/sim/plans/hover.yaml` |
 
-Boards: `flapjack-v1`, `nucleo-h747zi`.
+Boards: `flapjack-v1`, `nucleo-h747zi`, `flapjack-v4`. V4 is a single-core STM32H743, so
+`build` and `flash` always treat it as `--single-core`, and `renode` refuses it (Renode models the H747).
 
 ### SIL (software-in-the-loop) via Renode
 

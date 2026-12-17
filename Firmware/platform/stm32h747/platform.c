@@ -34,11 +34,21 @@ int Platform_Init(void) {
      * g_DShotBB are not in non-cacheable memory. */
     SCB_EnableICache ();
 
+    /* Keeps the debugger attached while a core sleeps (the WFI idle hook) or stops. */
+    DBGMCU->CR |= DBGMCU_CR_DBG_SLEEPD1 | DBGMCU_CR_DBG_STOPD1 | DBGMCU_CR_DBG_STANDBYD1;
+#if defined(DUAL_CORE)
+    DBGMCU->CR |= DBGMCU_CR_DBG_SLEEPD2 | DBGMCU_CR_DBG_STOPD2 | DBGMCU_CR_DBG_STANDBYD2;
+#endif
+
     int32_t timeout = 0xFFFF;
+#if defined(DUAL_CORE)
+    /* Waits for the CM4 to stop its D2 domain. A single-core H743 has no CM4,
+     * its D2 clock never stops, and this would time out. */
     while((__HAL_RCC_GET_FLAG(RCC_FLAG_D2CKRDY) != RESET) && (timeout-- > 0));
     if ( timeout < 0 ) {
         return -1;
     }
+#endif
 
     uint32_t const bssStart = (uint32_t)&__SHARED_MEM_BSS_START__;
     uint32_t const bssEnd   = (uint32_t)&__SHARED_MEM_BSS_END__;
@@ -50,6 +60,9 @@ int Platform_Init(void) {
     memcpy ((void*)dataStart, (void*)dataFlashStart, dataEnd - dataStart);
 
     HAL_Init();
+    /* Platform_LockTake spins on an HSEM even in a single-core build, and with
+     * its clock off every take reads as failed. */
+    __HAL_RCC_HSEM_CLK_ENABLE();
     if(SystemClock_Config() != 0) {
         return -1;
     }
@@ -68,7 +81,6 @@ int Platform_Init(void) {
 #if !defined(SINGLE_CORE)
     /* Wake CM4 and wait for the D2 domain to come up. Skipped in single-core
      * builds: there is no CM4 to release, and RCC_FLAG_D2CKRDY never asserts. */
-    __HAL_RCC_HSEM_CLK_ENABLE();
     HAL_HSEM_FastTake(HSEM_ID_0);
     HAL_HSEM_Release(HSEM_ID_0, 0);
     timeout = 0xFFFF;
@@ -102,7 +114,10 @@ int Platform_Init(void) {
 /* Each core has its own copy of the reset flags, so each reads and clears its own. */
 bool Platform_TakePowerOnReset(void) {
 
-#if defined(CORE_CM4)
+#if !defined(DUAL_CORE)
+    bool const isPowerOn = __HAL_RCC_GET_FLAG(RCC_FLAG_PORRST) || __HAL_RCC_GET_FLAG(RCC_FLAG_BORRST);
+    __HAL_RCC_CLEAR_RESET_FLAGS();
+#elif defined(CORE_CM4)
     bool const isPowerOn = __HAL_RCC_C2_GET_FLAG(RCC_FLAG_PORRST) || __HAL_RCC_C2_GET_FLAG(RCC_FLAG_BORRST);
     __HAL_RCC_C2_CLEAR_RESET_FLAGS();
 #else
@@ -224,6 +239,12 @@ int SystemClock_Config (void) {
         RCC_OscInitStruct.PLL.PLLQ   = 6;
         RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
     }
+#if defined(SYSCLK_FROM_HSE_PLL)
+    /* 25 MHz crystal / 5 = 5 MHz in (RANGE_2 above), x160 = the same 800 MHz VCO
+     * and the same P (400 MHz) and Q (133 MHz) outputs as the HSI path. */
+    RCC_OscInitStruct.PLL.PLLN = 160;
+    RCC_OscInitStruct.PLL.PLLQ = 6;
+#endif
     if (HAL_RCC_OscConfig (&RCC_OscInitStruct) != HAL_OK) {
         return -1;
     }
@@ -241,10 +262,16 @@ int SystemClock_Config (void) {
     RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV1;
     uint32_t flashLatency            = FLASH_LATENCY_0;
 
-    // With HSE (nucleo) SYSCLK stays on HSI at 64 MHz and HSE only feeds PLL1. Without it (flapjack-v1) the CPU
+    // With HSE (nucleo) SYSCLK stays on HSI at 64 MHz and HSE only feeds PLL1. Otherwise (flapjack-v1 from HSI,
+    // flapjack-v4 from its crystal) the CPU
     // runs from PLL1P at 400 MHz, and everything else is divided to its VOS1 limit: HCLK (AXI, AHB, the CM4)
     // 200 MHz, APB1-4 100 MHz. A 200 MHz AXI clock needs 2 flash wait states at VOS1 (RM0399, FLASH_ACR).
-    if (HSE_VALUE == 0U) {
+#if defined(SYSCLK_FROM_HSE_PLL)
+    bool const sysclkFromPll = true;
+#else
+    bool const sysclkFromPll = (HSE_VALUE == 0U);
+#endif
+    if (sysclkFromPll) {
         RCC_ClkInitStruct.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
         RCC_ClkInitStruct.AHBCLKDivider  = RCC_HCLK_DIV2;
         RCC_ClkInitStruct.APB3CLKDivider = RCC_APB3_DIV2;
@@ -274,7 +301,18 @@ static int PeriphClock_Config (void) {
         /* HSI, not PCLK2: 64 MHz divides to 8 MHz under a 10 MHz part's cap, where 100 MHz only reaches 6.25. */
         { .PeriphClockSelection = RCC_PERIPHCLK_SPI4, .Spi45ClockSelection = RCC_SPI45CLKSOURCE_HSI },
         { .PeriphClockSelection = RCC_PERIPHCLK_SPI5, .Spi45ClockSelection = RCC_SPI45CLKSOURCE_HSI },
+#if defined(SYSCLK_FROM_HSE_PLL)
+        /* PLL3Q, 48 MHz from the crystal: exactly 16x 3 Mbaud for USART1 and USART6
+         * (one selector covers both), and the USB clock without HSI48 and CRS.
+         * 460800 baud is 0.16 % fast on it, well inside a UART's tolerance. */
+        { .PeriphClockSelection  = RCC_PERIPHCLK_USART16 | RCC_PERIPHCLK_USB,
+          .PLL3                  = { .PLL3M = 5, .PLL3N = 96, .PLL3P = 2, .PLL3Q = 10, .PLL3R = 2,
+                                     .PLL3RGE = RCC_PLL3VCIRANGE_2, .PLL3VCOSEL = RCC_PLL3VCOWIDE },
+          .Usart16ClockSelection = RCC_USART16CLKSOURCE_PLL3,
+          .UsbClockSelection     = RCC_USBCLKSOURCE_PLL3 },
+#else
         { .PeriphClockSelection = RCC_PERIPHCLK_USART1, .Usart16ClockSelection = RCC_USART16CLKSOURCE_D2PCLK2 },
+#endif
         { .PeriphClockSelection = RCC_PERIPHCLK_USART2, .Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1 },
         { .PeriphClockSelection = RCC_PERIPHCLK_USART3, .Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1 },
         { .PeriphClockSelection = RCC_PERIPHCLK_UART4, .Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1 },

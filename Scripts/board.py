@@ -74,7 +74,11 @@ def output_dir(board: str, config: str, single_core: bool) -> Path:
     return BUILD_ROOT / board / (f"{config}-single-core" if single_core else config)
 TOOLS_ROOT    = PROJECT_ROOT / "Tools"
 
-BOARDS  = ["nucleo-h747zi", "flapjack-v1"]
+BOARDS  = ["nucleo-h747zi", "flapjack-v1", "flapjack-v4"]
+# MCUs with no CM4: always built and flashed as a single-core image.
+SINGLE_CORE_BOARDS = {"flapjack-v4"}
+# Renode models the H747's CM7 only.
+RENODE_BOARDS = ["nucleo-h747zi", "flapjack-v1"]
 CONFIGS = ["Debug", "Release"]
 
 # Mirrors CFG_LOG_LEVEL_* in Firmware/target/cfgs/cfg.h.
@@ -158,6 +162,7 @@ if PLATFORM == "win32":
 
 _TARGET_CFG    = {
     "flapjack-v1":   "Scripts/stm32h747_dual_core.cfg",
+    "flapjack-v4":   "Scripts/stm32h743.cfg",
     "nucleo-h747zi": "Scripts/nucleo_h747zi.cfg",
 }
 
@@ -445,6 +450,8 @@ def cmd_build(args: argparse.Namespace) -> None:
             print(f"ERROR: Unknown flag '{ch}'. Valid: d=Debug, r=Release, c=clean, t=tests, g=generate")
             sys.exit(1)
 
+    if args.board in SINGLE_CORE_BOARDS:
+        args.single_core = True
     cores = "single-core (cm7)" if args.single_core else "dual-core"
     print(f"Flapjack Firmware Build  |  board: {args.board}  |  config: {config}  |  drivers: {args.drivers}  |  {cores}\n")
     _verify_toolchain()
@@ -515,11 +522,13 @@ def cmd_build(args: argparse.Namespace) -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _flash(board: str, config: str, run_tests: bool, openocd: str) -> None:
-    # Flashing writes both cores, so it wants the dual-core tree.
-    out    = output_dir(board, config, single_core=False)
+    # A dual-core board flashes both cores, so it wants the dual-core tree.
+    single = board in SINGLE_CORE_BOARDS
+    out    = output_dir(board, config, single_core=single)
     m7     = out / "cm7.elf"
     m4     = out / "cm4.elf"
-    for elf in (m7, m4):
+    elves  = (m7,) if single else (m7, m4)
+    for elf in elves:
         if not elf.exists():
             print(f"ERROR: {elf} not found.")
             print(f"       Build it first: python Scripts/board.py build -b {board}")
@@ -530,8 +539,7 @@ def _flash(board: str, config: str, run_tests: bool, openocd: str) -> None:
         "reset init",
         "reset halt",
         # as_posix: OpenOCD parses these as Tcl, which eats Windows backslashes.
-        f"flash write_image erase {m7.as_posix()}",
-        f"flash write_image erase {m4.as_posix()}",
+        *(f"flash write_image erase {elf.as_posix()}" for elf in elves),
         "reset run",
         "exit",
     ]
@@ -857,7 +865,7 @@ def main() -> None:
     # ── renode ─────────────────────────────────────────────────────────────────
     p_renode = sub.add_parser("renode", help="Boot the firmware under the Renode CM7 emulator",
                               formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p_renode.add_argument("--board", "-b", default="flapjack-v1", choices=BOARDS,
+    p_renode.add_argument("--board", "-b", default="flapjack-v1", choices=RENODE_BOARDS,
                           help="Target board")
     p_renode.add_argument("--flags", "-f", default="r", metavar="FLAGS",
                           help="r=Release, d=Debug (selects the Build/ subdirectory). "

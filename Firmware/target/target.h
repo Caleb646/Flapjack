@@ -45,6 +45,8 @@
 #include "nucleo_h747zi/nucleo_h747zi.h"
 #elif defined(BOARD_FLAPJACK_V1)
 #include "flapjack_v1/flapjack_v1.h"
+#elif defined(BOARD_FLAPJACK_V4)
+#include "flapjack_v4/flapjack_v4.h"
 #else
 #error "Invalid board"
 #endif

@@ -120,6 +120,7 @@ STATIC void SyncIRQHandler (uint16_t myCPUMailBoxId) {
  */
 eSTATUS_t SyncInit (void) {
 
+#if defined(DUAL_CORE)
     if (HAL_GetCurrentCPUID () == CM7_CPUID) {
         // On CM7, enable the interrupt that fires when CM4 executes a SEV
         HAL_NVIC_SetPriority (CM4_SEV_IRQn, 10, 10);
@@ -129,6 +130,7 @@ eSTATUS_t SyncInit (void) {
         HAL_NVIC_SetPriority (CM7_SEV_IRQn, 10, 10);
         HAL_NVIC_EnableIRQ (CM7_SEV_IRQn);
     }
+#endif /* DUAL_CORE: a single-core MCU has no other core to signal it */
     // Initialize the task queue
     return SyncTaskQueue_Init ();
 }
