@@ -28,8 +28,8 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
 | **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 FIFO watermark (PC5): 4 frames of 3.2 kHz, so 800 Hz; 3 ms timeout | - | `umsg_rate_gyro_t` (first, PT1-filtered at 3.2 kHz), `umsg_sensors_imu_t` (batch mean) |
-| **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | MMC5983 INT drdy (PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration") |
-| **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | BMP390 INT drdy (PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
+| **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | the primary mag's INT drdy (V1 MMC5983 PF3, V4 IST8310 PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration") |
+| **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | the primary baro's INT drdy (V1 BMP390 PF10, V4 BMP581 PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per UBX frame, 10 ms timeout | - | `umsg_sensors_gps_t` |
 | **Sensor: RC** | `tasks/rc/rc.c` (driver `drivers/rx/rx.c` + `crsf.c`) | `Rc_Init()` | `Rc_Update()` | nothing - 50 Hz `vTaskDelay` | - | `umsg_rc_manual_t` |
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_attitude_t` (every IMU sample), `umsg_nav_position_t` (every 10 ms of sample time), `umsg_nav_origin_t` (every fix) |
@@ -39,6 +39,24 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
+
+### Which parts a board has
+
+Each fitted sensor part is described by `<PART>_*` macros in the board header
+(`BMI323_SPI_BUS_ID`, `IST8310_I2C_ADDRESS`, `BMP581_INT_GPIO_PIN`, `MMC5983_ALIGN`,
+`UBLOX_UART_BUS_ID`...). Each of `devices/imu.c`, `mag.c`, `baro.c` and `gps.c` turns the
+parts the board names into a const list, one `#if defined(<PART>_..._BUS_ID)` block per part
+it knows, and each entry pairs the backend's init (`Ist8310_Init`, ...) with a
+`SerialDeviceDesc_t` (`drivers/device.h`: name, bus, chip select / I2C address / baud,
+data-ready pin). Backends read their wiring from nothing else, and every backend always
+compiles; `--gc-sections` drops the ones no board names. Adding a part touches its backend, one
+block in its `devices/<class>.c`, and the board header.
+
+**Order is priority, and only the primary runs.** The first entry a board declares is the
+primary, and every sensor task starts that one alone (warning if the board declares more).
+Running the others is future work: the plan is one umsg channel per instance, with Nav staying
+on channel 0, and one notification bit per instance so a part with no data-ready line is not
+starved by a faster neighbour.
 
 **Baro and GPS are consumed by `Nav_Update`.** Baro drives a vertical complementary filter and
 GPS drives the horizontal position/velocity estimate — see "The altitude and position estimate"
@@ -80,7 +98,7 @@ bridge, which asserts that what it sent is what the firmware decoded — see "Th
 
 ### The GPS path
 
-A receiver drives the GPS UART (`GPS_UART`, 38400 baud 8N1) with UBX; the byte-wise ISR in
+A receiver drives the GPS UART (`UBLOX_UART_BUS_ID`, 38400 baud 8N1) with UBX; the byte-wise ISR in
 `drivers/gps/gps.c` syncs on `B5 62`, assembles frames and raises a `DataReadySignal_t` as each one
 completes. `Gps_Task` wakes on that, verifies the Fletcher checksum, decodes NAV-PVT and publishes
 `umsg_sensors_gps_t`. Same wait as the IMU, mag and baro tasks — the source is a UART interrupt
@@ -338,8 +356,9 @@ previous polling behaviour instead of stalling with no fault. Keep it that way �
 an interrupt-only sensor task is silent.
 
 Nothing below `tasks/` knows about FreeRTOS. A task passes a `DataReadySignal_t`
-(`drivers/device.h`) into `<Sensor>_Init()`; the backend calls `Exti_Register()`
-(`drivers/io/exti.h`) and the ISR calls back through `Notify`. A NULL signal means "poll", and the
+(`drivers/device.h`) into `<Sensor>_Init()`; the backend calls `Exti_RegisterDataReady()`
+(`drivers/io/exti.h`) with its `SerialDeviceDesc_t`'s data-ready pin, and the ISR calls back
+through `Notify`. A NULL signal means "poll", and the
 backend then leaves the part's interrupt output alone. **The signal is not tied to EXTI** — the GPS
 raises the same type from its UART RX ISR, with no pin and nothing to enable on a part.
 

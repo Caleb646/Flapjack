@@ -45,7 +45,7 @@ namespace Antmicro.Renode.Peripherals.Sensors
             source = new SamplePushListener(this, port, PayloadLength, OnSamplePushed);
         }
 
-        // INT pin -> PF3 on flapjack_v1 (MAG_INT_GPIO_* in the board header).
+        // INT pin -> PF3 on flapjack_v1 (MMC5983_INT_GPIO_* in the board header).
         public GPIO IRQ { get; private set; }
 
         public void Dispose()

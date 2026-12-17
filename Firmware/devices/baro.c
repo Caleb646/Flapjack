@@ -2,8 +2,55 @@
 
 #include "drivers/baro/barodrv.h"
 
+#include "target.h"
+
 #include <math.h>
 #include <string.h>
+
+typedef struct {
+    BaroDrvInit_t Init;
+    SerialDeviceDesc_t dev;
+} BaroEntry_t;
+
+/*
+ * Every barometer the board header declares, one block per part this layer
+ * knows. ORDER IS PRIORITY: the first entry the board declares is the primary,
+ * the only one Baro_Task runs.
+ */
+static BaroEntry_t const s_Baros[] = {
+#if defined(BMP581_SPI_BUS_ID)
+    {
+        .Init = Bmp581_Init,
+        .dev  = {
+            .name  = "bmp581",
+            .busId = BMP581_SPI_BUS_ID,
+            .spi   = { .pNssPort = BMP581_NSS_GPIO_PORT, .nssPin = BMP581_NSS_GPIO_PIN },
+#if defined(BMP581_INT_GPIO_PORT)
+            .pDrdyPort = BMP581_INT_GPIO_PORT,
+            .drdyPin   = BMP581_INT_GPIO_PIN,
+#endif
+        },
+    },
+#endif
+#if defined(BMP390_SPI_BUS_ID)
+    {
+        .Init = Bmp390_Init,
+        .dev  = {
+            .name  = "bmp390",
+            .busId = BMP390_SPI_BUS_ID,
+            .spi   = { .pNssPort = BMP390_NSS_GPIO_PORT, .nssPin = BMP390_NSS_GPIO_PIN },
+#if defined(BMP390_INT_GPIO_PORT)
+            .pDrdyPort = BMP390_INT_GPIO_PORT,
+            .drdyPin   = BMP390_INT_GPIO_PIN,
+#endif
+        },
+    },
+#endif
+};
+
+/* A variable rather than ARRAY_SIZE: on a board with no baro the list is empty,
+ * and a literal 0 in a comparison trips -Wtype-limits. */
+static uint32_t const s_BaroCount = ARRAY_SIZE (s_Baros);
 
 /*
  * Hypsometric altitude above a pressure datum:
@@ -60,19 +107,30 @@ float Baro_PressureToAltitude (float pressurePa, float referencePa, float refere
     return (kelvin / 0.0065F) * (1.0F - powf (pressurePa / referencePa, 1.0F / 5.255F));
 }
 
-eSTATUS_t Baro_Init (Baro_t* pOutSensor, DataReadySignal_t const* pSignal) {
+uint32_t Baro_Count (void) {
+
+    return s_BaroCount;
+}
+
+eSTATUS_t Baro_Init (uint32_t index, DataReadySignal_t const* pSignal, Baro_t* pOutSensor) {
 
     if (!pOutSensor) {
         return eSTATUS_NULL_ARG;
     }
+    if (index >= s_BaroCount) {
+        return eSTATUS_INVALID_ARG;
+    }
 
     memset (pOutSensor, 0, sizeof (Baro_t));
+
+    BaroEntry_t const* pEntry = &s_Baros[index];
+    pOutSensor->name          = pEntry->dev.name;
 
     if (pSignal) {
         pOutSensor->drv.cfg.signal = *pSignal;
     }
 
-    return BaroDrv_Init (&pOutSensor->drv);
+    return pEntry->Init (&pEntry->dev, &pOutSensor->drv);
 }
 
 eSTATUS_t Baro_Update (Baro_t* pSensor) {

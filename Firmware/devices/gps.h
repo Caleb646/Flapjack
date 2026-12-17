@@ -24,15 +24,20 @@
 
 typedef struct {
     GpsDriver_t driver;
+    char const* name; // the receiver, from its SerialDeviceDesc_t
     GpsData_t data;
 } Gps_t;
 
+/* How many GPS receivers the board header declares. */
+uint32_t Gps_Count (void);
+
 /*
- * pSignal may be NULL, in which case Gps_Update polls the assembler on its own.
- * A non-NULL Notify is raised from the receiver's UART RX ISR, once per
- * complete UBX frame; there is no data-ready pin on this path.
+ * Starts the board's index-th receiver. pSignal may be NULL, in which case
+ * Gps_Update polls the assembler on its own. A non-NULL Notify is raised from
+ * the receiver's UART RX ISR, once per complete UBX frame; there is no
+ * data-ready pin on this path.
  */
-eSTATUS_t Gps_Init(Gps_t* pOutGps, DataReadySignal_t const* pSignal);
+eSTATUS_t Gps_Init (uint32_t index, DataReadySignal_t const* pSignal, Gps_t* pOutGps);
 eSTATUS_t Gps_Update(Gps_t* pGps);
 
 /*

@@ -4,14 +4,8 @@
 /*
  * Flapjack V4: one STM32H743IIT6 board on the V4 power board. Pins are from
  * Design/V3/pinmap.md with the V4 changes in Design/V4/plan.md, "Pin changes
- * from V3". Peripherals whose V4 driver does not exist yet are left out on
- * purpose (Design/V4/firmware_changes.md):
- *
- * - Magnetometer: the IST8310 is on I2C2. MAG_SPI_BUS_ID must stay undefined
- *   until its driver lands, because the MMC5983 driver would drive PF4 as a chip
- *   select, and PF4 is the IST8310's reset.
- * - Baro: a BMP581 on SPI5 (PF6-PF10). The BMP390 driver must not talk to it.
- * - Flash: a W25Q128JV NOR on SPI2 (PI0-PI3); the flash driver is NAND-only.
+ * from V3". PF4, which was V1's mag chip select, is the IST8310's reset here
+ * and must stay undriven: its pull-up keeps the part running.
  */
 
 #define BOARD_NAME             "flapjack_v4"
@@ -64,22 +58,80 @@
 #define SPI_1_AF               GPIO_AF5_SPI1
 #define SPI_1_MAX_SCK_HZ       10000000U
 
-#define IMU_ENABLED            1U
-#define IMU_SPI_BUS_ID         eSPI_1_BUS_ID
-#define IMU_SPI_NSS_GPIO_PORT  GPIOC
-#define IMU_SPI_NSS_GPIO_PIN   GPIO_PIN_4
-// BMI323 INT1, data ready (EXTI5). See IMU_INT_GPIO_PIN in flapjack_v1.h for the line rule.
-#define IMU_INT_ENABLED        1U
-#define IMU_INT_GPIO_PORT      GPIOC
-#define IMU_INT_GPIO_PIN       GPIO_PIN_5
+#define SPI_2_ENABLED          1U
+#define SPI_2_SCK_GPIO_PORT    GPIOI
+#define SPI_2_SCK_GPIO_PIN     GPIO_PIN_1
+#define SPI_2_MISO_GPIO_PORT   GPIOI
+#define SPI_2_MISO_GPIO_PIN    GPIO_PIN_2
+#define SPI_2_MOSI_GPIO_PORT   GPIOI
+#define SPI_2_MOSI_GPIO_PIN    GPIO_PIN_3
+#define SPI_2_AF               GPIO_AF5_SPI2
+#define SPI_2_MAX_SCK_HZ       50000000U // W25Q128JV Read Data (0x03)
+
+#define SPI_5_ENABLED          1U
+#define SPI_5_SCK_GPIO_PORT    GPIOF
+#define SPI_5_SCK_GPIO_PIN     GPIO_PIN_7
+#define SPI_5_MISO_GPIO_PORT   GPIOF
+#define SPI_5_MISO_GPIO_PIN    GPIO_PIN_8
+#define SPI_5_MOSI_GPIO_PORT   GPIOF
+#define SPI_5_MOSI_GPIO_PIN    GPIO_PIN_9
+#define SPI_5_AF               GPIO_AF5_SPI5
+#define SPI_5_MAX_SCK_HZ       10000000U // BMP581 12 MHz
+
+// BATT_SCL / BATT_SDA; the FC carries the 2.2 kOhm pull-ups.
+#define I2C_2_ENABLED          1U
+#define I2C_2_SCL_GPIO_PORT    GPIOF
+#define I2C_2_SCL_GPIO_PIN     GPIO_PIN_1
+#define I2C_2_SDA_GPIO_PORT    GPIOF
+#define I2C_2_SDA_GPIO_PIN     GPIO_PIN_0
+#define I2C_2_AF               GPIO_AF4_I2C2
+
+#define BMI323_SPI_BUS_ID      eSPI_1_BUS_ID
+#define BMI323_NSS_GPIO_PORT   GPIOC
+#define BMI323_NSS_GPIO_PIN    GPIO_PIN_4
+// BMI323 INT1, data ready (EXTI5). See BMI323_INT_GPIO_PIN in flapjack_v1.h for the line rule.
+#define BMI323_INT_GPIO_PORT   GPIOC
+#define BMI323_INT_GPIO_PIN    GPIO_PIN_5
 /*
  * NOT MEASURED on V4. V1's value, which is only right if the BMI323 sits on this
  * board as it did on V1. Measure both alignments on the first board, as for V1,
  * before arming (production_review.md item 65).
  */
-#define IMU_ALIGN              eALIGN_FLIP_CW0
-// Unused until the IST8310 driver exists; needed by devices/mag.c. Not measured.
-#define MAG_ALIGN              eALIGN_FLIP_CW0
+#define BMI323_ALIGN           eALIGN_FLIP_CW0
+#define IST8310_I2C_BUS_ID     eI2C_2_BUS_ID
+#define IST8310_I2C_ADDRESS    0x0CU // CAD0 and CAD1 strapped to GND
+// IST8310 DRDY (EXTI3).
+#define IST8310_INT_GPIO_PORT  GPIOF
+#define IST8310_INT_GPIO_PIN   GPIO_PIN_3
+// NOT MEASURED. A placeholder until the first board is tilted on the bench, as BMI323_ALIGN.
+#define IST8310_ALIGN          eALIGN_FLIP_CW0
+
+#define BMP581_SPI_BUS_ID      eSPI_5_BUS_ID
+#define BMP581_NSS_GPIO_PORT   GPIOF
+#define BMP581_NSS_GPIO_PIN    GPIO_PIN_6
+// BMP581 INT (EXTI10).
+#define BMP581_INT_GPIO_PORT   GPIOF
+#define BMP581_INT_GPIO_PIN    GPIO_PIN_10
+
+// W25Q128JV NOR. /WP and /HOLD are pulled up on the board.
+#define EXT_FLASH_SPI_BUS_ID        eSPI_2_BUS_ID
+#define EXT_FLASH_SPI_NSS_GPIO_PORT GPIOI
+#define EXT_FLASH_SPI_NSS_GPIO_PIN  GPIO_PIN_0
+
+#define LED_CM7_ENABLED        1U
+#define LED_CM7_GPIO_PORT      GPIOE
+#define LED_CM7_GPIO_PIN       GPIO_PIN_3
+#define LED_CM4_ENABLED        1U
+#define LED_CM4_GPIO_PORT      GPIOE
+#define LED_CM4_GPIO_PIN       GPIO_PIN_4
+#define LED_FAULT_ENABLED      1U
+#define LED_FAULT_GPIO_PORT    GPIOI
+#define LED_FAULT_GPIO_PIN     GPIO_PIN_9
+
+// INA226 on the power board, sharing I2C2 with the mag.
+#define BATT_I2C_BUS_ID        eI2C_2_BUS_ID
+// Shunt tolerance correction. 1.0 until a bench current reading against a meter sets it.
+#define BATT_CURRENT_TRIM      1.0F
 
 #define UART_1_ENABLED         1U
 #define UART_1_INSTANCE        USART1
@@ -115,8 +167,7 @@
 #define RX_UART                UART_3
 #define RX_BAUD_RATE           416666U
 
-#define GPS_ENABLED            1U
-#define GPS_UART               UART_2
-#define GPS_BAUD_RATE          38400U
+#define UBLOX_UART_BUS_ID      eUART_2_BUS_ID
+#define UBLOX_BAUD_RATE        38400U
 
 #endif

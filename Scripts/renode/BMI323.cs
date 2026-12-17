@@ -60,7 +60,7 @@ namespace Antmicro.Renode.Peripherals.Sensors
         }
 
         // INT1. Connect it to the pin the board wires it to - PC5 on flapjack_v1
-        // (IMU_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h).
+        // (BMI323_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h).
         public GPIO IRQ { get; private set; }
 
         public void Dispose()

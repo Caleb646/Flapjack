@@ -9,21 +9,79 @@
 static float const s_HardIron[3]    = CFG_MAG_HARD_IRON_UT;
 static float const s_SoftIron[3][3] = CFG_MAG_SOFT_IRON;
 
-eSTATUS_t Mag_Init (Mag_t* pOutSensor, DataReadySignal_t const* pSignal) {
+typedef struct {
+    MagDrvInit_t Init;
+    SerialDeviceDesc_t dev;
+    eSensorAlign_t align; // die -> board
+} MagEntry_t;
+
+/*
+ * Every magnetometer the board header declares, one block per part this layer
+ * knows. ORDER IS PRIORITY: the first entry the board declares is the primary,
+ * the only one Mag_Task runs.
+ */
+static MagEntry_t const s_Mags[] = {
+#if defined(IST8310_I2C_BUS_ID)
+    {
+        .Init  = Ist8310_Init,
+        .dev   = {
+            .name  = "ist8310",
+            .busId = IST8310_I2C_BUS_ID,
+            .i2c   = { .address = IST8310_I2C_ADDRESS },
+#if defined(IST8310_INT_GPIO_PORT)
+            .pDrdyPort = IST8310_INT_GPIO_PORT,
+            .drdyPin   = IST8310_INT_GPIO_PIN,
+#endif
+        },
+        .align = IST8310_ALIGN,
+    },
+#endif
+#if defined(MMC5983_SPI_BUS_ID)
+    {
+        .Init  = Mmc5983_Init,
+        .dev   = {
+            .name  = "mmc5983",
+            .busId = MMC5983_SPI_BUS_ID,
+            .spi   = { .pNssPort = MMC5983_NSS_GPIO_PORT, .nssPin = MMC5983_NSS_GPIO_PIN },
+#if defined(MMC5983_INT_GPIO_PORT)
+            .pDrdyPort = MMC5983_INT_GPIO_PORT,
+            .drdyPin   = MMC5983_INT_GPIO_PIN,
+#endif
+        },
+        .align = MMC5983_ALIGN,
+    },
+#endif
+};
+
+/* A variable rather than ARRAY_SIZE: on a board with no mag the list is empty,
+ * and a literal 0 in a comparison trips -Wtype-limits. */
+static uint32_t const s_MagCount = ARRAY_SIZE (s_Mags);
+
+uint32_t Mag_Count (void) {
+
+    return s_MagCount;
+}
+
+eSTATUS_t Mag_Init (uint32_t index, DataReadySignal_t const* pSignal, Mag_t* pOutSensor) {
 
     if (!pOutSensor) {
         return eSTATUS_NULL_ARG;
     }
+    if (index >= s_MagCount) {
+        return eSTATUS_INVALID_ARG;
+    }
 
     memset (pOutSensor, 0, sizeof (Mag_t));
 
-    pOutSensor->align = Align_Compose (MAG_ALIGN, CFG_BOARD_ALIGN);
+    MagEntry_t const* pEntry = &s_Mags[index];
+    pOutSensor->name         = pEntry->dev.name;
+    pOutSensor->align        = Align_Compose (pEntry->align, CFG_BOARD_ALIGN);
 
     if (pSignal) {
         pOutSensor->drv.cfg.signal = *pSignal;
     }
 
-    return MagDrv_Init (&pOutSensor->drv);
+    return pEntry->Init (&pEntry->dev, &pOutSensor->drv);
 }
 
 eSTATUS_t Mag_Update (Mag_t* pSensor) {

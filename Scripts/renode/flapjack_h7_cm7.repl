@@ -67,7 +67,7 @@ spi5: SPI.STM32H7_SPI @ sysbus 0x40015000
 bmi323: Sensors.BMI323 @ spi1
     port: 4010
     IRQ -> gpioPortC@5
-    // INT1 -> PC5 (IMU_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). The
+    // INT1 -> PC5 (BMI323_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). The
     // port forwards pin 5 to syscfg#2@5 upstream, so this reaches EXTI line 5
     // and EXTI9_5_IRQn without anything further here.
 
@@ -100,14 +100,14 @@ spi5Mux: SPI.SPIMultiplexer @ spi5
 
 mmc5983: Sensors.MMC5983 @ spi5Mux 0x0
     port: 4011
-    // INT -> PF3 (MAG_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). Pin 3 is
+    // INT -> PF3 (MMC5983_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). Pin 3 is
     // untouched by the gpioPortF overrides below, so it keeps upstream's
     // `[0-15] -> syscfg#5@[0-15]` and reaches EXTI line 3 / EXTI3_IRQn.
     IRQ -> gpioPortF@3
 
 bmp390: Sensors.BMP390 @ spi5Mux 0x1
     port: 4012
-    // INT -> PF10 (BARO_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). Only
+    // INT -> PF10 (BMP390_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). Only
     // pins 4 and 6 are overridden below, so pin 10 keeps upstream's
     // `[0-15] -> syscfg#5@[0-15]` and reaches EXTI line 10 / EXTI15_10_IRQn.
     IRQ -> gpioPortF@10

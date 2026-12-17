@@ -60,10 +60,12 @@ typedef struct GpsDriver_s {
 } GpsDriver_t;
 
 /*
- * Fill pOutDriver->cfg first. This function reads it and does NOT clear the
- * struct, the same contract that UartPort_Init and SpiDev_Init keep.
+ * Fill pOutDriver->cfg first. An init reads it and does NOT clear the struct,
+ * the same contract that UartPort_Init keeps.
  */
-eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver);
+typedef eSTATUS_t (*GpsDrvInit_t) (SerialDeviceDesc_t const* pDev, GpsDriver_t* pOutDriver);
+
+eSTATUS_t Ublox_Init (SerialDeviceDesc_t const* pDev, GpsDriver_t* pOutDriver);
 
 
 #endif // DRIVERS_GPS_GPS_DRIVER_H

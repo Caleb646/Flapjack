@@ -110,3 +110,33 @@ eSTATUS_t Exti_Register (ExtiConf_t const* pConf) {
 
     return eSTATUS_SUCCESS;
 }
+
+bool Exti_WantsDataReady (SerialDeviceDesc_t const* pDev, DataReadySignal_t const* pSignal) {
+
+    if (!pSignal || !pSignal->Notify) {
+        return false;
+    }
+    if (!pDev->pDrdyPort) {
+        LOG_WARN ("%s: no data-ready pin on this board; polled", pDev->name);
+        return false;
+    }
+    return true;
+}
+
+eSTATUS_t Exti_RegisterDataReady (SerialDeviceDesc_t const* pDev, DataReadySignal_t const* pSignal, uint32_t trigger) {
+
+    ExtiConf_t const conf = {
+        .pPort       = pDev->pDrdyPort,
+        .pin         = pDev->drdyPin,
+        .trigger     = trigger,
+        .pull        = GPIO_NOPULL,
+        .irqPriority = pSignal->irqPriority,
+        .callback    = pSignal->Notify,
+        .ctx         = pSignal->ctx,
+    };
+    eSTATUS_t const status = Exti_Register (&conf);
+    if (STATUS_FAIL (status)) {
+        LOG_ERROR ("%s: failed to claim its data-ready EXTI line", pDev->name);
+    }
+    return status;
+}

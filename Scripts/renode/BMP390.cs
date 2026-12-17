@@ -60,7 +60,7 @@ namespace Antmicro.Renode.Peripherals.Sensors
         }
 
         // INT pin. Connect it to the pin the board wires it to - PF10 on
-        // flapjack_v1 (BARO_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h).
+        // flapjack_v1 (BMP390_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h).
         public GPIO IRQ { get; private set; }
 
         public void Dispose()

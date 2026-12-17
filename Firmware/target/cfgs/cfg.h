@@ -42,8 +42,8 @@
 
 /*
  * How the flight controller is bolted into the airframe (common/align.h),
- * composed onto each sensor's own die placement (IMU_ALIGN / MAG_ALIGN in the
- * board header) to give the die-to-body rotation the device layer applies.
+ * composed onto each sensor's own die placement (<PART>_ALIGN, e.g. BMI323_ALIGN,
+ * in the board header) to give the die-to-body rotation the device layer applies.
  *
  * It is split from those on purpose. The die placements are facts about the
  * PCB and differ per part. This one is a fact about the build and is shared by

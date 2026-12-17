@@ -32,20 +32,17 @@
 #define SERIAL_LINK_UART      UART_1
 #define SERIAL_LINK_BAUD_RATE 460800U
 
-#define IMU_ENABLED            1U
-#define IMU_SPI                SPI_2
-#define IMU_SPI_BUS_ID         eSPI_2_BUS_ID
-#define IMU_SPI_NSS_GPIO_PORT  GPIOA
-#define IMU_SPI_NSS_GPIO_PIN   GPIO_PIN_11
+#define BMI323_SPI_BUS_ID      eSPI_2_BUS_ID
+#define BMI323_NSS_GPIO_PORT   GPIOA
+#define BMI323_NSS_GPIO_PIN    GPIO_PIN_11
 /*
  * The IMU is a breakout on flying leads rather than a fixed placement, and there
- * is no magnetometer on this board at all. devices/mag.c still compiles for it,
- * so MAG_ALIGN has to exist. Both are identity, because this target is for
- * bring-up, not flight. There is deliberately no default in cfg.h, so a new board that
- * forgets these fails to compile rather than silently flying at identity.
+ * is no magnetometer on this board at all. Identity, because this target is for
+ * bring-up, not flight. There is deliberately no default, so a board that names
+ * a part but forgets its _ALIGN fails to compile rather than silently flying at
+ * identity.
  */
-#define IMU_ALIGN              eALIGN_CW0
-#define MAG_ALIGN              eALIGN_CW0
+#define BMI323_ALIGN           eALIGN_CW0
 
 #define MOTOR_1_ENABLED        1U
 #define MOTOR_1_GPIO_PORT      GPIOC

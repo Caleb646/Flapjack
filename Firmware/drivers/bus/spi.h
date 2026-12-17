@@ -5,6 +5,7 @@
 #include "hal.h"
 #include "target.h"
 
+#include "drivers/device.h"
 #include "drivers/io/gpio.h"
 
 #include <stdint.h>
@@ -36,11 +37,7 @@ typedef struct {
 
 typedef struct {
     SpiBus_t* pBus;
-    struct {
-        eBUS_ID_t busId;
-        GPIO_TypeDef* pNssPort;
-        uint16_t nssPin;
-    } cfg;
+    SerialDeviceDesc_t desc; // a copy, so the caller's need not outlive the device
 } SpiDev_t;
 
 typedef struct {
@@ -54,7 +51,7 @@ FJ_DECLARE_SHARED (uint32_t, g_NumSpiBuses);
 
 SpiBus_t* Spi_GetBusById (eBUS_ID_t busId);
 eSTATUS_t Spi_InitSystem (void);
-eSTATUS_t SpiDev_Init (SpiDev_t* pOutDev);
+eSTATUS_t SpiDev_Init (SerialDeviceDesc_t const* pDesc, SpiDev_t* pOutDev);
 eSTATUS_t SpiDev_Write (SpiDev_t* pDev, uint8_t const* pData, uint16_t size);
 eSTATUS_t SpiDev_WriteRegister (SpiDev_t* pDev, uint8_t reg, uint8_t const* pData, uint16_t size);
 eSTATUS_t SpiDev_ReadRegister (SpiDev_t* pDev, uint8_t reg, uint8_t* pOutData, uint16_t size);

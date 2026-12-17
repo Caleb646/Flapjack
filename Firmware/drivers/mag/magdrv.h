@@ -5,10 +5,10 @@
  * Generic, device-agnostic magnetometer driver interface.
  *
  * The application layer (devices/mag.c) talks to the hardware only through the
- * MagDriver_t vtable below, so backends are interchangeable. The driver profile
- * (drivers/profiles/<profile>.cmake) picks one at compile time with
- * select_driver(). A backend implements `Read`/`IsDataReady` and `MagDrv_Init`,
- * which binds a MagDriver_t to its private state.
+ * MagDriver_t vtable below, so backends are interchangeable. Each backend has
+ * its own init (declared at the bottom), which binds a MagDriver_t to the part
+ * a SerialDeviceDesc_t describes. devices/mag.c lists the parts the board
+ * header declares and picks the init for each.
  *
  * `Read` returns the magnetic field in microtesla, in the die frame. Register
  * access and scaling are the backend's job.
@@ -40,9 +40,12 @@ typedef struct MagDriver_s {
 } MagDriver_t;
 
 /*
- * Fill in pOutDriver->cfg first. This function reads it and does NOT clear the
- * struct, which is the same contract UartPort_Init and SpiDev_Init follow.
+ * Fill in pOutDriver->cfg first. An init reads it and does NOT clear the
+ * struct, which is the same contract UartPort_Init follows.
  */
-eSTATUS_t MagDrv_Init (MagDriver_t* pOutDriver);
+typedef eSTATUS_t (*MagDrvInit_t) (SerialDeviceDesc_t const* pDev, MagDriver_t* pOutDriver);
+
+eSTATUS_t Mmc5983_Init (SerialDeviceDesc_t const* pDev, MagDriver_t* pOutDriver);
+eSTATUS_t Ist8310_Init (SerialDeviceDesc_t const* pDev, MagDriver_t* pOutDriver);
 
 #endif // DRIVERS_MAG_MAG_DRIVER_H

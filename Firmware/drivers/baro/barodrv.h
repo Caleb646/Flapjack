@@ -5,9 +5,10 @@
  * Generic, device-agnostic barometer driver interface.
  *
  * The application layer (devices/baro.c) talks to the hardware only through the
- * BaroDriver_t vtable below, so a real pressure sensor and a simulation backend
- * are interchangeable. A backend implements `Read`/`IsDataReady` and
- * `BaroDrv_Init`, which binds a BaroDriver_t to its private state.
+ * BaroDriver_t vtable below, so backends are interchangeable. Each backend has
+ * its own init (declared at the bottom), which binds a BaroDriver_t to the part
+ * a SerialDeviceDesc_t describes. devices/baro.c lists the parts the board
+ * header declares and picks the init for each.
  *
  * `Read` returns pressure already in pascals and temperature in degrees C.
  * Register access, oversampling and the part's own compensation polynomial are
@@ -42,9 +43,12 @@ typedef struct BaroDriver_s {
 } BaroDriver_t;
 
 /*
- * Fill in pOutDriver->cfg first. This function reads it and does NOT clear the
- * struct, which is the same contract UartPort_Init and SpiDev_Init follow.
+ * Fill in pOutDriver->cfg first. An init reads it and does NOT clear the
+ * struct, which is the same contract UartPort_Init follows.
  */
-eSTATUS_t BaroDrv_Init (BaroDriver_t* pOutDriver);
+typedef eSTATUS_t (*BaroDrvInit_t) (SerialDeviceDesc_t const* pDev, BaroDriver_t* pOutDriver);
+
+eSTATUS_t Bmp390_Init (SerialDeviceDesc_t const* pDev, BaroDriver_t* pOutDriver);
+eSTATUS_t Bmp581_Init (SerialDeviceDesc_t const* pDev, BaroDriver_t* pOutDriver);
 
 #endif // DRIVERS_BARO_BARO_DRIVER_H

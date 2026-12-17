@@ -31,6 +31,8 @@
 
 #include "core/core.h"
 
+#include "drivers/device.h"
+
 #include <stdint.h>
 
 /* Runs in ISR context. Keep it to signalling; do no bus traffic here. */
@@ -54,5 +56,17 @@ typedef struct {
  * re-point the line and strand the first owner rather than adding to it.
  */
 eSTATUS_t Exti_Register (ExtiConf_t const* pConf);
+
+/*
+ * The two steps every sensor backend takes with its data-ready line.
+ *
+ * Exti_WantsDataReady says whether to use it: the caller passed a Notify AND
+ * the device has a pin. A Notify with no pin logs a warning and returns false,
+ * and the backend then leaves the part's interrupt output alone and is polled.
+ *
+ * Exti_RegisterDataReady claims the line and routes its edge to the signal.
+ */
+bool Exti_WantsDataReady (SerialDeviceDesc_t const* pDev, DataReadySignal_t const* pSignal);
+eSTATUS_t Exti_RegisterDataReady (SerialDeviceDesc_t const* pDev, DataReadySignal_t const* pSignal, uint32_t trigger);
 
 #endif // DRIVERS_IO_EXTI_H

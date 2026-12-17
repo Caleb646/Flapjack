@@ -76,7 +76,11 @@ void Gps_Task (void* args) {
         .irqPriority = GPS_RX_IRQ_PRIORITY,
     };
 
-    if (STATUS_FAIL (Gps_Init (&s_Gps, &signal))) {
+    // Entry 0 only: the u-blox backend can serve one receiver.
+    if (Gps_Count () > 1U) {
+        LOG_WARN ("Board declares %u GPS receivers; only the first is used", (unsigned)Gps_Count ());
+    }
+    if (STATUS_FAIL (Gps_Init (0U, &signal, &s_Gps))) {
         LOG_ERROR ("GPS unavailable; task exiting");
         /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
          * a failed configASSERT resets the FC into the same failure on every boot. */

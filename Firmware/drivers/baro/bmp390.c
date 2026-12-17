@@ -1,5 +1,5 @@
 /*
- * BMP390 barometer backend. Sits on SPI5, sharing the bus with the magnetometer
+ * BMP390 barometer backend, on SPI. On V1 it shares SPI5 with the magnetometer
  * on its own NSS (target/flapjack_v1/flapjack_v1.h).
  *
  * Configured from the "Drone" row of datasheet Table 10 (recommended settings
@@ -30,8 +30,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
-
-#if defined(BARO_SPI_BUS_ID)
 
 #define BMP390_CHIP_ID        0x60U
 #define BMP390_CMD_SOFT_RESET 0xB6U
@@ -213,14 +211,11 @@ STATIC bool Bmp390_IsDataReady (void* ctx) {
     return (status & BMP390_DRDY_PRESS) > 0U;
 }
 
-STATIC eSTATUS_t Bmp390_HwInit (Bmp390_t* pBaro, DataReadySignal_t const* pSignal) {
+STATIC eSTATUS_t Bmp390_HwInit (SerialDeviceDesc_t const* pDev, DataReadySignal_t const* pSignal, Bmp390_t* pBaro) {
 
-    bool useInterrupt = (pSignal != NULL) && (pSignal->Notify != NULL);
+    bool const useInterrupt = Exti_WantsDataReady (pDev, pSignal);
 
-    pBaro->spiDev.cfg.busId    = BARO_SPI_BUS_ID;
-    pBaro->spiDev.cfg.pNssPort = BARO_SPI_NSS_GPIO_PORT;
-    pBaro->spiDev.cfg.nssPin   = BARO_SPI_NSS_GPIO_PIN;
-    if (SpiDev_Init (&pBaro->spiDev) != eSTATUS_SUCCESS) {
+    if (SpiDev_Init (pDev, &pBaro->spiDev) != eSTATUS_SUCCESS) {
         LOG_ERROR ("Failed to initialize SPI device for BARO");
         return eSTATUS_FAILURE;
     }
@@ -250,24 +245,10 @@ STATIC eSTATUS_t Bmp390_HwInit (Bmp390_t* pBaro, DataReadySignal_t const* pSigna
     uint8_t pwrCtrl = BMP390_PRESS_EN | BMP390_TEMP_EN | BMP390_MODE_NORMAL;
     GOTO_IF (BaroWrite (pBaro, BMP390_REG_PWR_CTRL, pwrCtrl) != eSTATUS_SUCCESS, error, "Failed to enable BARO measurement");
 
-#if BRD_IS_ENABLED (BARO_INT)
-    if (useInterrupt) {
-        ExtiConf_t extiConf = {
-            .pPort       = BRD_GET_GPIO_PORT (BARO, INT),
-            .pin         = BRD_GET_GPIO_PIN (BARO, INT),
-            .trigger     = GPIO_MODE_IT_RISING,   // active-high pulse; see BMP390_INT_LEVEL_HIGH
-            .pull        = GPIO_NOPULL,
-            .irqPriority = pSignal->irqPriority,
-            .callback    = pSignal->Notify,
-            .ctx         = pSignal->ctx,
-        };
-        GOTO_IF (Exti_Register (&extiConf) != eSTATUS_SUCCESS, error, "Failed to claim BARO data ready EXTI line");
+    // An active-high pulse; see BMP390_INT_LEVEL_HIGH.
+    if (useInterrupt && STATUS_FAIL (Exti_RegisterDataReady (pDev, pSignal, GPIO_MODE_IT_RISING))) {
+        goto error;
     }
-#else
-    if (useInterrupt) {
-        LOG_WARN ("Board declares no BARO_INT pin; baro data ready stays polled");
-    }
-#endif
 
     LOG_INFO ("Successfully initialized BARO");
     return eSTATUS_SUCCESS;
@@ -313,9 +294,9 @@ STATIC eSTATUS_t Bmp390_Read (void* ctx, bool forcePolling, BaroData_t* pOutData
     return eSTATUS_SUCCESS;
 }
 
-eSTATUS_t BaroDrv_Init (BaroDriver_t* pOutDriver) {
+eSTATUS_t Bmp390_Init (SerialDeviceDesc_t const* pDev, BaroDriver_t* pOutDriver) {
 
-    if (!pOutDriver) {
+    if (!pDev || !pOutDriver) {
         return eSTATUS_NULL_ARG;
     }
 
@@ -331,15 +312,5 @@ eSTATUS_t BaroDrv_Init (BaroDriver_t* pOutDriver) {
     Bmp390_t* pBaro = (Bmp390_t*)pOutDriver->ctx;
     memset (pBaro, 0, sizeof (Bmp390_t));
 
-    return Bmp390_HwInit (pBaro, &pOutDriver->cfg.signal);
+    return Bmp390_HwInit (pDev, &pOutDriver->cfg.signal, pBaro);
 }
-
-#else // board declares no barometer wiring
-
-eSTATUS_t BaroDrv_Init (BaroDriver_t* pOutDriver) {
-
-    FJ_UNUSED (pOutDriver);
-    return eSTATUS_UNSUPPORTED;
-}
-
-#endif // BARO_SPI_BUS_ID

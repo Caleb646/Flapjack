@@ -1,5 +1,5 @@
 /*
- * MMC5983MA magnetometer backend. Sits on SPI5, sharing the bus with the
+ * MMC5983MA magnetometer backend, on SPI. On V1 it shares SPI5 with the
  * barometer on its own NSS (target/flapjack_v1/flapjack_v1.h).
  *
  * The part runs in continuous measurement mode at 100 Hz, so Read never waits
@@ -33,8 +33,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
-
-#if defined(MAG_SPI_BUS_ID)
 
 #define MMC5983_PROD_ID        0x30U
 
@@ -114,7 +112,7 @@ STATIC Vec3f MagRaw2Microtesla (Vec3u raw) {
      * backend that converts the part's output into the project's units. Which
      * axis is the reversed one cannot be observed from outside the part, since
      * any choice gives the same body frame. So z is negated, which leaves die z
-     * pointing out of the board's top face, as with the BMI323. MAG_ALIGN is
+     * pointing out of the board's top face, as with the BMI323. MMC5983_ALIGN is
      * measured against this.
      */
     output.z     = (float)MAG_SIGNED_POS_MAX - ((float)raw.z);
@@ -139,14 +137,11 @@ STATIC bool Mmc5983_IsDataReady (void* ctx) {
     return (status & MMC5983_MEAS_M_DONE) > 0U;
 }
 
-STATIC eSTATUS_t Mmc5983_HwInit (Mmc5983_t* pMag, DataReadySignal_t const* pSignal) {
+STATIC eSTATUS_t Mmc5983_HwInit (SerialDeviceDesc_t const* pDev, DataReadySignal_t const* pSignal, Mmc5983_t* pMag) {
 
-    bool useInterrupt = (pSignal != NULL) && (pSignal->Notify != NULL);
+    bool const useInterrupt = Exti_WantsDataReady (pDev, pSignal);
 
-    pMag->spiDev.cfg.busId    = MAG_SPI_BUS_ID;
-    pMag->spiDev.cfg.pNssPort = MAG_SPI_NSS_GPIO_PORT;
-    pMag->spiDev.cfg.nssPin   = MAG_SPI_NSS_GPIO_PIN;
-    if (SpiDev_Init (&pMag->spiDev) != eSTATUS_SUCCESS) {
+    if (SpiDev_Init (pDev, &pMag->spiDev) != eSTATUS_SUCCESS) {
         LOG_ERROR ("Failed to initialize SPI device for MAG");
         return eSTATUS_FAILURE;
     }
@@ -187,24 +182,10 @@ STATIC eSTATUS_t Mmc5983_HwInit (Mmc5983_t* pMag, DataReadySignal_t const* pSign
     ctrl2 |= MMC5983_PRD_SET_2 | MMC5983_EN_PRD_SET;
     GOTO_IF (MagWrite (pMag, MMC5983_REG_INT_CTRL_2, ctrl2) != eSTATUS_SUCCESS, error, "Failed to configure MAG INT_CTRL_2 register");
 
-#if BRD_IS_ENABLED (MAG_INT)
-    if (useInterrupt) {
-        ExtiConf_t extiConf = {
-            .pPort       = BRD_GET_GPIO_PORT (MAG, INT),
-            .pin         = BRD_GET_GPIO_PIN (MAG, INT),
-            .trigger     = GPIO_MODE_IT_RISING,   // INT_MDONE drives the pin high on a completed measurement
-            .pull        = GPIO_NOPULL,
-            .irqPriority = pSignal->irqPriority,
-            .callback    = pSignal->Notify,
-            .ctx         = pSignal->ctx,
-        };
-        GOTO_IF (Exti_Register (&extiConf) != eSTATUS_SUCCESS, error, "Failed to claim MAG data ready EXTI line");
+    // INT_MDONE drives the pin high on a completed measurement.
+    if (useInterrupt && STATUS_FAIL (Exti_RegisterDataReady (pDev, pSignal, GPIO_MODE_IT_RISING))) {
+        goto error;
     }
-#else
-    if (useInterrupt) {
-        LOG_WARN ("Board declares no MAG_INT pin; mag data ready stays polled");
-    }
-#endif
 
     LOG_INFO ("Successfully initialized MAG");
     return eSTATUS_SUCCESS;
@@ -254,9 +235,9 @@ STATIC eSTATUS_t Mmc5983_Read (void* ctx, bool forcePolling, MagData_t* pOutData
     return eSTATUS_SUCCESS;
 }
 
-eSTATUS_t MagDrv_Init (MagDriver_t* pOutDriver) {
+eSTATUS_t Mmc5983_Init (SerialDeviceDesc_t const* pDev, MagDriver_t* pOutDriver) {
 
-    if (!pOutDriver) {
+    if (!pDev || !pOutDriver) {
         return eSTATUS_NULL_ARG;
     }
 
@@ -272,15 +253,5 @@ eSTATUS_t MagDrv_Init (MagDriver_t* pOutDriver) {
     Mmc5983_t* pMag = (Mmc5983_t*)pOutDriver->ctx;
     memset (pMag, 0, sizeof (Mmc5983_t));
 
-    return Mmc5983_HwInit (pMag, &pOutDriver->cfg.signal);
+    return Mmc5983_HwInit (pDev, &pOutDriver->cfg.signal, pMag);
 }
-
-#else // board declares no magnetometer wiring
-
-eSTATUS_t MagDrv_Init (MagDriver_t* pOutDriver) {
-
-    FJ_UNUSED (pOutDriver);
-    return eSTATUS_UNSUPPORTED;
-}
-
-#endif // MAG_SPI_BUS_ID

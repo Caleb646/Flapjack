@@ -5,10 +5,10 @@
  * Generic, device-agnostic IMU driver interface.
  *
  * The application layer (devices/imu.c) talks to the hardware only through the
- * ImuDriver_t vtable below, so backends are interchangeable. The driver profile
- * (drivers/profiles/<profile>.cmake) picks one at compile time with
- * select_driver(). A backend implements `Read`/`IsDataReady` and `ImuDrv_Init`,
- * which binds an ImuDriver_t to its private state.
+ * ImuDriver_t vtable below, so backends are interchangeable. Each backend has
+ * its own init (declared at the bottom), which binds an ImuDriver_t to the part
+ * a SerialDeviceDesc_t describes. devices/imu.c lists the parts the board
+ * header declares and picks the init for each.
  *
  * `Read` returns samples in engineering units (accel in m/s2, gyro in deg/s),
  * in the SENSOR's own frame and sign convention. A backend applies only what
@@ -94,9 +94,11 @@ typedef struct ImuDriver_s {
 } ImuDriver_t;
 
 /*
- * Fill in pOutDriver->cfg first. This function reads it and does NOT clear the
- * struct, which is the same contract UartPort_Init and SpiDev_Init follow.
+ * Fill in pOutDriver->cfg first. An init reads it and does NOT clear the
+ * struct, which is the same contract UartPort_Init follows.
  */
-eSTATUS_t ImuDrv_Init (ImuDriver_t* pOutDriver);
+typedef eSTATUS_t (*ImuDrvInit_t) (SerialDeviceDesc_t const* pDev, ImuDriver_t* pOutDriver);
+
+eSTATUS_t Bmi323_Init (SerialDeviceDesc_t const* pDev, ImuDriver_t* pOutDriver);
 
 #endif // DRIVERS_IMU_IMU_DRIVER_H

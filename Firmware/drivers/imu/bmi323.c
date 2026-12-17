@@ -203,6 +203,7 @@ typedef struct {
 } IMUGyroConf;
 
 typedef struct {
+    SerialDeviceDesc_t const* pDev;
     IMUAccConf aconf;
     IMUGyroConf gconf;
     DataReadySignal_t signal;
@@ -921,8 +922,6 @@ STATIC eSTATUS_t IMUConvertRaw (eImuAccRange_t aRange, Vec3i ra, eImuGyroRange_t
 
 eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
 
-#if defined(IMU_SPI_BUS_ID)
-
     if (!pOutIMU) {
         LOG_ERROR ("Output vIMU_t pointer is NULL");
         return eSTATUS_FAILURE;
@@ -941,11 +940,8 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
     pIMU->aconf    = accConf;
     pIMU->gconf    = gyroConf;
 
-    pIMU->nBusDummyBytes      = 1;
-    pIMU->spiDev.cfg.busId    = IMU_SPI_BUS_ID;
-    pIMU->spiDev.cfg.pNssPort = IMU_SPI_NSS_GPIO_PORT;
-    pIMU->spiDev.cfg.nssPin   = IMU_SPI_NSS_GPIO_PIN;
-    status                    = SpiDev_Init (&pIMU->spiDev);
+    pIMU->nBusDummyBytes = 1;
+    status               = SpiDev_Init (conf.pDev, &pIMU->spiDev);
     GOTO_IF (STATUS_FAIL (status), error, "Failed to setup spi device for imu");
 
     /*
@@ -1018,8 +1014,7 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
      * polls the FIFO, which the BUSY contract already covers. The interrupt
      * decides only WHEN the caller reads.
      */
-#if BRD_IS_ENABLED (IMU_INT)
-    if (conf.signal.Notify) {
+    if (Exti_WantsDataReady (conf.pDev, &conf.signal)) {
 
         status = IMUSetupInterrupts (pIMU);
         GOTO_IF (STATUS_FAIL (status), error, "Failed to map imu data ready onto INT1");
@@ -1027,23 +1022,12 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
         status = IMUEnableInterrupts (pIMU);
         GOTO_IF (STATUS_FAIL (status), error, "Failed to enable imu INT1 output");
 
-        ExtiConf_t extiConf = {
-            .pPort       = BRD_GET_GPIO_PORT (IMU, INT),
-            .pin         = BRD_GET_GPIO_PIN (IMU, INT),
-            .trigger     = GPIO_MODE_IT_RISING,   // INT1 is set up above as push-pull, active high
-            .pull        = GPIO_NOPULL,
-            .irqPriority = conf.signal.irqPriority,
-            .callback    = conf.signal.Notify,
-            .ctx         = conf.signal.ctx,
-        };
-        status = Exti_Register (&extiConf);
-        GOTO_IF (STATUS_FAIL (status), error, "Failed to claim imu data ready EXTI line");
+        // INT1 is set up above as push-pull, active high.
+        status = Exti_RegisterDataReady (conf.pDev, &conf.signal, GPIO_MODE_IT_RISING);
+        if (STATUS_FAIL (status)) {
+            goto error;
+        }
     }
-#else
-    if (conf.signal.Notify) {
-        LOG_WARN ("Board declares no IMU_INT pin; imu data ready stays polled");
-    }
-#endif
 
     /* Last, so the self-calibration's frames are flushed rather than read. */
     status = IMUSetupFifo (pIMU);
@@ -1057,14 +1041,6 @@ eSTATUS_t IMU_Init_ (IMUInitConf_t conf, vIMU_t* pOutIMU) {
 error:
     memset (pIMU, 0, sizeof (vIMU_t));
     return eSTATUS_FAILURE;
-
-#else  // board has no IMU wiring
-
-    FJ_UNUSED (conf);
-    FJ_UNUSED (pOutIMU);
-    return eSTATUS_FAILURE;
-
-#endif // IMU_SPI_BUS_ID
 }
 
 /*
@@ -1314,17 +1290,15 @@ STATIC eSTATUS_t Bmi323_Read (void* ctx, bool forcePolling, ImuData_t* pOutData)
     return IMU_Update ((Bmi323_t*)ctx, pOutData);
 }
 
-eSTATUS_t ImuDrv_Init (ImuDriver_t* pOutDriver) {
+eSTATUS_t Bmi323_Init (SerialDeviceDesc_t const* pDev, ImuDriver_t* pOutDriver) {
 
-    if (!pOutDriver) {
+    if (!pDev || !pOutDriver) {
         return eSTATUS_NULL_ARG;
     }
 
     /*
-     * There is one IMU, and Allocate() is a bump allocator with no free, so
-     * this uses a static instance rather than a fresh block per call. Imu_Task
-     * retries init until it succeeds. With Allocate(), each retry would take
-     * another Bmi323_t from the shared pool until nothing was left.
+     * A static instance, so this backend serves ONE BMI323. That is all a board
+     * has (Imu_Task runs entry 0 only); a second would need Allocate() here.
      */
     static Bmi323_t s_bmi323;
 
@@ -1335,6 +1309,7 @@ eSTATUS_t ImuDrv_Init (ImuDriver_t* pOutDriver) {
     pOutDriver->Read = Bmi323_Read;
 
     IMUInitConf_t conf = { 0 };
+    conf.pDev          = pDev;
     conf.aconf.range   = pOutDriver->cfg.accRange;
     conf.aconf.odr     = pOutDriver->cfg.odr;
     conf.aconf.bw      = eIMU_ACC_BW_HALF;

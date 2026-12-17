@@ -27,7 +27,7 @@
 #error "UNIT_TEST should be defined in this file"
 #endif
 
-/* gps.c reaches the UART only through GpsDrv_Init. Nothing here drives a real
+/* gps.c reaches the UART only through Ublox_Init. Nothing here drives a real
  * port - the assembler is fed directly, exactly as the RX ISR feeds it, and the
  * backend's Read/IsDataReady are called through the same signatures the vtable
  * binds - so this satisfies the linker instead of pulling in uart.c, which does
@@ -66,7 +66,7 @@ void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size);
 eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData);
 bool Gps_IsDataReady (void* ctx);
 
-/* The data-ready signal the RX handler raises. GpsDrv_Init copies cfg.signal
+/* The data-ready signal the RX handler raises. Ublox_Init copies cfg.signal
  * into it on the board; here it is written directly, for the same reason the
  * assembler is fed directly rather than through a UART. */
 extern DataReadySignal_t s_Signal;
@@ -470,7 +470,7 @@ static void test_ConfiguredOutput_SendsNothing (void) {
 
 static void test_NullArgs_AreRejected (void) {
     TEST_ASSERT_EQUAL (eSTATUS_NULL_ARG, Gps_Read (NULL, false, NULL));
-    TEST_ASSERT_EQUAL (eSTATUS_NULL_ARG, GpsDrv_Init (NULL));
+    TEST_ASSERT_EQUAL (eSTATUS_NULL_ARG, Ublox_Init (NULL, NULL));
 }
 
 int main (void) {

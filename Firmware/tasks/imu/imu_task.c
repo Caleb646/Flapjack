@@ -77,7 +77,12 @@ void Imu_Task (void* args) {
         .irqPriority = IMU_DRDY_IRQ_PRIORITY,
     };
 
-    if (STATUS_FAIL (Imu_Init (&s_imu, &signal))) {
+    /* Entry 0 only. rate.gyro, the batch mean and Control's 800 Hz pacing are
+     * all built around one part. */
+    if (Imu_Count () > 1U) {
+        LOG_WARN ("Board declares %u IMUs; only the first is used", (unsigned)Imu_Count ());
+    }
+    if (STATUS_FAIL (Imu_Init (0U, &signal, &s_imu))) {
         LOG_ERROR ("Imu unavailable; task exiting");
         /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
          * a failed configASSERT resets the FC into the same failure on every boot. */

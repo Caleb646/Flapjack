@@ -6,15 +6,57 @@
 
 #include <string.h>
 
-eSTATUS_t Imu_Init (Imu_t* pOutSensor, DataReadySignal_t const* pSignal) {
+typedef struct {
+    ImuDrvInit_t Init;
+    SerialDeviceDesc_t dev;
+    eSensorAlign_t align; // die -> board
+} ImuEntry_t;
+
+/*
+ * Every IMU the board header declares, one block per part this layer knows.
+ * ORDER IS PRIORITY: Imu_Task runs the first entry the board declares.
+ */
+static ImuEntry_t const s_Imus[] = {
+#if defined(BMI323_SPI_BUS_ID)
+    {
+        .Init  = Bmi323_Init,
+        .dev   = {
+            .name  = "bmi323",
+            .busId = BMI323_SPI_BUS_ID,
+            .spi   = { .pNssPort = BMI323_NSS_GPIO_PORT, .nssPin = BMI323_NSS_GPIO_PIN },
+#if defined(BMI323_INT_GPIO_PORT)
+            .pDrdyPort = BMI323_INT_GPIO_PORT,
+            .drdyPin   = BMI323_INT_GPIO_PIN,
+#endif
+        },
+        .align = BMI323_ALIGN,
+    },
+#endif
+};
+
+/* A variable rather than ARRAY_SIZE: on a board with no IMU the list is empty,
+ * and a literal 0 in a comparison trips -Wtype-limits. */
+static uint32_t const s_ImuCount = ARRAY_SIZE (s_Imus);
+
+uint32_t Imu_Count (void) {
+
+    return s_ImuCount;
+}
+
+eSTATUS_t Imu_Init (uint32_t index, DataReadySignal_t const* pSignal, Imu_t* pOutSensor) {
 
     if (!pOutSensor) {
         return eSTATUS_NULL_ARG;
     }
+    if (index >= s_ImuCount) {
+        return eSTATUS_INVALID_ARG;
+    }
 
     memset (pOutSensor, 0, sizeof (Imu_t));
 
-    pOutSensor->align = Align_Compose (IMU_ALIGN, CFG_BOARD_ALIGN);
+    ImuEntry_t const* pEntry = &s_Imus[index];
+    pOutSensor->name         = pEntry->dev.name;
+    pOutSensor->align        = Align_Compose (pEntry->align, CFG_BOARD_ALIGN);
 
     /* Headroom for vibration, not for flight rates: props-off idle already
      * swung the accel 1.2 g, and vibration grows with motor speed. */
@@ -27,13 +69,7 @@ eSTATUS_t Imu_Init (Imu_t* pOutSensor, DataReadySignal_t const* pSignal) {
         pOutSensor->drv.cfg.signal = *pSignal;
     }
 
-    eSTATUS_t status = eSTATUS_SUCCESS;
-    do {
-
-        status = ImuDrv_Init (&pOutSensor->drv);
-
-    } while(0);
-    return status;
+    return pEntry->Init (&pEntry->dev, &pOutSensor->drv);
 }
 
 eSTATUS_t Imu_Update (Imu_t* pSensor) {

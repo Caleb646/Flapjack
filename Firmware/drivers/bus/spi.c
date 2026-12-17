@@ -246,19 +246,20 @@ SpiBus_t* Spi_GetBusById (eBUS_ID_t busId) {
     return NULL;
 }
 
-eSTATUS_t SpiDev_Init (SpiDev_t* pOutDev) {
+eSTATUS_t SpiDev_Init (SerialDeviceDesc_t const* pDesc, SpiDev_t* pOutDev) {
 
-    if (!pOutDev) {
+    if (!pDesc || !pOutDev) {
         return eSTATUS_FAILURE;
     }
 
-    SpiBus_t* pBus = Spi_GetBusById (pOutDev->cfg.busId);
+    SpiBus_t* pBus = BUS_ID_IS_SPI (pDesc->busId) ? Spi_GetBusById (pDesc->busId) : NULL;
     if (!pBus) {
+        LOG_ERROR ("%s: not on an enabled SPI bus", pDesc->name);
         return eSTATUS_FAILURE;
     }
 
-    GPIO_TypeDef* pNssPort    = pOutDev->cfg.pNssPort;
-    uint16_t nssPin           = pOutDev->cfg.nssPin;
+    GPIO_TypeDef* pNssPort    = pDesc->spi.pNssPort;
+    uint16_t nssPin           = pDesc->spi.nssPin;
     GPIO_InitTypeDef gpioInit = { 0 };
     gpioInit.Mode             = GPIO_MODE_OUTPUT_PP;
     gpioInit.Pull             = GPIO_NOPULL;
@@ -268,6 +269,7 @@ eSTATUS_t SpiDev_Init (SpiDev_t* pOutDev) {
     HAL_GPIO_Init (pNssPort, &gpioInit);
     HAL_GPIO_WritePin (pNssPort, nssPin, GPIO_PIN_SET);
 
+    pOutDev->desc = *pDesc;
     pOutDev->pBus = pBus;
     return eSTATUS_SUCCESS;
 }
@@ -310,9 +312,9 @@ eSTATUS_t SpiDev_WriteRead_ (SpiDev_t* pDev, uint8_t const* pTx, uint8_t* pRx, u
 eSTATUS_t SpiDev_Write (SpiDev_t* pDev, uint8_t const* pData, uint16_t size) {
 
     SpiBus_Lock (pDev);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_RESET);
     HAL_StatusTypeDef status = HAL_SPI_Transmit (&pDev->pBus->handle, pData, size, HAL_MAX_DELAY);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_SET);
     SpiBus_Unlock (pDev);
 
     return (status == HAL_OK) ? eSTATUS_SUCCESS : eSTATUS_FAILURE;
@@ -321,11 +323,11 @@ eSTATUS_t SpiDev_Write (SpiDev_t* pDev, uint8_t const* pData, uint16_t size) {
 eSTATUS_t SpiDev_WriteRegister (SpiDev_t* pDev, uint8_t reg, uint8_t const* pData, uint16_t size) {
 
     SpiBus_Lock (pDev);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_RESET);
     reg &= 0x7FU; // clear read bit
     HAL_StatusTypeDef status  = HAL_SPI_Transmit (&pDev->pBus->handle, &reg, 1U, HAL_MAX_DELAY);
     HAL_StatusTypeDef status2 = HAL_SPI_Transmit (&pDev->pBus->handle, pData, size, HAL_MAX_DELAY);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_SET);
     SpiBus_Unlock (pDev);
 
     return (status == HAL_OK && status2 == HAL_OK) ? eSTATUS_SUCCESS : eSTATUS_FAILURE;
@@ -334,7 +336,7 @@ eSTATUS_t SpiDev_WriteRegister (SpiDev_t* pDev, uint8_t reg, uint8_t const* pDat
 eSTATUS_t SpiDev_ReadRegister (SpiDev_t* pDev, uint8_t reg, uint8_t* pOutData, uint16_t size) {
 
     SpiBus_Lock (pDev);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_RESET);
     reg |= 0x80U; // set read bit
     HAL_StatusTypeDef status = HAL_SPI_Transmit (&pDev->pBus->handle, &reg, 1U, HAL_MAX_DELAY);
 
@@ -348,7 +350,7 @@ eSTATUS_t SpiDev_ReadRegister (SpiDev_t* pDev, uint8_t reg, uint8_t* pOutData, u
      */
     HAL_StatusTypeDef status2 =
     HAL_SPI_TransmitReceive (&pDev->pBus->handle, pOutData, pOutData, size, HAL_MAX_DELAY);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_SET);
     SpiBus_Unlock (pDev);
 
     return (status == HAL_OK && status2 == HAL_OK) ? eSTATUS_SUCCESS : eSTATUS_FAILURE;
@@ -357,10 +359,10 @@ eSTATUS_t SpiDev_ReadRegister (SpiDev_t* pDev, uint8_t reg, uint8_t* pOutData, u
 eSTATUS_t SpiDev_WriteRead (SpiDev_t* pDev, uint8_t const* pTxData, uint8_t* pRxData, uint16_t size) {
 
     SpiBus_Lock (pDev);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_RESET);
     HAL_StatusTypeDef status =
     HAL_SPI_TransmitReceive (&pDev->pBus->handle, pTxData, pRxData, size, HAL_MAX_DELAY);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_SET);
     SpiBus_Unlock (pDev);
     return (status == HAL_OK) ? eSTATUS_SUCCESS : eSTATUS_FAILURE;
 }
@@ -368,7 +370,7 @@ eSTATUS_t SpiDev_WriteRead (SpiDev_t* pDev, uint8_t const* pTxData, uint8_t* pRx
 eSTATUS_t SpiDev_Transactions (SpiDev_t* pDev, SpiDevTransaction_t* pTransactions, uint32_t nTransactions) {
 
     SpiBus_Lock (pDev);
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_RESET);
     for (uint32_t i = 0; i < nTransactions; ++i) {
         SpiDevTransaction_t* pTransaction = &pTransactions[i];
         HAL_SPI_TransmitReceive (
@@ -379,7 +381,7 @@ eSTATUS_t SpiDev_Transactions (SpiDev_t* pDev, SpiDevTransaction_t* pTransaction
         HAL_MAX_DELAY
         );
     }
-    HAL_GPIO_WritePin (pDev->cfg.pNssPort, pDev->cfg.nssPin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin (pDev->desc.spi.pNssPort, pDev->desc.spi.nssPin, GPIO_PIN_SET);
     SpiBus_Unlock (pDev);
     return eSTATUS_SUCCESS;
 }

@@ -70,10 +70,9 @@
 #define SPI_5_AF                    GPIO_AF5_SPI5
 #define SPI_5_MAX_SCK_HZ            10000000U
 
-#define IMU_ENABLED            1U
-#define IMU_SPI_BUS_ID         eSPI_1_BUS_ID
-#define IMU_SPI_NSS_GPIO_PORT  GPIOC
-#define IMU_SPI_NSS_GPIO_PIN   GPIO_PIN_4
+#define BMI323_SPI_BUS_ID           eSPI_1_BUS_ID
+#define BMI323_NSS_GPIO_PORT        GPIOC
+#define BMI323_NSS_GPIO_PIN         GPIO_PIN_4
 /*
  * BMI323 INT1, data ready. The EXTI line is the PIN NUMBER, not the port, and
  * SYSCFG_EXTICR routes exactly one port to each line. The three sensor interrupt
@@ -83,9 +82,8 @@
  * The pin numbers these collide with (PA5 on SPI1, PC10 on SPI3) are
  * alternate-function pins and never drive EXTI, so those lines are free.
  */
-#define IMU_INT_ENABLED        1U
-#define IMU_INT_GPIO_PORT      GPIOC
-#define IMU_INT_GPIO_PIN       GPIO_PIN_5
+#define BMI323_INT_GPIO_PORT        GPIOC
+#define BMI323_INT_GPIO_PIN         GPIO_PIN_5
 /*
  * BMI323 die placement (common/align.h): die x toward the nose, die z out of
  * the board's top face. MEASURED on the bench (2026-11-22, board in the
@@ -98,40 +96,36 @@
  * fits the register never having taken effect on the data registers; the
  * driver no longer writes it.
  */
-#define IMU_ALIGN              eALIGN_FLIP_CW0
+#define BMI323_ALIGN                eALIGN_FLIP_CW0
 
 #define EXT_FLASH_ENABLED           1U
 #define EXT_FLASH_SPI_BUS_ID        eSPI_3_BUS_ID
 #define EXT_FLASH_SPI_NSS_GPIO_PORT GPIOA
 #define EXT_FLASH_SPI_NSS_GPIO_PIN  GPIO_PIN_15
 
-#define MAG_ENABLED                 1U
-#define MAG_SPI_BUS_ID              eSPI_5_BUS_ID
-#define MAG_SPI_NSS_GPIO_PORT       GPIOF
-#define MAG_SPI_NSS_GPIO_PIN        GPIO_PIN_4
-// MMC5983 INT, measurement done. EXTI line 3 - see IMU_INT_GPIO_PIN.
-#define MAG_INT_ENABLED             1U
-#define MAG_INT_GPIO_PORT           GPIOF
-#define MAG_INT_GPIO_PIN            GPIO_PIN_3
+#define MMC5983_SPI_BUS_ID          eSPI_5_BUS_ID
+#define MMC5983_NSS_GPIO_PORT       GPIOF
+#define MMC5983_NSS_GPIO_PIN        GPIO_PIN_4
+// MMC5983 INT, measurement done. EXTI line 3 - see BMI323_INT_GPIO_PIN.
+#define MMC5983_INT_GPIO_PORT       GPIOF
+#define MMC5983_INT_GPIO_PIN        GPIO_PIN_3
 /*
  * MMC5983 die placement, applied AFTER mmc5983.c un-mirrors the part's z axis.
- * MEASURED in the same bench session as IMU_ALIGN, by fitting field + offset
+ * MEASURED in the same bench session as BMI323_ALIGN, by fitting field + offset
  * across the tilts with the IMU-derived attitude: this rotation fit 8x better
  * than any other, at 0.42 G and +61 deg dip (northern hemisphere).
  *
  * Mag and IMU feed the same 9-DOF Madgwick, so the two must agree: a mag
- * alignment wrong against a correct IMU_ALIGN corrupts heading.
+ * alignment wrong against a correct BMI323_ALIGN corrupts heading.
  */
-#define MAG_ALIGN                   eALIGN_FLIP_CW90
+#define MMC5983_ALIGN               eALIGN_FLIP_CW90
 
-#define BARO_ENABLED                1U
-#define BARO_SPI_BUS_ID             eSPI_5_BUS_ID
-#define BARO_SPI_NSS_GPIO_PORT      GPIOF
-#define BARO_SPI_NSS_GPIO_PIN       GPIO_PIN_6
-// BMP390 INT, data ready. EXTI line 10 - see IMU_INT_GPIO_PIN.
-#define BARO_INT_ENABLED            1U
-#define BARO_INT_GPIO_PORT          GPIOF
-#define BARO_INT_GPIO_PIN           GPIO_PIN_10
+#define BMP390_SPI_BUS_ID           eSPI_5_BUS_ID
+#define BMP390_NSS_GPIO_PORT        GPIOF
+#define BMP390_NSS_GPIO_PIN         GPIO_PIN_6
+// BMP390 INT, data ready. EXTI line 10 - see BMI323_INT_GPIO_PIN.
+#define BMP390_INT_GPIO_PORT        GPIOF
+#define BMP390_INT_GPIO_PIN         GPIO_PIN_10
 
 #define UART_1_ENABLED         1U
 #define UART_1_INSTANCE        USART1
@@ -168,10 +162,8 @@
 #define RX_UART                     UART_3
 #define RX_BAUD_RATE                416666U
 
-#define GPS_ENABLED            1U
-// #define GPS_UART                 UART_3
-#define GPS_UART                    UART_2
-#define GPS_BAUD_RATE          38400U
+#define UBLOX_UART_BUS_ID           eUART_2_BUS_ID
+#define UBLOX_BAUD_RATE             38400U
 
 
 #endif

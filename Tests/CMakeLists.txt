@@ -80,10 +80,9 @@ add_library(drone_align_obj OBJECT
 )
 
 # baro.c for Baro_PressureToAltitude, which is pure maths on a pressure ratio
-# and belongs under test. Its one driver dependency (BaroDrv_Init, reached only
-# through Baro_Init) is stubbed in the test itself - same arrangement as
-# drone_rx_obj and drone_gps_obj, and for the same reason: pulling in a real
-# backend would mean stubbing HAL to reach a function nothing here calls.
+# and belongs under test. It reaches a backend only through the board's part
+# list, and the host builds the nucleo board, which declares no baro, so the
+# list is empty and no driver is linked.
 add_library(drone_baro_obj OBJECT
     ${COMMON_SRC_DIR}/devices/baro.c
 )

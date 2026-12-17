@@ -34,8 +34,8 @@
 #define GPS_SILENCE_US      1000000U
 
 /* The receiver boots at its factory 9600 baud, and the CFG-PRT below moves it to
- * GPS_UBX_BAUD. GPS_BAUD_RATE in the board header is the port's rate after that
- * move, and GpsDrv_Init asserts that the two match. */
+ * GPS_UBX_BAUD. The description's uart.baud is the port's rate after that move,
+ * and Ublox_Init refuses a description where the two differ. */
 #define GPS_DEFAULT_BAUD    9600U
 #define GPS_UBX_BAUD        38400U
 
@@ -323,23 +323,18 @@ STATIC eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData) {
     return eSTATUS_SUCCESS;
 }
 
-eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
+eSTATUS_t Ublox_Init (SerialDeviceDesc_t const* pDev, GpsDriver_t* pOutDriver) {
 
-    if (!pOutDriver) {
+    if (!pDev || !pOutDriver) {
         return eSTATUS_NULL_ARG;
     }
 
-    /*
-     * Not every board has a receiver: nucleo_h747zi defines no GPS_UART, and an
-     * unguarded BRD_GET_UART_ID(GPS) expands to the undeclared token GPS_UART_ID
-     * and fails to compile there. Reporting UNSUPPORTED lets Gps_Task exit
-     * cleanly, which is the truthful outcome for a board with no GPS fitted.
-     */
-#if !BRD_IS_ENABLED (GPS)
-    return eSTATUS_UNSUPPORTED;
-#else
-    STATIC_ASSERT (BRD_GET_BAUD_RATE (GPS) == GPS_UBX_BAUD,
-                   "GPS_BAUD_RATE must be the baud CFG-PRT moves the receiver to");
+    if (!BUS_ID_IS_UART (pDev->busId) || (pDev->uart.baud != GPS_UBX_BAUD)) {
+        LOG_ERROR ("%s: needs a UART at %u baud, the rate CFG-PRT moves the receiver to", pDev->name,
+                   (unsigned)GPS_UBX_BAUD);
+        return eSTATUS_INVALID_ARG;
+    }
+
     /* No memset of pOutDriver: cfg is the caller's input and lives in the same
      * struct, so clearing it here would erase what this function is reading. */
     pOutDriver->ctx = Allocate(sizeof(GpsUart_t));
@@ -353,8 +348,8 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
     s_Signal = pOutDriver->cfg.signal;
 
     GpsUart_t* pGpsUart = (GpsUart_t*)pOutDriver->ctx;
-    pGpsUart->port.cfg.id       = BRD_GET_UART_ID (GPS);
-    pGpsUart->port.cfg.baudRate = BRD_GET_BAUD_RATE (GPS);
+    pGpsUart->port.cfg.id       = (uart_id_t)UART_BUS_ID_TO_IDX (pDev->busId);
+    pGpsUart->port.cfg.baudRate = pDev->uart.baud;
     /* The signal owns this priority, because its Notify is what runs at it and
      * what has to stay at or below the kernel's syscall ceiling. With no
      * signal, 5 only keeps the polling build where it already was. */
@@ -362,7 +357,7 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
     pGpsUart->port.cfg.rxCallback  = Gps_DataReceivedHandler;
     pGpsUart->port.cfg.rxFifo      = true;
     if (UartPort_Init (&pGpsUart->port) != eSTATUS_SUCCESS) {
-        LOG_ERROR ("Failed to initialize UART port for GPS");
+        LOG_ERROR ("%s: failed to initialize its UART port", pDev->name);
         return eSTATUS_FAILURE;
     }
     s_pGpsPort  = &pGpsUart->port;
@@ -371,5 +366,4 @@ eSTATUS_t GpsDrv_Init (GpsDriver_t* pOutDriver) {
     pOutDriver->Read        = Gps_Read;
     pOutDriver->IsDataReady = Gps_IsDataReady;
     return eSTATUS_SUCCESS;
-#endif
 }

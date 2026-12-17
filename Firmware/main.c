@@ -12,7 +12,9 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+#include "drivers/bus/i2c.h"
 #include "drivers/bus/spi.h"
+#include "drivers/io/led.h"
 #include "drivers/motor/motordrv.h"
 #include "drivers/serial/serial_link.h"
 #include "drivers/serial/uart.h"
@@ -175,6 +177,12 @@ int main (void) {
     if (STATUS_FAIL (Spi_InitSystem ())) {
         CRITICAL_ERROR (eCRIT_INIT);
     }
+
+    if (STATUS_FAIL (I2c_InitSystem ())) {
+        CRITICAL_ERROR (eCRIT_INIT);
+    }
+
+    Led_Init ();
 
     if (STATUS_FAIL (Uart_InitSystem ())) {
         CRITICAL_ERROR (eCRIT_INIT);

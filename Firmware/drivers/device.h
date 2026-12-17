@@ -28,6 +28,10 @@
  * layer that can static-assert it.
  */
 
+#include "hal.h"
+
+#include "core/ids.h"
+
 #include <stdint.h>
 
 typedef void (*DataReadyFn_t) (void* ctx);
@@ -37,5 +41,34 @@ typedef struct {
     void* ctx;
     uint8_t irqPriority;
 } DataReadySignal_t;
+
+/*
+ * One device on a serial bus: what to call it and how it is wired. Which union
+ * member applies follows from busId's range (BUS_ID_IS_SPI / _I2C / _UART in
+ * core/ids.h), so there is no separate bus-type field to disagree with it.
+ *
+ * Board headers describe each fitted part with <PART>_* macros, and the device
+ * layer (devices/<class>.c) builds these from them. A backend gets one and
+ * reads its wiring from nothing else, which is what lets a board carry two
+ * parts of one class, or two of one part.
+ */
+typedef struct {
+    char const* name; // in logs, including the bus layer's own errors
+    eBUS_ID_t busId;
+    union {
+        struct {
+            GPIO_TypeDef* pNssPort;
+            uint16_t nssPin;
+        } spi;
+        struct {
+            uint8_t address; // 7-bit, unshifted
+        } i2c;
+        struct {
+            uint32_t baud;
+        } uart;
+    };
+    GPIO_TypeDef* pDrdyPort; // NULL: no data-ready line, so the caller polls
+    uint16_t drdyPin;
+} SerialDeviceDesc_t;
 
 #endif // DRIVERS_DEVICE_H

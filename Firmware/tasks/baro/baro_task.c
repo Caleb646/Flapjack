@@ -24,7 +24,7 @@
 #define BARO_POLL_PERIOD_MS 10U
 
 /*
- * NVIC priority for the BMP390 data-ready line. Baro_DataReady runs at it and calls
+ * NVIC priority for the baro's data-ready line. Baro_DataReady runs at it and calls
  * vTaskNotifyGiveFromISR, so it must sit at or below the kernel's syscall
  * ceiling. That means numerically >=, because lower numbers preempt. It is
  * asserted here because this is the layer that knows the ceiling:
@@ -38,9 +38,9 @@ STATIC_ASSERT (BARO_DRDY_IRQ_PRIORITY >= configLIBRARY_MAX_SYSCALL_INTERRUPT_PRI
 
 static Baro_t s_baro;
 
-/* Taken at the data-ready edge. The read waits on the SPI5 mutex the mag also
- * takes, so a time taken after it says when the bus came free, not when the
- * sample did. */
+/* Taken at the data-ready edge. The read waits on a bus mutex another part may
+ * hold (V1's SPI5 is shared with the mag), so a time taken after it says when
+ * the bus came free, not when the sample did. */
 static uint32_t volatile s_usDataReady;
 
 /* Runs in ISR context. It only signals; the SPI read happens in the task. */
@@ -68,7 +68,15 @@ void Baro_Task (void* args) {
         .irqPriority = BARO_DRDY_IRQ_PRIORITY,
     };
 
-    if (STATUS_FAIL (Baro_Init (&s_baro, &signal))) {
+    /*
+     * The primary (entry 0) only: it is the one Nav uses. Running the others
+     * too, each published on its own umsg channel, is future work, for when a
+     * board carries a second baro.
+     */
+    if (Baro_Count () > 1U) {
+        LOG_WARN ("Board declares %u baros; only the first is used", (unsigned)Baro_Count ());
+    }
+    if (STATUS_FAIL (Baro_Init (0U, &signal, &s_baro))) {
         LOG_ERROR ("BARO unavailable; task exiting");
         /* Not vTaskDelete: this build uses heap_1, whose vPortFree asserts, and
          * a failed configASSERT resets the FC into the same failure on every boot. */

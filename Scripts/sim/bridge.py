@@ -164,7 +164,7 @@ RAD2DEG = 180.0 / math.pi
 # This link stands in for the parts soldered to the board, and a part has no
 # knowledge of the body frame - it reports what its own die sees. So the bridge
 # rotates the FDM's body-frame truth INTO the die frame here, and the firmware's
-# IMU_ALIGN / MAG_ALIGN rotate it back out (Firmware/common/align.c). That round
+# BMI323_ALIGN / MMC5983_ALIGN rotate it back out (Firmware/common/align.c). That round
 # trip is what puts the alignment path on the SIL's critical path; with the
 # bridge emitting body frame it was skipped entirely and align.c was exercised
 # only by test_align.c.
@@ -1481,7 +1481,7 @@ def main(argv=None):
                          "GPS frame, so the SIL exercises the real frame assembler and "
                          "NAV-PVT decode.")
     ap.add_argument("--gps-baud", type=int, default=38400,
-                    help="GPS baud (matches GPS_BAUD_RATE); ignored for a socket:// URL")
+                    help="GPS baud (matches UBLOX_BAUD_RATE); ignored for a socket:// URL")
     ap.add_argument("--gps-stop", type=float, default=None, metavar="SECONDS",
                     help="stop sending NAV-PVT this many seconds in, imitating a dead "
                          "antenna or an unplugged receiver. The FC should report the "
