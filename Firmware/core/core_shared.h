@@ -83,6 +83,8 @@ void CriticalErrorInit (void);
  * logs each crash once. The shell's call logs whatever record is held.
  */
 void CriticalErrorReport (bool onlyIfUnreported);
+/* True if the MCU has reset itself through a critical error or fault since power-on. */
+bool CriticalErrorRecorded (void);
 /*
  * Called by CriticalErrorHandler before it resets, so buffered diagnostics are
  * not swallowed by the very fault they explain. Weakly defined as a no-op here;

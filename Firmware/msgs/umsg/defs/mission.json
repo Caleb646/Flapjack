@@ -17,7 +17,8 @@
         {"name": "mode",           "type": "mode"},
         {"name": "target_pos",     "type": "float", "length": 3},
         {"name": "target_heading", "type": "float"},
-        {"name": "armed",          "type": "uint8"}
+        {"name": "armed",          "type": "uint8"},
+        {"name": "arm_ready",      "type": "uint8"}
       ]
     }
   ]

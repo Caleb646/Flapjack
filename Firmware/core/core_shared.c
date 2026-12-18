@@ -152,6 +152,11 @@ void CriticalErrorInit (void) {
     }
 }
 
+bool CriticalErrorRecorded (void) {
+
+    return s_crash.magic == CRASH_MAGIC;
+}
+
 void CriticalErrorReport (bool onlyIfUnreported) {
 
     CrashRecord_t* const p = &s_crash;

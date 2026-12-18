@@ -118,15 +118,14 @@
 #define EXT_FLASH_SPI_NSS_GPIO_PORT GPIOI
 #define EXT_FLASH_SPI_NSS_GPIO_PIN  GPIO_PIN_0
 
-#define LED_CM7_ENABLED        1U
-#define LED_CM7_GPIO_PORT      GPIOE
-#define LED_CM7_GPIO_PIN       GPIO_PIN_3
-#define LED_CM4_ENABLED        1U
-#define LED_CM4_GPIO_PORT      GPIOE
-#define LED_CM4_GPIO_PIN       GPIO_PIN_4
-#define LED_FAULT_ENABLED      1U
-#define LED_FAULT_GPIO_PORT    GPIOI
-#define LED_FAULT_GPIO_PIN     GPIO_PIN_9
+// Status LEDs, by colour (D1-D3). The schematic still calls them LED_CM7, LED_CM4
+// and LED_FAULT, from V3's dual core.
+#define LED_GREEN_GPIO_PORT    GPIOE
+#define LED_GREEN_GPIO_PIN     GPIO_PIN_3
+#define LED_BLUE_GPIO_PORT     GPIOE
+#define LED_BLUE_GPIO_PIN      GPIO_PIN_4
+#define LED_RED_GPIO_PORT      GPIOI
+#define LED_RED_GPIO_PIN       GPIO_PIN_9
 
 // INA226 on the power board, sharing I2C2 with the mag.
 #define BATT_I2C_BUS_ID        eI2C_2_BUS_ID

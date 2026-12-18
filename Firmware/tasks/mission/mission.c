@@ -382,6 +382,8 @@ eSTATUS_t Mission_Update(void) {
     msg.target_pos[2]  = 0.0f;
     msg.target_heading = 0.0f;
     msg.armed          = s_Mission.isArmed ? 1U : 0U;
+    // Whether an arm request would be accepted now; 0 while armed.
+    msg.arm_ready      = (!s_Mission.isArmed && Mission_ArmBlocker() == NULL) ? 1U : 0U;
     umsg_mission_state_publish(&msg);
     return eSTATUS_SUCCESS;
 }

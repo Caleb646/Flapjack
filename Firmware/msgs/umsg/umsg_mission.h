@@ -23,6 +23,7 @@ typedef struct
     float target_pos[3];
     float target_heading;
     uint8_t armed;
+    uint8_t arm_ready;
 } umsg_mission_state_t;
 
 // api function headers

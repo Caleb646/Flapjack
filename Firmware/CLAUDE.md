@@ -278,6 +278,20 @@ servos, `0x4` mixer, `0x8` pid. `0xf` is fully initialized. `Control_Init` stops
 failure, so the first clear bit is the step that failed, and every bit above it is clear because
 that step never ran. A failed servo init reads `0x1`.
 
+### The status LEDs
+
+`Heartbeat_Task` also drives the board's LEDs (`devices/led.h`, by colour; V4 has them, V1 and
+nucleo declare none), waking every 125 ms between beats:
+
+| LED | Off | Blinking | Solid |
+|---|---|---|---|
+| green | - | 1 Hz: disarmed, not ready to arm; 4 Hz: ready (`mission.state.arm_ready`) | armed |
+| blue | no GPS fix | 1 Hz: a fix Nav does not use (2D, or past its accuracy gate) | `NAV_VALID_POSITION` |
+| red | healthy | 2 Hz: a declared sensor published nothing for 1 s, or the RC link is down | the MCU reset itself through a critical error or fault since power-on (`CriticalErrorRecorded()`) |
+
+Red blinks briefly at boot while the IMU resets and self-calibrates. A frozen pattern means the
+heartbeat, the lowest priority, is starved.
+
 Blind spots:
 - **`gps=0` is ambiguous.** The GPS task publishes only while it has a fix, so 0 Hz means either no
   lock or no GPS at all.
@@ -392,7 +406,7 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 | `umsg_rc.h` | `umsg_rc_manual_t` | `roll`, `pitch`, `yaw` (−1..1, pitch positive = stick back), `throttle` (0..1), `arm_switch` (AUX1, latched with hysteresis), `link_ok` (from `Rx_IsLinkUp()`, reported only) |
 | `umsg_nav.h` | `umsg_nav_attitude_t` | `timestamp_us`, `quat[4]` (body->NED, `q1` = w), `accel_residual_deg`, `valid` (`NAV_VALID_ATTITUDE`). No Euler angles: `Quat_ToEulerDeg()` (`common/maths.h`) where one is wanted |
 | `umsg_nav.h` | `umsg_nav_position_t` | `timestamp_us`, `pos_ned[3]`, `vel_ned[3]` (m, m/s, NED), `valid` (the position, velocity and baro bits) |
-| `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed` |
+| `umsg_mission.h` | `umsg_mission_state_t` | `mode` (`eMissionMode_t`), `target_pos[3]`, `target_heading`, `armed`, `arm_ready` (an arm request would be accepted now; 0 while armed) |
 | `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `quat[4]` (desired body->NED: stick roll/pitch plus the held heading), `yaw_rate_rads` (feedforward, the rate the heading target walks at), `thrust` (0..1, altitude loop already closed), `landed` (on the gear since arming; see below) |
 | `umsg_rate.h` | `umsg_rate_setpoint_t` | `xyz_rads[3]` (rad/s), `thrust` (0..1, passed through to the mixer), `landed` (passed through; Control holds the rate integrators) |
 | `umsg_control.h` | `umsg_control_status_t` | `init_ok` (`CONTROL_INIT_*` bits), `motor_state` (disarmed/arming/armed), `motor_writes`, `servo_writes` (running totals of successful writes) |

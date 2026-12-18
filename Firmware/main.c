@@ -14,10 +14,11 @@
 
 #include "drivers/bus/i2c.h"
 #include "drivers/bus/spi.h"
-#include "drivers/io/led.h"
 #include "drivers/motor/motordrv.h"
 #include "drivers/serial/serial_link.h"
 #include "drivers/serial/uart.h"
+
+#include "devices/led.h"
 
 #include "tasks/imu/imu_task.h"
 #include "tasks/mag/mag_task.h"
