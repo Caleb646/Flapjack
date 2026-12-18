@@ -712,6 +712,11 @@ def cmd_renode(args: argparse.Namespace) -> None:
         print(f"       Rebuild: python Scripts/board.py build -b {args.board} -f {config[0].lower()} -D sim --single-core")
         sys.exit(1)
 
+    # The recorder appends, so a run starts from an empty file rather than after
+    # the last run's lines.
+    if args.led_log:
+        Path(args.led_log).write_text("")
+
     # The .resc requires $bin and defaults it to nothing, so it must be set here.
     # usart1 carries the sim link (actuators/telemetry/logs/shell); usart3 is
     # the RX UART, so the bridge can feed real CRSF frames to Rx_Task there; and
@@ -732,6 +737,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
     monitor_cmds = "; ".join([
         f"$bin=@{elf.resolve().as_posix()}",
         f"$board=@{(RENODE_SCRIPT.parent / board_script).resolve().as_posix()}",
+    ] + ([f"$led_log=@{Path(args.led_log).resolve().as_posix()}"] if args.led_log else []) + [
         f"i @{RENODE_SCRIPT.resolve().as_posix()}",
         f'emulation CreateSyncSocketTerminal {args.port} "simlink"',
         "connector Connect sysbus.usart1 simlink",
@@ -901,6 +907,10 @@ def main() -> None:
                           help="TCP port for the External Control server lock-step uses")
     p_renode.add_argument("--elf", default=None,
                           help="Override the ELF path (skips the SINGLE_CORE check)")
+    p_renode.add_argument("--led-log", default=None, metavar="PATH",
+                          help="record the board's status LEDs to this CSV, one line per "
+                               "change with the virtual time (boards with LEDs: flapjack-v4). "
+                               "`board.py sim --led-log` checks the patterns against it")
     p_renode.add_argument("--gui", action="store_true",
                           help="Show the Renode window instead of running headless")
 

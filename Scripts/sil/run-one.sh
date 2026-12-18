@@ -20,7 +20,7 @@ board=${FLAPJACK_BOARD:-flapjack-v1}
 # V4's INA226 opens a fourth sample socket.
 [ "$board" = flapjack-v4 ] && ports="$ports|4013" nports=$((nports + 1))
 
-python3 Scripts/board.py renode -b "$board" --$clock ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
+python3 Scripts/board.py renode -b "$board" --$clock --led-log "$out/leds.csv" ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
     >"$out/renode.log" 2>&1 &
 renode=$!
 
@@ -42,4 +42,4 @@ if [ "$up" -lt "$nports" ]; then
     exit 2
 fi
 
-exec python3 Scripts/board.py sim --board "$board" --gate-report "$out/report.json" "$@" >"$out/bridge.log" 2>&1
+exec python3 Scripts/board.py sim --board "$board" --led-log "$out/leds.csv" --gate-report "$out/report.json" "$@" >"$out/bridge.log" 2>&1

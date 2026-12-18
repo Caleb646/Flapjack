@@ -317,6 +317,16 @@ format). Every such run is also checked against the FC's own log:
 `usb_then_battery`, `battery_lost_armed` and `ext5v_fault` exercise these; fly them with
 `remote.sh run -b flapjack-v4 ...`. Elsewhere the power channels are ignored.
 
+**Status LEDs (V4).** With `--led-log` (which `run-one.sh` passes on the server), Renode records
+every LED change and the bridge checks the patterns the heartbeat should drive:
+- green blinks before arming and is solid once armed;
+- blue is solid once Nav uses a GPS position;
+- red is off while armed and healthy, and blinks at 2 Hz through any +5V_EXT fault of 0.6 s or
+  more.
+
+A shorter fault is excused, because the heartbeat samples the power topic only once per 125 ms
+step. The checks need lock-step, since they compare Renode's virtual time with sim time.
+
 ## Wire protocol
 
 `[0xAA][0x55][msg_id][len][payload][crc8]` — `crc8` poly 0x07, init 0x00, over

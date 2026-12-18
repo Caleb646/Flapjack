@@ -56,3 +56,23 @@ ist8310: Sensors.IST8310 @ i2c2 0x0C
 ina226: Sensors.INA226 @ i2c2 0x40
     port: 4013
     ExtFault -> gpioPortH@15
+
+// --- Status LEDs ------------------------------------------------------------
+// Green PE3, blue PE4, red PI9 (LED_*_GPIO_* in the board header), each to a
+// recorder (LedRecorder.cs). The overrides keep each pin's syscfg/EXTI path.
+
+ledGreen: Miscellaneous.LedRecorder @ gpioPortE 3
+    name: "green"
+
+ledBlue: Miscellaneous.LedRecorder @ gpioPortE 4
+    name: "blue"
+
+ledRed: Miscellaneous.LedRecorder @ gpioPortI 9
+    name: "red"
+
+gpioPortE:
+    3 -> syscfg#4@3 | ledGreen@0
+    4 -> syscfg#4@4 | ledBlue@0
+
+gpioPortI:
+    9 -> syscfg#8@9 | ledRed@0

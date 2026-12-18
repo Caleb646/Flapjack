@@ -3,8 +3,16 @@
 include $ORIGIN/IST8310.cs
 include $ORIGIN/BMP581.cs
 include $ORIGIN/INA226.cs
+include $ORIGIN/LedRecorder.cs
 
 machine LoadPlatformDescription $ORIGIN/flapjack_v4.repl
+
+# Where the LEDs are recorded; `board.py renode --led-log PATH` sets it, and
+# empty leaves recording off.
+$led_log?=""
+gpioPortE.ledGreen LogFile $led_log
+gpioPortE.ledBlue LogFile $led_log
+gpioPortI.ledRed LogFile $led_log
 
 # The W25Q128's bus; see the SPI note in flapjack_sil.resc.
 logLevel 3 sysbus.spi2

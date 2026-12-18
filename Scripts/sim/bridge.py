@@ -186,11 +186,12 @@ RAD2DEG = 180.0 / math.pi
 # CONSTANT is right - both sides wrong the same way still cancels. The values
 # themselves were measured on the real board in a bench tilt test.
 #
-# Per board: IMU alignment, mag alignment, and whether it has a battery monitor
-# (an INA226 to push into). `--board` picks one.
+# Per board: IMU alignment, mag alignment, whether it has a battery monitor (an
+# INA226 to push into), and whether it has status LEDs to check (--led-log).
+# `--board` picks one.
 BOARD_SENSORS = {
-    "flapjack-v1": ("FLIP_CW0", "FLIP_CW90", False),   # BMI323_ALIGN, MMC5983_ALIGN
-    "flapjack-v4": ("FLIP_CW0", "FLIP_CW0", True),     # BMI323_ALIGN, IST8310_ALIGN
+    "flapjack-v1": ("FLIP_CW0", "FLIP_CW90", False, False),  # BMI323_ALIGN, MMC5983_ALIGN
+    "flapjack-v4": ("FLIP_CW0", "FLIP_CW0", True, True),     # BMI323_ALIGN, IST8310_ALIGN
 }
 
 _COS = {0: 1, 90: 0, 180: -1, 270: 0}
@@ -252,7 +253,7 @@ _MAG_BODY_TO_DIE = None
 
 def select_board(board):
     global _IMU_BODY_TO_DIE, _MAG_BODY_TO_DIE
-    imu_align, mag_align, _ = BOARD_SENSORS[board]
+    imu_align, mag_align, _, _ = BOARD_SENSORS[board]
     _IMU_BODY_TO_DIE = _transpose(align_matrix(imu_align))
     _MAG_BODY_TO_DIE = _transpose(align_matrix(mag_align))
 
@@ -422,6 +423,21 @@ POWER_LOG_DEADLINE_S = {
     "ext5v overloaded": 0.5,
     "ext5v recovered": 0.5,
 }
+# --- status LED checks (boards with LEDs, --led-log) -------------------------
+# The patterns Heartbeat_UpdateLeds drives, on LED_PERIOD_MS steps
+# (Firmware/tasks/heartbeat/heartbeat.c), duplicated on purpose. SETTLE is the
+# slack after a state change: one step plus the FC's own latency.
+LED_SETTLE_S = 0.3
+# Longest a disarmed green may hold one level: 1 Hz not ready, 4 Hz ready.
+LED_GREEN_DISARMED_MAX_HOLD_S = 0.55
+# Longest red may hold one level while blinking at 2 Hz for a fault.
+LED_RED_FAULT_MAX_HOLD_S = 0.3
+# Red is allowed to blink this long after arming before it must be off.
+LED_RED_ARMED_GRACE_S = 1.0
+# A +5V_EXT fault must last this long before red is required to show it: the
+# heartbeat samples the power topic once per step, so a short one can be missed.
+LED_FAULT_MIN_S = 0.6
+
 # The FC's log text for each, from Firmware/tasks/power/power_task.c.
 POWER_LOG_TEXT = {
     "Battery connected": "battery connected",
@@ -1008,6 +1024,9 @@ class _Checks:
         self.armed_prev = False
         self.armed_without_battery = []
         self.disarmed_at = None
+        # Status LEDs: the recording to check, and when Nav first used a GPS position.
+        self.led_log = None
+        self.nav_pos_t = None
         # Mean |change| per actuator frame while airborne: how hard the loop
         # works the actuators, which is what gyro noise costs. Report-only.
         self.motor_prev = self.servo_prev = None
@@ -1152,6 +1171,83 @@ class _Checks:
             for needle, kind in POWER_LOG_TEXT.items():
                 if needle in line:
                     self.fc_power_events.append((sim_t, kind))
+
+    def nav_pos_rx(self, sim_t, nav_valid):
+        if self.nav_pos_t is None and (nav_valid & NAV_VALID_POSITION):
+            self.nav_pos_t = sim_t
+
+    def _led_fails(self):
+        """The recorded LEDs (Scripts/renode/LedRecorder.cs) against the state the
+        bridge saw: arming, Nav's GPS position, and the +5V_EXT faults it pushed.
+        Times are Renode's virtual seconds, which lock-step keeps equal to sim_t."""
+        try:
+            lines = Path(self.led_log).read_text().splitlines()
+        except OSError:
+            return [f"LEDs: no recording at {self.led_log} (Scripts/renode/LedRecorder.cs)"]
+        changes = {"green": [], "blue": [], "red": []}
+        for line in lines:
+            t, name, level = line.split(",")
+            changes[name].append((float(t), level == "1"))
+        if not any(changes.values()):
+            return [f"LEDs: {self.led_log} is empty - the LEDs never changed, or were not recorded"]
+
+        def level_at(name, t):
+            on = False
+            for tt, v in changes[name]:
+                if tt > t:
+                    break
+                on = v
+            return on
+
+        def toggles(name, a, b):
+            return [tt for tt, _ in changes[name] if a < tt <= b]
+
+        def longest_hold(name, a, b):
+            ts = [a] + toggles(name, a, b) + [b]
+            return max(y - x for x, y in zip(ts, ts[1:]))
+
+        def steady(name, a, b, on):
+            return not toggles(name, a, b) and level_at(name, a) == on
+
+        fails = []
+        if self.t_first is None:
+            return fails
+        arm, end = self.t_first, self.t_last
+
+        a, b = 2.0, arm - LED_SETTLE_S
+        if b - a > 2 * LED_GREEN_DISARMED_MAX_HOLD_S and longest_hold("green", a, b) > LED_GREEN_DISARMED_MAX_HOLD_S:
+            fails.append(f"LEDs: green held one level {longest_hold('green', a, b):.2f} s before "
+                         f"arming; disarmed it blinks at 1 or 4 Hz")
+        if not steady("green", arm + LED_SETTLE_S, end, True):
+            fails.append("LEDs: green not solid on while armed")
+
+        if self.nav_pos_t is not None and self.nav_pos_t + LED_SETTLE_S < end:
+            if not steady("blue", self.nav_pos_t + LED_SETTLE_S, end, True):
+                fails.append("LEDs: blue not solid on once Nav used a GPS position")
+
+        faults, on_t = [], None
+        for t, kind in self.power_events:
+            if kind == "ext5v overloaded":
+                on_t = t
+            elif kind == "ext5v recovered" and on_t is not None:
+                faults.append((on_t, t))
+                on_t = None
+        if on_t is not None:
+            faults.append((on_t, end))
+        # Off while armed and healthy: everywhere from the grace period on,
+        # except each fault and the settle after it.
+        cursor = arm + LED_RED_ARMED_GRACE_S
+        for f_on, f_off in faults + [(end, end)]:
+            if f_on > cursor and not steady("red", cursor, f_on, False):
+                fails.append(f"LEDs: red not off while armed and healthy, {cursor:.1f}-{f_on:.1f} s")
+            cursor = max(cursor, f_off + LED_SETTLE_S)
+        for f_on, f_off in faults:
+            if f_off - f_on >= LED_FAULT_MIN_S:
+                hold = longest_hold("red", f_on + LED_SETTLE_S, f_off)
+                if hold > LED_RED_FAULT_MAX_HOLD_S:
+                    fails.append(f"LEDs: red did not blink at 2 Hz through the +5V_EXT fault at "
+                                 f"{f_on:.1f}-{f_off:.1f} s (held {hold:.2f} s)")
+        return fails
 
     def _power_fails(self):
         """Each pushed change must be logged by the FC in time, and the FC must
@@ -1396,6 +1492,8 @@ class _Checks:
         if self.disarmed_at is not None:
             fails.append(f"FC disarmed at t={self.disarmed_at:.2f}s, during the plan")
         fails += self._power_fails()
+        if self.led_log is not None:
+            fails += self._led_fails()
 
         # Attitude gates - see ATTITUDE_MAX_DEG / ATTITUDE_SETTLE_PKPK_DEG.
         if self.att_peak[0] > ATTITUDE_MAX_DEG or self.att_peak[1] > ATTITUDE_MAX_DEG:
@@ -1498,6 +1596,8 @@ class _Checks:
             print(f"[checks] attitude     peak roll {self.att_peak[0]:.1f} / pitch "
                   f"{self.att_peak[1]:.1f} deg; last {ATTITUDE_SETTLE_S:.0f}s pk-pk "
                   f"{pkpk[0]:.2f} / {pkpk[1]:.2f} deg")
+        if self.led_log is not None:
+            print(f"[checks] leds         recorded in {self.led_log}")
         if self.power_pushes:
             print(f"[checks] battery      {self.power_pushes} pushes, {len(self.power_events)} "
                   f"change(s), {len(self.fc_power_events)} logged by the FC")
@@ -1580,6 +1680,11 @@ def main(argv=None):
                          "continuous rate mmc5983.c programs). The emulated part raises "
                          "drdy on every push, so this IS the FC's mag interrupt rate - "
                          "pushing faster models a part the board does not have.")
+    ap.add_argument("--led-log", default=None, metavar="PATH",
+                    help="the CSV `board.py renode --led-log` records the status LEDs to. "
+                         "On a board with LEDs (V4) the run checks their patterns against "
+                         "arming, Nav's GPS position and any pushed +5V_EXT fault. "
+                         "Lock-step only: it compares Renode's virtual time with sim time.")
     ap.add_argument("--power-port", default=None,
                     help=f"port carrying battery samples to the emulated INA226. Defaults "
                          f"to {sil_url(SIL_POWER_PORT)} on a SIL run of a board with a "
@@ -1741,6 +1846,12 @@ def main(argv=None):
     sim_t = 0.0
     arm_sim_t = None          # sim time at which the FC armed; plan t=0
     checks = _Checks(nominal_rate_hz=args.rate, lockstep=args.lockstep)
+    if args.led_log and BOARD_SENSORS[args.board][3]:
+        if args.lockstep:
+            checks.led_log = args.led_log
+        else:
+            print("[bridge] LED checks skipped: they need lock-step to line Renode's "
+                  "time up with sim time")
     gates = _Gates(flight_plan, keep_going=args.keep_going,
                    report_path=args.gate_report, trace_path=args.gate_trace)
 
@@ -1861,6 +1972,7 @@ def main(argv=None):
                     checks.baro_rx(tm)
                     checks.gps_rx(tm)
                     checks.nav_rx(tm, fdm)
+                    checks.nav_pos_rx(sim_t, tm.nav_valid)
                     checks.sat_rx(tm)
                     if now - last_print > 0.5:
                         last_print = now
