@@ -5,6 +5,7 @@
 #include "umsg_mission.h"
 #include "umsg_arming.h"
 #include "umsg_nav.h"
+#include "umsg_power.h"
 #include "umsg_sensors.h"
 #include "umsg_status.h"
 
@@ -70,6 +71,7 @@ typedef struct {
     umsg_sub_handle_t   nav_sub;
     umsg_sub_handle_t   imu_sub;
     umsg_sub_handle_t   status_sub;
+    umsg_sub_handle_t   power_sub;
     umsg_mission_mode_t mode;
     bool                isArmed;
     bool                haveRc;
@@ -78,6 +80,8 @@ typedef struct {
     bool                rcArmPending;
     umsg_rc_manual_t    lastRc;
     umsg_nav_attitude_t lastNav;
+    // Zeroed until the first message, which reads as no battery: the safe side.
+    umsg_power_battery_t lastPower;
     // Attitude-settle tracking (see ARM_ATTITUDE_* above).
     bool                haveSettleRef;
     float               settleEuler[3];
@@ -213,6 +217,7 @@ eSTATUS_t Mission_Init(void) {
     s_Mission.nav_sub       = umsg_nav_attitude_subscribe(1, 1);
     s_Mission.imu_sub       = umsg_sensors_imu_subscribe(1, 1);
     s_Mission.status_sub    = umsg_status_request_subscribe(1, 1);
+    s_Mission.power_sub     = umsg_power_battery_subscribe(1, 1);
     s_Mission.mode          = EMISSION_MODE_ALTITUDE_HOLD;
     s_Mission.isArmed       = false;
     s_Mission.haveRc        = false;
@@ -231,6 +236,9 @@ eSTATUS_t Mission_Init(void) {
 // on change.
 static char const* Mission_ArmBlocker(void) {
 
+    if (s_Mission.lastPower.present == 0U) {
+        return "no battery";
+    }
     if (!s_Mission.haveNav || !(s_Mission.lastNav.valid & NAV_VALID_ATTITUDE)) {
         return "no valid attitude estimate";
     }
@@ -301,6 +309,7 @@ eSTATUS_t Mission_Update(void) {
         s_Mission.lastNav = nav;
         s_Mission.haveNav = true;
     }
+    (void)umsg_power_battery_receive(s_Mission.power_sub, &s_Mission.lastPower, 0);
     Mission_TrackAttitudeSettle();
     Mission_TrackGyroCheck();
 

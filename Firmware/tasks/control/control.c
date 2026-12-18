@@ -10,6 +10,7 @@
 #include "umsg_actuator.h"
 #include "umsg_control.h"
 #include "umsg_mission.h"
+#include "umsg_power.h"
 #include "umsg_rate.h"
 #include "umsg_tune.h"
 
@@ -60,10 +61,12 @@ typedef struct {
     umsg_sub_handle_t    setpoint_sub;
     umsg_sub_handle_t    mission_sub;
     umsg_sub_handle_t    tune_sub;
+    umsg_sub_handle_t    power_sub;
     uint32_t             usLastUpdateTime;
     umsg_rate_gyro_t     gyro;
     umsg_mission_state_t mission;
     umsg_rate_setpoint_t sp;
+    umsg_power_battery_t power;
     /* Write counts are running totals of SUCCESSFUL writes. An armed vehicle
      * whose motor count stops climbing is not driving its ESCs, whatever the
      * reason, including a failed servo write returning before the motor one. */
@@ -91,6 +94,9 @@ static bool     s_outputsLive = false;
 /* The last mix's MIXER_SAT_* mask, applied to the next sample's PIDs. The mixer
  * runs after the PIDs, so one sample late is the soonest it can be known. */
 static uint32_t s_mixerSat    = 0U;
+/* Whether the actuators are being run for a connected battery: the ESC settings
+ * pass has run and the servos have their neutral pulse. See Control_FollowBattery. */
+static bool     s_batteryLive = false;
 
 #if CFG_FLIGHT_CAPTURE_SAMPLES > 0
 /* bench.py unpacks this with CAPTURE_SAMPLE_FMT: change the two together. */
@@ -146,7 +152,7 @@ static eSTATUS_t Control_WriteOutputs(void) {
 }
 
 /*
- * Neutral tilt from boot and after every disarm. The servos otherwise get no
+ * Neutral tilt once a battery is connected, and after every disarm. The servos get no
  * pulses while disarmed, so they sit wherever the last disturbance left them. A
  * reset leaves their signal lines undriven for seconds, and on the bench one
  * swung 90 deg during a flash and stayed there.
@@ -162,12 +168,55 @@ static void Control_CenterServos(void) {
     }
 }
 
+/* A 0 us pulse: the PWM output holds the pin low, so nothing back-feeds an
+ * unpowered servo. */
+static void Control_ParkServos(void) {
+
+    uint16_t const off[BRD_SERVO_COUNT] = { 0 };
+    if (STATUS_FAIL(Servos_Write(off))) {
+        LOG_ERROR("Control: failed to park servos");
+    }
+}
+
+/*
+ * The USB-only interlock (devices/power.h): no actuator pin is driven high
+ * without a battery. The motor lines idle low and DShot frames go out only
+ * while armed, which Mission refuses without a battery, and the servos start
+ * at 0 us. So what waits for the battery is the ESC settings pass and the
+ * servos' neutral pulse.
+ *
+ * The settings pass runs here rather than before the scheduler, because on V4
+ * the ESCs may only get power long after boot. While it runs, everything below
+ * this task's priority stalls for its few seconds; it only ever runs disarmed.
+ *
+ * A battery lost while armed changes nothing until disarm. That is a sagging
+ * or failing pack mid-flight, and stopping the outputs then is worse than the
+ * back-feed.
+ */
+static void Control_FollowBattery(bool armed) {
+
+    bool const present = s_Control.power.present != 0U;
+    if (armed || (present == s_batteryLive)) {
+        return;
+    }
+    s_batteryLive = present;
+    if (present) {
+        if (STATUS_FAIL(Motors_ConfigureEscs())) {
+            LOG_WARN("ESC settings not verified on every ESC; they keep what they already hold");
+        }
+        Control_CenterServos();
+    } else {
+        Control_ParkServos();
+    }
+}
+
 eSTATUS_t Control_Init(void) {
 
     s_Control.gyro_sub          = umsg_rate_gyro_subscribe(1, 1);
     s_Control.setpoint_sub      = umsg_rate_setpoint_subscribe(1, 1);
     s_Control.mission_sub       = umsg_mission_state_subscribe(1, 1);
     s_Control.tune_sub          = umsg_tune_pid_subscribe(1, 1);
+    s_Control.power_sub         = umsg_power_battery_subscribe(1, 1);
     s_Control.usLastUpdateTime  = GetMicroseconds();
 
     eSTATUS_t status = eSTATUS_SUCCESS;
@@ -185,7 +234,6 @@ eSTATUS_t Control_Init(void) {
             break;
         }
         s_Control.status.init_ok |= CONTROL_INIT_SERVOS;
-        Control_CenterServos();
         if (STATUS_FAIL (Mixer_Init ())) {
             LOG_ERROR ("Failed to initialize mixer");
             status = eSTATUS_FAILURE;
@@ -213,8 +261,10 @@ eSTATUS_t Control_Update(void) {
      * message. */
     umsg_rate_setpoint_receive(s_Control.setpoint_sub, &s_Control.sp, 0);
     umsg_mission_state_receive(s_Control.mission_sub, &s_Control.mission, 0);
+    umsg_power_battery_receive(s_Control.power_sub, &s_Control.power, 0);
 
     bool armed = s_Control.mission.armed != 0;
+    Control_FollowBattery(armed);
 #if CFG_FLIGHT_CAPTURE_SAMPLES > 0
     if (armed && !s_prevArmed) {
         g_FlightCapture.count = 0U;
@@ -236,7 +286,9 @@ eSTATUS_t Control_Update(void) {
         Motors_Arm(&s_motors);
     } else if (!armed && s_prevArmed) {
         Motors_Disarm(&s_motors);
-        Control_CenterServos();
+        if (s_batteryLive) {
+            Control_CenterServos();
+        }
     }
     s_prevArmed = armed;
     s_Control.status.motor_state = s_motors.armed ? CONTROL_MOTORS_ARMED

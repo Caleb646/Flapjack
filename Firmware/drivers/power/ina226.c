@@ -1,16 +1,10 @@
 #include "drivers/power/ina226.h"
 
-#include "target.h"
-
 #include "core/core.h"
 
 #include "drivers/bus/i2c.h"
 
 #include <stdint.h>
-
-#if defined(BATT_I2C_BUS_ID)
-
-#define INA226_I2C_ADDRESS      0x40U
 
 #define INA226_REG_CONFIG       0x00U
 #define INA226_REG_BUS_VOLTAGE  0x02U
@@ -58,14 +52,12 @@ static eSTATUS_t Ina226_ReadReg (uint8_t reg, uint16_t* pOut) {
     return status;
 }
 
-eSTATUS_t Ina226_Init (void) {
+eSTATUS_t Ina226_Init (SerialDeviceDesc_t const* pDev) {
 
-    static SerialDeviceDesc_t const desc = {
-        .name  = "ina226",
-        .busId = BATT_I2C_BUS_ID,
-        .i2c   = { .address = INA226_I2C_ADDRESS },
-    };
-    RETURN_IF (STATUS_FAIL (I2cDev_Init (&desc, &s_Dev)), eSTATUS_FAILURE, "INA226: no I2C bus");
+    if (!pDev) {
+        return eSTATUS_NULL_ARG;
+    }
+    RETURN_IF (STATUS_FAIL (I2cDev_Init (pDev, &s_Dev)), eSTATUS_FAILURE, "INA226: no I2C bus");
 
     uint16_t manufId = 0U;
     uint16_t dieId   = 0U;
@@ -121,21 +113,6 @@ eSTATUS_t Ina226_Read (Ina226Data_t* pOutData) {
     }
 
     pOutData->busVolts    = (float)bus * INA226_BUS_LSB_V;
-    pOutData->currentAmps = (float)(int16_t)current * INA226_CURRENT_LSB_A * BATT_CURRENT_TRIM;
+    pOutData->currentAmps = (float)(int16_t)current * INA226_CURRENT_LSB_A;
     return eSTATUS_SUCCESS;
 }
-
-#else // board has no battery monitor
-
-eSTATUS_t Ina226_Init (void) {
-
-    return eSTATUS_UNSUPPORTED;
-}
-
-eSTATUS_t Ina226_Read (Ina226Data_t* pOutData) {
-
-    FJ_UNUSED (pOutData);
-    return eSTATUS_UNSUPPORTED;
-}
-
-#endif // BATT_I2C_BUS_ID

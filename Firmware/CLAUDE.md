@@ -31,11 +31,12 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | the primary mag's INT drdy (V1 MMC5983 PF3, V4 IST8310 PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration") |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | the primary baro's INT drdy (V1 BMP390 PF10, V4 BMP581 PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per UBX frame, 10 ms timeout | - | `umsg_sensors_gps_t` |
+| **Sensor: Power** | `tasks/power/power_task.c` (device `devices/power.c`) | `Power_Init()` | `Power_Update()` | nothing - 50 ms `vTaskDelayUntil` (20 Hz) | - | `umsg_power_battery_t` (every period) |
 | **Sensor: RC** | `tasks/rc/rc.c` (driver `drivers/rx/rx.c` + `crsf.c`) | `Rc_Init()` | `Rc_Update()` | nothing - 50 Hz `vTaskDelay` | - | `umsg_rc_manual_t` |
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_attitude_t` (every IMU sample), `umsg_nav_position_t` (every 10 ms of sample time), `umsg_nav_origin_t` (every fix) |
-| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t`, `umsg_sensors_imu_t` (boot gyro check), `umsg_status_request_t` | `umsg_mission_state_t` |
+| **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t`, `umsg_sensors_imu_t` (boot gyro check), `umsg_status_request_t`, `umsg_power_battery_t` (no arming without a battery) | `umsg_mission_state_t` |
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
-| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
+| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
 
 Tasks are created and registered in `Firmware/main.c`.
@@ -61,6 +62,30 @@ starved by a faster neighbour.
 **Baro and GPS are consumed by `Nav_Update`.** Baro drives a vertical complementary filter and
 GPS drives the horizontal position/velocity estimate — see "The altitude and position estimate"
 below.
+
+### The USB-only interlock
+
+On V4 the FC also runs from USB alone. Then the ESCs and servos are unpowered, and a motor or
+servo pin driven high back-feeds them through the power board's series resistors (about 10 mA
+each). `Power_Task` reads the INA226 every 50 ms and publishes `power.battery`: `present` once the
+bus is above 5.5 V on 3 reads in a row, gone after 10 below. A failed read changes nothing, and an
+INA226 that never answers leaves `present` at 0, the safe side.
+
+- **Control** (`Control_FollowBattery`) runs the BLHeli settings pass and gives the servos their
+  neutral pulse only when a battery appears while disarmed, and parks the servos at 0 us (pin
+  held low) when it goes. Until then the motor lines idle low and the servos sit at 0 us. The
+  settings pass used to run in `main.c` before the scheduler; it now stalls everything below
+  Control for its few seconds, always disarmed.
+- **Mission** refuses to arm without one ("no battery"), so `arm_ready` and the green LED follow.
+- **A battery lost while armed changes nothing** until disarm: that is a sagging pack in flight,
+  and cutting the outputs is worse than the back-feed.
+- **Boards with no INA226** (V1, nucleo, the SIL) publish `monitored = 0`, `present = 1`, so they
+  behave as before, except that the settings pass now runs in the Control task on its first
+  iteration.
+
+The same task watches `EXT_FAULT` (`PH15`, the TPS2553 `/FAULT` for +5V_EXT: GPS, receiver,
+telemetry). An EXTI on both edges latches a short overload between polls; it is logged, reported
+as `ext5v_fault`, and blinks the red LED.
 
 ### The RC path
 
@@ -249,7 +274,8 @@ idle FC looks the same as a hung one. `Heartbeat_Task` logs one line every 5 s t
 
 ```
 HB up=10s heap=10824 idle=89% armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
-nav=800 pos=100 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | ctl init=0xf motors=disarmed
+nav=800 pos=100 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | batt mon=1 present=1 12340mV
+850mA ext5v_fault=0 | ctl init=0xf motors=disarmed
 mot_wr=0 srv_wr=0 sat=0x0
 ```
 
@@ -268,6 +294,7 @@ time proves only that the scheduler is not saturated, because the heartbeat runs
 | `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, gps 10, rc 50, nav/guid 800, pos 100, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
 | `gps fix`, `sats` | Last `umsg_sensors_gps_t` |
 | `rc link` | `link_ok`: 1 link up, 0 down |
+| `batt` | From `power.battery`: `mon` (a monitor is fitted), `present`, bus mV and mA (0 unmonitored), `ext5v_fault` |
 | `ctl init` | `CONTROL_INIT_*` bits from `umsg_control_status_t`; see below |
 | `motors` | `disarmed` / `arming` (ESC handshake in progress) / `armed` |
 | `mot_wr`, `srv_wr` | Successful motor / servo writes per second; ~800 each when armed, 0 when disarmed |
@@ -287,7 +314,7 @@ nucleo declare none), waking every 125 ms between beats:
 |---|---|---|---|
 | green | - | 1 Hz: disarmed, not ready to arm; 4 Hz: ready (`mission.state.arm_ready`) | armed |
 | blue | no GPS fix | 1 Hz: a fix Nav does not use (2D, or past its accuracy gate) | `NAV_VALID_POSITION` |
-| red | healthy | 2 Hz: a declared sensor published nothing for 1 s, or the RC link is down | the MCU reset itself through a critical error or fault since power-on (`CriticalErrorRecorded()`) |
+| red | healthy | 2 Hz: a declared sensor published nothing for 1 s, the RC link is down, or +5V_EXT is overloaded | the MCU reset itself through a critical error or fault since power-on (`CriticalErrorRecorded()`) |
 
 Red blinks briefly at boot while the IMU resets and self-calibrates. A frozen pattern means the
 heartbeat, the lowest priority, is starved.
@@ -403,6 +430,7 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 | `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (uT, body frame, hard/soft-iron calibrated) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt` (m MSL), `vel_ned[3]` (m/s), `h_acc`, `v_acc` (m, receiver 1-sigma), `fix_type`, `sats` |
+| `umsg_power.h` | `umsg_power_battery_t` | `timestamp_us`, `bus_v`, `current_a` (INA226; 0 unmonitored), `monitored`, `present` (battery connected; always 1 unmonitored), `ext5v_fault` |
 | `umsg_rc.h` | `umsg_rc_manual_t` | `roll`, `pitch`, `yaw` (−1..1, pitch positive = stick back), `throttle` (0..1), `arm_switch` (AUX1, latched with hysteresis), `link_ok` (from `Rx_IsLinkUp()`, reported only) |
 | `umsg_nav.h` | `umsg_nav_attitude_t` | `timestamp_us`, `quat[4]` (body->NED, `q1` = w), `accel_residual_deg`, `valid` (`NAV_VALID_ATTITUDE`). No Euler angles: `Quat_ToEulerDeg()` (`common/maths.h`) where one is wanted |
 | `umsg_nav.h` | `umsg_nav_position_t` | `timestamp_us`, `pos_ned[3]`, `vel_ned[3]` (m, m/s, NED), `valid` (the position, velocity and baro bits) |

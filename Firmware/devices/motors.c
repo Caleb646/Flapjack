@@ -40,6 +40,11 @@ eSTATUS_t Motors_Arm (Motors_t* pMotors) {
     return eSTATUS_SUCCESS;
 }
 
+eSTATUS_t Motors_ConfigureEscs (void) {
+
+    return MotorDrv_ConfigureEscs ();
+}
+
 eSTATUS_t Motors_Disarm (Motors_t* pMotors) {
 
     pMotors->armed = false;

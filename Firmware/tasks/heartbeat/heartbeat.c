@@ -11,6 +11,7 @@
 #include "umsg_mission.h"
 #include "umsg_actuator.h"
 #include "umsg_nav.h"
+#include "umsg_power.h"
 #include "umsg_rate.h"
 #include "umsg_rc.h"
 #include "umsg_sensors.h"
@@ -41,9 +42,9 @@
  *   green  can I arm?        1 Hz blink: not ready | 4 Hz blink: ready | solid: armed
  *   blue   where am I?       off: no GPS fix | 1 Hz blink: a fix Nav does not use
  *                            (2D, or outside its accuracy gate) | solid: position valid
- *   red    is anything wrong? off: no | 2 Hz blink: a sensor stopped publishing, or the RC
- *                            link is down | solid: the MCU reset itself through a critical
- *                            error or fault since power-on
+ *   red    is anything wrong? off: no | 2 Hz blink: a sensor stopped publishing, the RC
+ *                            link is down, or +5V_EXT is overloaded | solid: the MCU reset
+ *                            itself through a critical error or fault since power-on
  *
  * Red blinks briefly at boot while the IMU resets and self-calibrates. A pattern
  * that freezes means this task, the lowest priority, is not getting the CPU.
@@ -96,6 +97,7 @@ typedef struct {
     umsg_sub_handle_t     controlSub;
     umsg_sub_handle_t     actSub;
     umsg_sub_handle_t     statusSub;
+    umsg_sub_handle_t     powerSub;
     umsg_nav_attitude_t   att;
     umsg_nav_position_t   pos;
     umsg_mission_state_t  mission;
@@ -103,6 +105,7 @@ typedef struct {
     umsg_rc_manual_t      rc;
     umsg_control_status_t control;
     umsg_actuator_outputs_t act;
+    umsg_power_battery_t  power;
     uint32_t              prevCount[RATE_COUNT];
     uint32_t              prevMotorWrites;
     uint32_t              prevServoWrites;
@@ -167,6 +170,7 @@ static void Heartbeat_UpdateLeds (void) {
     (void)umsg_mission_state_receive (s_Hb.missionSub, &s_Hb.mission, 0);
     (void)umsg_sensors_gps_receive (s_Hb.gpsSub, &s_Hb.gps, 0);
     (void)umsg_rc_manual_receive (s_Hb.rcSub, &s_Hb.rc, 0);
+    (void)umsg_power_battery_receive (s_Hb.powerSub, &s_Hb.power, 0);
 
     s_Hb.ledStep++;
     if ((s_Hb.ledStep % LED_SENSOR_WINDOW) == 0U) {
@@ -192,7 +196,7 @@ static void Heartbeat_UpdateLeds (void) {
     bool red = false;
     if (CriticalErrorRecorded ()) {
         red = true;
-    } else if (!s_Hb.sensorsAlive || (s_Hb.rc.link_ok == 0U)) {
+    } else if (!s_Hb.sensorsAlive || (s_Hb.rc.link_ok == 0U) || (s_Hb.power.ext5v_fault != 0U)) {
         red = Heartbeat_Blink (2U);
     }
     Led_Set (eLED_RED, red);
@@ -221,6 +225,7 @@ static void Heartbeat_Beat (void) {
     (void)umsg_rc_manual_receive (s_Hb.rcSub, &s_Hb.rc, 0);
     (void)umsg_control_status_receive (s_Hb.controlSub, &s_Hb.control, 0);
     (void)umsg_actuator_outputs_receive (s_Hb.actSub, &s_Hb.act, 0);
+    (void)umsg_power_battery_receive (s_Hb.powerSub, &s_Hb.power, 0);
 
     unsigned int const motorWr = PerSecond (s_Hb.control.motor_writes - s_Hb.prevMotorWrites, usElapsed);
     unsigned int const servoWr = PerSecond (s_Hb.control.servo_writes - s_Hb.prevServoWrites, usElapsed);
@@ -234,8 +239,8 @@ static void Heartbeat_Beat (void) {
 
     LOG_INFO (
     "HB up=%us heap=%u idle=%u%% armed=%u mode=%u nav_valid=0x%x | hz imu=%u mag=%u baro=%u gps=%u "
-    "rc=%u nav=%u pos=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc link=%u | ctl init=0x%x "
-    "motors=%s mot_wr=%u srv_wr=%u sat=0x%x",
+    "rc=%u nav=%u pos=%u guid=%u mis=%u ctl=%u | gps fix=%u sats=%u | rc link=%u | batt mon=%u present=%u "
+    "%umV %dmA ext5v_fault=%u | ctl init=0x%x motors=%s mot_wr=%u srv_wr=%u sat=0x%x",
     (unsigned int)(xTaskGetTickCount () / configTICK_RATE_HZ),
     (unsigned int)xPortGetFreeHeapSize (),
     s_Hb.idlePct,
@@ -255,6 +260,11 @@ static void Heartbeat_Beat (void) {
     (unsigned int)s_Hb.gps.fix_type,
     (unsigned int)s_Hb.gps.sats,
     (unsigned int)s_Hb.rc.link_ok,
+    (unsigned int)s_Hb.power.monitored,
+    (unsigned int)s_Hb.power.present,
+    (unsigned int)(s_Hb.power.bus_v * 1000.0F),
+    (int)(s_Hb.power.current_a * 1000.0F),
+    (unsigned int)s_Hb.power.ext5v_fault,
     (unsigned int)s_Hb.control.init_ok,
     s_MotorStateName[s_Hb.control.motor_state],
     motorWr,
@@ -274,6 +284,7 @@ void Heartbeat_Task (void* args) {
     s_Hb.controlSub = umsg_control_status_subscribe (1, 1);
     s_Hb.actSub     = umsg_actuator_outputs_subscribe (1, 1);
     s_Hb.statusSub  = umsg_status_request_subscribe (1, 1);
+    s_Hb.powerSub   = umsg_power_battery_subscribe (1, 1);
 
     for (uint32_t i = 0; i < RATE_COUNT; ++i) {
         s_Hb.prevCount[i] = s_TopicCount[i]();

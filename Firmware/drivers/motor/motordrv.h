@@ -29,9 +29,12 @@ typedef struct MotorDriver_s {
 eSTATUS_t MotorDrv_Init (MotorDriver_t* pOutDriver);
 
 /*
- * Brings the ESCs' own settings in line with the target config. Call once from
- * main() before the scheduler starts. A failure leaves the ESCs on whatever
- * settings they already hold, so it is reported but not fatal.
+ * Brings the ESCs' own settings in line with the target config, and leaves the
+ * motor lines driven low, ready for DShot. The ESCs must be powered. It
+ * bit-bangs with busy waits and interrupts off per byte, for a few seconds, so
+ * call it only while disarmed from the task that owns the motor pins. A failure
+ * leaves the ESCs on whatever settings they already hold, so it is reported but
+ * not fatal.
  */
 eSTATUS_t MotorDrv_ConfigureEscs (void);
 

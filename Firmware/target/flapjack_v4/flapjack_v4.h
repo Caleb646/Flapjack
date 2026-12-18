@@ -127,10 +127,15 @@
 #define LED_RED_GPIO_PORT      GPIOI
 #define LED_RED_GPIO_PIN       GPIO_PIN_9
 
+// TPS2553 /FAULT for +5V_EXT: open drain, active low, R143 pull-up (EXTI15).
+#define EXT_FAULT_GPIO_PORT    GPIOH
+#define EXT_FAULT_GPIO_PIN     GPIO_PIN_15
+
 // INA226 on the power board, sharing I2C2 with the mag.
-#define BATT_I2C_BUS_ID        eI2C_2_BUS_ID
+#define INA226_I2C_BUS_ID      eI2C_2_BUS_ID
+#define INA226_I2C_ADDRESS     0x40U // A0 and A1 to GND
 // Shunt tolerance correction. 1.0 until a bench current reading against a meter sets it.
-#define BATT_CURRENT_TRIM      1.0F
+#define INA226_CURRENT_TRIM    1.0F
 
 #define UART_1_ENABLED         1U
 #define UART_1_INSTANCE        USART1

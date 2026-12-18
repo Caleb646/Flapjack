@@ -1,0 +1,15 @@
+{
+  "msgs": [
+    {
+      "name": "battery",
+      "fields": [
+        {"name": "timestamp_us", "type": "uint32"},
+        {"name": "bus_v",        "type": "float"},
+        {"name": "current_a",    "type": "float"},
+        {"name": "monitored",    "type": "uint8"},
+        {"name": "present",      "type": "uint8"},
+        {"name": "ext5v_fault",  "type": "uint8"}
+      ]
+    }
+  ]
+}

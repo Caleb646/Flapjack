@@ -10,12 +10,15 @@
 
 #include "core/core.h"
 
+#include "drivers/device.h"
+
 typedef struct {
     float busVolts;
-    float currentAmps; // positive discharging the battery; bench-unverified sign
+    float currentAmps; // positive discharging the battery; bench-unverified sign, untrimmed
 } Ina226Data_t;
 
-eSTATUS_t Ina226_Init (void);
+/* One INA226 per board: the driver keeps its device in file-scope state. */
+eSTATUS_t Ina226_Init (SerialDeviceDesc_t const* pDev);
 
 /* eSTATUS_BUSY until a conversion completes after the previous read. */
 eSTATUS_t Ina226_Read (Ina226Data_t* pOutData);
