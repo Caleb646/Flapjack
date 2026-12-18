@@ -68,6 +68,8 @@ SIL_GPS_PORT = 4002
 SIL_IMU_PORT = 4010
 SIL_MAG_PORT = 4011
 SIL_BARO_PORT = 4012
+# Only on a board with a battery monitor (BOARD_SENSORS): the emulated INA226.
+SIL_POWER_PORT = 4013
 
 # Spellings that turn a defaulted wire back OFF, so "run without GPS" and "run
 # without RC" stay reachable - they are real test cases (a receiver that never
@@ -97,9 +99,13 @@ def resolve_ports(args):
         args.port = sil_url(SIL_LINK_PORT)
     is_sil = args.port.startswith("socket://")
 
-    for attr, port in (("rc_port", SIL_RC_PORT), ("gps_port", SIL_GPS_PORT),
-                       ("imu_port", SIL_IMU_PORT), ("mag_port", SIL_MAG_PORT),
-                       ("baro_port", SIL_BARO_PORT)):
+    wires = [("rc_port", SIL_RC_PORT), ("gps_port", SIL_GPS_PORT),
+             ("imu_port", SIL_IMU_PORT), ("mag_port", SIL_MAG_PORT),
+             ("baro_port", SIL_BARO_PORT)]
+    has_power_monitor = BOARD_SENSORS[args.board][2]
+    if has_power_monitor:
+        wires.append(("power_port", SIL_POWER_PORT))
+    for attr, port in wires:
         value = getattr(args, attr)
         if value is not None and value.strip().lower() in PORT_OFF:
             setattr(args, attr, None)
@@ -169,8 +175,8 @@ RAD2DEG = 180.0 / math.pi
 # bridge emitting body frame it was skipped entirely and align.c was exercised
 # only by test_align.c.
 #
-# These duplicate Firmware/target/flapjack_v1/flapjack_v1.h ON PURPOSE, and must
-# be kept in step with it by hand. Taking the alignment from the firmware
+# These duplicate the board headers (Firmware/target/<board>/<board>.h, the
+# <PART>_ALIGN macros) ON PURPOSE, and must be kept in step with them by hand. Taking the alignment from the firmware
 # instead - by parsing the header, or having the FC report it - would make the
 # round trip cancel by construction and assert nothing. Two independent
 # statements are what let a mismatch fail the run.
@@ -179,8 +185,13 @@ RAD2DEG = 180.0 / math.pi
 # composition order, Align_Apply, the device wiring. It cannot tell you the
 # CONSTANT is right - both sides wrong the same way still cancels. The values
 # themselves were measured on the real board in a bench tilt test.
-IMU_ALIGN = "FLIP_CW0"
-MAG_ALIGN = "FLIP_CW90"
+#
+# Per board: IMU alignment, mag alignment, and whether it has a battery monitor
+# (an INA226 to push into). `--board` picks one.
+BOARD_SENSORS = {
+    "flapjack-v1": ("FLIP_CW0", "FLIP_CW90", False),   # BMI323_ALIGN, MMC5983_ALIGN
+    "flapjack-v4": ("FLIP_CW0", "FLIP_CW0", True),     # BMI323_ALIGN, IST8310_ALIGN
+}
 
 _COS = {0: 1, 90: 0, 180: -1, 270: 0}
 _SIN = {0: 0, 90: 1, 180: 0, 270: -1}
@@ -233,9 +244,17 @@ def _apply(M, v):
 
 
 # body -> die is the inverse of the mount. These are orthonormal, so the
-# transpose IS the inverse, exactly and without arithmetic.
-_IMU_BODY_TO_DIE = _transpose(align_matrix(IMU_ALIGN))
-_MAG_BODY_TO_DIE = _transpose(align_matrix(MAG_ALIGN))
+# transpose IS the inverse, exactly and without arithmetic. select_board sets
+# them before the run.
+_IMU_BODY_TO_DIE = None
+_MAG_BODY_TO_DIE = None
+
+
+def select_board(board):
+    global _IMU_BODY_TO_DIE, _MAG_BODY_TO_DIE
+    imu_align, mag_align, _ = BOARD_SENSORS[board]
+    _IMU_BODY_TO_DIE = _transpose(align_matrix(imu_align))
+    _MAG_BODY_TO_DIE = _transpose(align_matrix(mag_align))
 
 # --- flight GUI feed (--gui-port) -------------------------------------------
 # The GUI cannot read the FC itself during a SIL run - the bridge owns that
@@ -465,9 +484,9 @@ def synthesize_sensors(phi, theta, psi, p, q, r, u, v, w, udot, vdot, wdot):
     mag = [sum(MAG_SOFT_IRON[k][j] * mag[j] for j in range(3)) + MAG_HARD_IRON_G[k]
            for k in range(3)]
     # Body -> die. Last step, so everything above stays readable as body frame.
+    # A part whose own axes are left-handed (MMC5983, IST8310) is mirrored
+    # back in its Renode model, the way the real part would be.
     mag_die = _apply(_MAG_BODY_TO_DIE, mag)
-    # The real MMC5983 reports z mirrored, and mmc5983.c undoes it; emulate it.
-    mag_die[2] = -mag_die[2]
     return (_apply(_IMU_BODY_TO_DIE, accel),
             _apply(_IMU_BODY_TO_DIE, gyro),
             mag_die)
@@ -544,6 +563,13 @@ def make_mag_push(mag) -> bytes:
     """Field xyz in GAUSS, MAG die frame. The model scales to the part's
     +/-8 G full scale and packs the 18-bit unsigned counts."""
     return struct.pack("<BB3f", 0xAA, 0x55, *mag)
+
+
+def make_power_push(bus_v, current_a, ext5v_fault) -> bytes:
+    """Battery bus volts, current (A, positive discharging) and the +5V_EXT
+    fault flag, for the emulated INA226. The model turns them into the
+    registers ina226.c reads and drives EXT_FAULT from the flag."""
+    return struct.pack("<BB3f", 0xAA, 0x55, bus_v, current_a, 1.0 if ext5v_fault else 0.0)
 
 
 def make_baro_push(pressure_pa, temperature_c) -> bytes:
@@ -1413,6 +1439,10 @@ def main(argv=None):
                          "`board.py sim` wires the whole rig. Pass `none` to any of them "
                          "to leave that wire off.")
     ap.add_argument("--baud", type=int, default=460800)
+    ap.add_argument("--board", default="flapjack-v1", choices=sorted(BOARD_SENSORS),
+                    help="the board the FC image is for: sets the sensor alignments the "
+                         "bridge mounts its samples at, and whether there is a battery "
+                         "monitor to push into (default flapjack-v1)")
     ap.add_argument("--rc-port", default=None,
                     help=f"port carrying CRSF frames to the FC's RX UART (USART3). "
                          f"Defaults to {sil_url(SIL_RC_PORT)} on a SIL run. This is the "
@@ -1468,6 +1498,17 @@ def main(argv=None):
                          "continuous rate mmc5983.c programs). The emulated part raises "
                          "drdy on every push, so this IS the FC's mag interrupt rate - "
                          "pushing faster models a part the board does not have.")
+    ap.add_argument("--power-port", default=None,
+                    help=f"port carrying battery samples to the emulated INA226. Defaults "
+                         f"to {sil_url(SIL_POWER_PORT)} on a SIL run of a board with a "
+                         "battery monitor (V4). Without it the FC sees no battery and "
+                         "will not arm.")
+    ap.add_argument("--battery-v", type=float, default=12.6,
+                    help="battery bus voltage pushed to the INA226 (default 12.6, a "
+                         "full 3S)")
+    ap.add_argument("--power-rate", type=float, default=50.0,
+                    help="INA226 push rate in Hz (default 50). Each push is one "
+                         "conversion; the FC polls every 50 ms.")
     ap.add_argument("--baro-rate", type=float, default=50.0,
                     help="barometer push rate (Hz). Its own rate rather than the "
                          "400 Hz sensor stream - a real barometer is a 10-50 Hz part, "
@@ -1542,6 +1583,7 @@ def main(argv=None):
     ap.add_argument("--pid-delay", type=float, default=3.0,
                     help="seconds to wait before sending --send-pid")
     args = ap.parse_args(argv)
+    select_board(args.board)
     resolve_ports(args)
     if args.lockstep is None:
         args.lockstep = args.port.startswith("socket://")
@@ -1584,7 +1626,10 @@ def main(argv=None):
     imu_ser = open_port(args.imu_port, args.baud, timeout=sample_timeout) if args.imu_port else None
     mag_ser = open_port(args.mag_port, args.baud, timeout=sample_timeout) if args.mag_port else None
     baro_ser = open_port(args.baro_port, args.baud, timeout=sample_timeout) if args.baro_port else None
+    power_ser = open_port(args.power_port, args.baud, timeout=sample_timeout) if args.power_port else None
     acks_due = collections.Counter()
+    power_period = 1.0 / args.power_rate if args.power_rate > 0 else 0.0
+    next_power = 0.0
 
     baro_period = 1.0 / args.baro_rate if args.baro_rate > 0 else 0.0
     mag_period = 1.0 / args.mag_rate if args.mag_rate > 0 else 0.0
@@ -1675,6 +1720,12 @@ def main(argv=None):
     else:
         print("[bridge] WARNING: no --mag-port, so the emulated MMC5983 gets no samples "
               "and the heading is unreferenced")
+    if power_ser is not None and power_period:
+        print(f"[bridge] battery samples on {args.power_port}, {args.power_rate:.0f} Hz, "
+              f"{args.battery_v:.2f} V")
+    elif BOARD_SENSORS[args.board][2]:
+        print("[bridge] WARNING: no --power-port, so the emulated INA226 sees no battery "
+              "and the FC will not arm")
     if baro_ser is not None and baro_period:
         print(f"[bridge] baro samples on {args.baro_port}, {args.baro_rate:.0f} Hz")
     else:
@@ -1841,6 +1892,12 @@ def main(argv=None):
             next_mag += mag_period
             mag_ser.write(make_mag_push(mag))
             acks_due[mag_ser] += 1
+
+        # --- battery monitor, at its own rate ---
+        if power_ser is not None and power_period and due_t >= next_power:
+            next_power += power_period
+            power_ser.write(make_power_push(args.battery_v, 0.0, False))
+            acks_due[power_ser] += 1
 
         # --- barometer, at its own rate ---
         # Under --dry-run the pressure is swept rather than held: a constant

@@ -22,3 +22,37 @@ rcc:
 // exist for Spi_InitSystem.
 
 spi2: SPI.STM32H7_SPI @ sysbus 0x40003800
+
+// --- Baro -------------------------------------------------------------------
+// BMP581 alone on SPI5, chip select PF6, INT PF10 (BMP581_* in the board
+// header) - the BMP390's pins on V1. It still sits behind a one-line
+// multiplexer: STM32H7_SPI raises FinishTransmission at the end of every TSIZE
+// burst, i.e. mid register access, and the mux turns that into one per
+// chip-select release, which is what SpiPushedSensor delimits transactions on.
+
+spi5Mux: SPI.SPIMultiplexer @ spi5
+    init:
+        SetActiveLow 0
+
+bmp581: Sensors.BMP581 @ spi5Mux 0x0
+    port: 4012
+    // Pin 10 keeps upstream's `[0-15] -> syscfg#5@[0-15]`, so this reaches EXTI
+    // line 10 / EXTI15_10_IRQn.
+    IRQ -> gpioPortF@10
+
+// PF6 is a plain GPIO chip select (SPI_NSS_SOFT). Overriding it drops the
+// upstream `6 -> timer16@00` AF mapping, as on V1.
+gpioPortF:
+    6 -> syscfg#5@6 | spi5Mux@0
+
+// --- I2C2: mag and battery monitor ------------------------------------------
+// 7-bit addresses (IST8310_I2C_ADDRESS, INA226_I2C_ADDRESS).
+
+ist8310: Sensors.IST8310 @ i2c2 0x0C
+    port: 4011
+    // DRDY -> PF3, EXTI line 3.
+    IRQ -> gpioPortF@3
+
+ina226: Sensors.INA226 @ i2c2 0x40
+    port: 4013
+    ExtFault -> gpioPortH@15

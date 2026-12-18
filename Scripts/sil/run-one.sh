@@ -16,8 +16,11 @@ clock=lockstep ports='3345|4000|4001|4002|4010|4011|4012' nports=7
 for a in "$@"; do
     [ "$a" = --no-lockstep ] && clock=no-lockstep ports='4000|4001|4002|4010|4011|4012' nports=6
 done
+board=${FLAPJACK_BOARD:-flapjack-v1}
+# V4's INA226 opens a fourth sample socket.
+[ "$board" = flapjack-v4 ] && ports="$ports|4013" nports=$((nports + 1))
 
-python3 Scripts/board.py renode -b "${FLAPJACK_BOARD:-flapjack-v1}" --$clock ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
+python3 Scripts/board.py renode -b "$board" --$clock ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
     >"$out/renode.log" 2>&1 &
 renode=$!
 
@@ -39,4 +42,4 @@ if [ "$up" -lt "$nports" ]; then
     exit 2
 fi
 
-exec python3 Scripts/board.py sim --gate-report "$out/report.json" "$@" >"$out/bridge.log" 2>&1
+exec python3 Scripts/board.py sim --board "$board" --gate-report "$out/report.json" "$@" >"$out/bridge.log" 2>&1

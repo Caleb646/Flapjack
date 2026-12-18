@@ -10,8 +10,10 @@
 // Load with `include @Scripts/renode/MMC5983.cs` before the platform
 // description that instantiates it, and after PushedSensor.cs.
 //
-// Payload, 12 bytes, little endian: field x,y,z float32 in GAUSS, MAG die
-// frame. Gauss rather than a unit vector because the part has a real full
+// Payload, 12 bytes, little endian: field x,y,z float32 in GAUSS, die frame
+// as mmc5983.c reports it (right-handed). The real part reports Z mirrored and
+// the driver undoes it, so this model mirrors Z on the way in, as the part
+// would. Gauss rather than a unit vector because the part has a real full
 // scale (+/-8 G over 18 bits) and mmc5983.c divides by it - feeding a unit
 // vector would quietly assert that Earth's field saturates the part. Nothing
 // downstream cares about the magnitude: MadgwickFilter_Update_9DOF_
@@ -118,7 +120,8 @@ namespace Antmicro.Renode.Peripherals.Sensors
             var low = 0;
             for(var i = 0; i < 3; i++)
             {
-                var raw = ToCounts(BitConverter.ToSingle(payload, i * 4));
+                var gauss = BitConverter.ToSingle(payload, i * 4);
+                var raw = ToCounts(i == 2 ? -gauss : gauss);
                 counts[i * 2] = (byte)(raw >> 10);
                 counts[i * 2 + 1] = (byte)((raw >> 2) & 0xFF);
                 // X occupies bits 7:6, Y 5:4, Z 3:2 of the shared byte.

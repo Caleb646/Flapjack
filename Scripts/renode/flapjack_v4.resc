@@ -1,14 +1,22 @@
 # Flapjack V4 for flapjack_sil.resc, which includes it by $board.
 
+include $ORIGIN/IST8310.cs
+include $ORIGIN/BMP581.cs
+include $ORIGIN/INA226.cs
+
 machine LoadPlatformDescription $ORIGIN/flapjack_v4.repl
 
 # The W25Q128's bus; see the SPI note in flapjack_sil.resc.
 logLevel 3 sysbus.spi2
 
-# PH15 is EXT_FAULT, the TPS2553 /FAULT for +5V_EXT: active low, held high by
-# R143. An undriven Renode input reads low, which the firmware would take as a
-# standing overload, so park it at the pull-up's level, on every reset.
+# On every reset:
+# - Park the BMP581's chip select (PF6) deasserted, for the reason V1 parks its
+#   SPI5 lines (flapjack_v1.resc).
+# - Hold EXT_FAULT (PH15, active low) at its pull-up level until the INA226
+#   model's first push drives it. An undriven Renode input reads low, which the
+#   firmware would take as a standing overload.
 macro board_reset
 """
+    spi5.spi5Mux OnGPIO 0 true
     gpioPortH OnGPIO 15 true
 """

@@ -1,5 +1,8 @@
 # Flapjack V1 for flapjack_sil.resc, which includes it by $board.
 
+include $ORIGIN/MMC5983.cs
+include $ORIGIN/BMP390.cs
+
 machine LoadPlatformDescription $ORIGIN/flapjack_h7_cm7.repl
 
 # The two OnGPIO lines park the SPI5 chip selects DEASSERTED. Renode drives an

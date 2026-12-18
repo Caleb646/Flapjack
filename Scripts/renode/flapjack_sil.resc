@@ -48,15 +48,13 @@ mach create "flapjack"
 include $ORIGIN/SamplePushListener.cs
 include $ORIGIN/PushedSensor.cs
 include $ORIGIN/BMI323.cs
-include $ORIGIN/MMC5983.cs
-include $ORIGIN/BMP390.cs
 # Not a peripheral: the sim-link terminal, which callers create with
 # `emulation CreateSyncSocketTerminal`. See the file for why the stock
 # ServerSocketTerminal is not used for that UART.
 include $ORIGIN/SyncSocketTerminal.cs
 
-# The board: its platform description and the steps its reset needs
-# (`board_reset`). V1's by default; `board.py renode -b flapjack-v4` sets $board
+# The board: its own sensor models, its platform description and the steps its
+# reset needs (`board_reset`). V1's by default; `board.py renode -b flapjack-v4` sets $board
 # to flapjack_v4.resc.
 $board?=$ORIGIN/flapjack_v1.resc
 i $board

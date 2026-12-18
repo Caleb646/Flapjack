@@ -78,11 +78,12 @@ BOARDS  = ["nucleo-h747zi", "flapjack-v1", "flapjack-v4"]
 # MCUs with no CM4: always built and flashed as a single-core image.
 SINGLE_CORE_BOARDS = {"flapjack-v4"}
 # Renode runs the CM7 alone. Each board names the machine script that loads its
-# platform description and the parts on its sensor sockets (imu, mag, baro).
+# platform description and the parts on its sensor sockets (imu, mag, baro,
+# battery monitor).
 RENODE_BOARDS = {
-    "nucleo-h747zi": ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390")),
-    "flapjack-v1":   ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390")),
-    "flapjack-v4":   ("flapjack_v4.resc", ("BMI323", None, None)),
+    "nucleo-h747zi": ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390", None)),
+    "flapjack-v1":   ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390", None)),
+    "flapjack-v4":   ("flapjack_v4.resc", ("BMI323", "IST8310", "BMP581", "INA226")),
 }
 CONFIGS = ["Debug", "Release"]
 
@@ -675,6 +676,7 @@ RENODE_SCRIPT = SCRIPTS_ROOT / "renode" / "flapjack_sil.resc"
 IMU_SAMPLE_PORT  = 4010
 MAG_SAMPLE_PORT  = 4011
 BARO_SAMPLE_PORT = 4012
+POWER_SAMPLE_PORT = 4013
 
 
 def _renode_binary() -> str:
@@ -766,9 +768,11 @@ def cmd_renode(args: argparse.Namespace) -> None:
         print(f"  clock    : localhost:{args.ec_port}  (lock-step: paused until `board.py sim` steps it)")
     else:
         print("  clock    : free-running against wall-clock (bridge needs --no-lockstep)")
-    for role, port, part in zip(("imu", "mag", "baro"), (IMU_SAMPLE_PORT, MAG_SAMPLE_PORT, BARO_SAMPLE_PORT), parts):
-        model = f"emulated {part}, Scripts/renode/{part}.cs" if part else "no model yet"
-        print(f"  {role:<9}: socket://localhost:{port}  ({model})")
+    roles = ("imu", "mag", "baro", "battery")
+    ports = (IMU_SAMPLE_PORT, MAG_SAMPLE_PORT, BARO_SAMPLE_PORT, POWER_SAMPLE_PORT)
+    for role, port, part in zip(roles, ports, parts):
+        if part:
+            print(f"  {role:<9}: socket://localhost:{port}  (emulated {part}, Scripts/renode/{part}.cs)")
     # bridge.py defaults every one of these six wires, so the usual invocation
     # names none of them. Spell them out only when this run is NOT on the
     # defaults, or the printed command would target the wrong ports.
@@ -778,6 +782,8 @@ def cmd_renode(args: argparse.Namespace) -> None:
         clock_flags = f" --ec-port {args.ec_port}"
     else:
         clock_flags = ""
+    if args.board != "flapjack-v1":
+        clock_flags = f" --board {args.board}" + clock_flags
     if (args.port, args.rc_port, args.gps_port) == (4000, 4001, 4002):
         print(f"  bridge   : python Scripts/board.py sim{clock_flags}")
     else:

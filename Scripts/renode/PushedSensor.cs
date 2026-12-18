@@ -5,8 +5,8 @@
 //
 // PushedSensor owns the register file, the SamplePushListener the bridge pushes
 // into, the per-transaction snapshot, the consumed-sample bookkeeping and the
-// data-ready edge. A bus layer below it (SpiPushedSensor here) owns the framing
-// and calls BeginTransaction / ReadAt / WriteAt.
+// data-ready edge. A bus layer below it (SpiPushedSensor or I2cPushedSensor,
+// both here) owns the framing and calls BeginTransaction / ReadAt / WriteAt.
 //
 // Load with `include @Scripts/renode/PushedSensor.cs` after SamplePushListener.cs
 // and before any model that derives from it: Renode compiles each include into
@@ -15,6 +15,7 @@
 using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
+using Antmicro.Renode.Peripherals.I2C;
 using Antmicro.Renode.Peripherals.SPI;
 using Antmicro.Renode.Time;
 
@@ -103,6 +104,17 @@ namespace Antmicro.Renode.Peripherals.Sensors
         protected bool AwaitingFirstSample
         {
             get { return source.Active && ActiveSample == null; }
+        }
+
+        // Whether a socket was asked for at all (port != 0).
+        protected bool SocketActive
+        {
+            get { return source.Active; }
+        }
+
+        protected IMachine Machine
+        {
+            get { return machine; }
         }
 
         protected bool IsUnconsumed(PushedSample sample)
@@ -226,5 +238,83 @@ namespace Antmicro.Renode.Peripherals.Sensors
 
         private const byte AddressMask = 0x7F;
         private const byte ReadFlag = 0x80;
+    }
+
+    //
+    // The common I2C register framing: a write's first byte sets the register
+    // pointer, the bytes after it write from there, and reads continue from it,
+    // auto-incrementing. HAL_I2C_Mem_Read is a pointer write and a repeated-start
+    // read; whether the controller model finishes the transmission between the
+    // two or not, the pointer carries over.
+    //
+    // registerBytes is the width of one register: 1 for most parts, 2 for the
+    // INA226. The register file is addressed in bytes (pointer x width + offset),
+    // so a 16-bit model sees its high byte at the even address.
+    //
+    public abstract class I2cPushedSensor : PushedSensor, II2CPeripheral
+    {
+        protected I2cPushedSensor(IMachine machine, int registerCount, int registerBytes, int port, int payloadLength)
+            : base(machine, registerCount * registerBytes, port, payloadLength)
+        {
+            this.registerBytes = registerBytes;
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            expectPointer = true;
+            inTransaction = false;
+        }
+
+        public void Write(byte[] data)
+        {
+            foreach(var b in data)
+            {
+                Bytes++;
+                if(expectPointer)
+                {
+                    pointer = b;
+                    byteIndex = 0;
+                    expectPointer = false;
+                    Begin();
+                    continue;
+                }
+                WriteAt((uint)(pointer * registerBytes + byteIndex++), b);
+            }
+        }
+
+        public byte[] Read(int count = 1)
+        {
+            Begin();
+            var result = new byte[count];
+            for(var i = 0; i < count; i++)
+            {
+                Bytes++;
+                result[i] = ReadAt((uint)(pointer * registerBytes + byteIndex++));
+            }
+            return result;
+        }
+
+        public void FinishTransmission()
+        {
+            expectPointer = true;
+            inTransaction = false;
+        }
+
+        private void Begin()
+        {
+            if(!inTransaction)
+            {
+                inTransaction = true;
+                BeginTransaction();
+            }
+        }
+
+        private bool expectPointer;
+        private bool inTransaction;
+        private int pointer;
+        private int byteIndex;
+
+        private readonly int registerBytes;
     }
 }

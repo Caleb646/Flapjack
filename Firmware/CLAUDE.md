@@ -79,7 +79,7 @@ INA226 that never answers leaves `present` at 0, the safe side.
 - **Mission** refuses to arm without one ("no battery"), so `arm_ready` and the green LED follow.
 - **A battery lost while armed changes nothing** until disarm: that is a sagging pack in flight,
   and cutting the outputs is worse than the back-feed.
-- **Boards with no INA226** (V1, nucleo, the SIL) publish `monitored = 0`, `present = 1`, so they
+- **Boards with no INA226** (V1, nucleo, and the V1 SIL) publish `monitored = 0`, `present = 1`, so they
   behave as before, except that the settings pass now runs in the Control task on its first
   iteration.
 
