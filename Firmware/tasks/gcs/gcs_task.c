@@ -11,16 +11,13 @@ void Gcs_RxTask (void* args) {
 }
 
 /*
- * Runs at the lowest application priority on purpose. A sustained log flood
- * keeps this task permanently runnable, and any higher priority would starve
- * mag (1) and simtlm (1). At equal priority FreeRTOS shares time between them
- * instead (configUSE_TIME_SLICING defaults to 1), so they keep running and the
- * link degrades by dropping text.
+ * Runs at the lowest application priority: it only forwards the other core's
+ * log text, which can wait. The UART interrupt sends everything else.
  */
 void Gcs_TxTask (void* args) {
 
     (void)args;
     for (;;) {
-        Gcs_TxUpdate ();   // blocks until there is text to write
+        Gcs_TxUpdate ();   // blocks until a log line is written
     }
 }

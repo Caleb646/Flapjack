@@ -5,6 +5,9 @@
 #include "drivers/rx/crsf.h"
 #include "drivers/rx/rx.h"
 
+/* Only Crsf_Bind's 9-byte command ever goes out. */
+static uint8_t s_RxTxBuf[16];
+
 FJ_DEFINE_SHARED (Rx_t, g_Rx) = {
     .channels = {0},
     .port = {
@@ -24,7 +27,8 @@ FJ_DEFINE_SHARED (Rx_t, g_Rx) = {
              * 5 if it ever needs to.
              */
             .irqPriority = 4,
-            .rxFifo      = true,
+            .pTxBuf      = s_RxTxBuf,
+            .txSize      = sizeof (s_RxTxBuf),
         },
     },
 };

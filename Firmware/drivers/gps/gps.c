@@ -23,9 +23,9 @@
 #define GPS_FRAME_MAX       (GPS_UBX_NAV_PVT_LEN + GPS_UBX_OVERHEAD)
 #define GPS_CONFIG_MAX_LEN  20U
 
-/* UartPort_Write busy-waits ~1 ms per byte at 9600, and this task outranks mag
- * and baro, so it sleeps between frames rather than sending them as one burst.
- * The gap after CFG-PRT is also the time the receiver gets to change baud. */
+/* A frame takes ~30 ms at 9600, so the gap lets each one leave the port's
+ * ring before the next is queued. The gap after CFG-PRT is also the time the
+ * receiver gets to change baud. */
 #define GPS_CONFIG_GAP_MS   80U
 #define GPS_CONFIG_RETRY_US 5000000U
 
@@ -41,6 +41,7 @@
 
 typedef struct GpsUart_s {
     UartPort_t port;
+    uint8_t txBuf[2U * (GPS_CONFIG_MAX_LEN + GPS_UBX_OVERHEAD)];
 } GpsUart_t;
 
 /*
@@ -355,7 +356,10 @@ eSTATUS_t Ublox_Init (SerialDeviceDesc_t const* pDev, GpsDriver_t* pOutDriver) {
      * signal, 5 only keeps the polling build where it already was. */
     pGpsUart->port.cfg.irqPriority = s_Signal.Notify ? s_Signal.irqPriority : 5;
     pGpsUart->port.cfg.rxCallback  = Gps_DataReceivedHandler;
-    pGpsUart->port.cfg.rxFifo      = true;
+    pGpsUart->port.cfg.pTxBuf         = pGpsUart->txBuf;
+    pGpsUart->port.cfg.txSize         = sizeof (pGpsUart->txBuf);
+    pGpsUart->port.cfg.pTxPriorityBuf = NULL;
+    pGpsUart->port.cfg.txPrioritySize = 0U;
     if (UartPort_Init (&pGpsUart->port) != eSTATUS_SUCCESS) {
         LOG_ERROR ("%s: failed to initialize its UART port", pDev->name);
         return eSTATUS_FAILURE;

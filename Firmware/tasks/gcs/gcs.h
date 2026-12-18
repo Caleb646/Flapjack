@@ -22,11 +22,12 @@
  * NEVER put a non-ASCII byte through SendText. The payoff is that a plain terminal still
  * shows readable logs and the host needs no unwrapping for them.
  *
- * TX is split by what can afford to wait. Frames are written synchronously by
- * their producer, so actuator timing is unchanged by this module. Only log
- * text is buffered, and the TX task drains it in bounded chunks. A mutex stops
- * the two from interleaving mid-frame. So a log flood can never corrupt or
- * meaningfully delay an actuator command. It loses log lines instead, and
+ * Neither kind of TX waits for the UART. Frames are copied into the port's
+ * 512-byte priority ring and text into its 2 KB bulk ring, and the TC
+ * interrupt sends them, emptying the frame ring first. A frame is copied in
+ * whole, so text can never split it, and it waits behind at most the 16 text
+ * bytes already in the FIFO. So a log flood can never corrupt or meaningfully
+ * delay an actuator command. It loses log lines instead, and
  * Gcs_GetDroppedBytes() counts them.
  */
 
@@ -64,13 +65,13 @@ eSTATUS_t Gcs_Init (void);
 void Gcs_RxUpdate (void);
 void Gcs_TxUpdate (void);
 
-// Write a framed message synchronously: blocks until the UART has sent it.
-// All-or-nothing: a frame is never partially written, so FAILURE means it was
-// dropped whole rather than corrupting the stream.
+// Queue a framed message and return at once. All-or-nothing: a frame is never
+// partially queued, so FAILURE means it was dropped whole (the frame ring is
+// full) rather than corrupting the stream.
 eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len);
 
-// Queue raw ASCII (log text). Best effort: any excess is dropped and counted.
-// Task context only, matching the logger's existing contract.
+// Queue raw ASCII (log text). Best effort: a write that does not fit is dropped
+// whole and counted. Task context only, matching the logger's existing contract.
 void Gcs_SendText (uint8_t const* pData, uint32_t len);
 
 // Log bytes dropped for want of TX space. Non-zero means the link is saturated;

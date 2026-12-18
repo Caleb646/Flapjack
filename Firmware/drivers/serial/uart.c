@@ -11,6 +11,10 @@
 #include <stdint.h>
 #include <string.h>
 
+/* Both FIFOs are 16 deep. TC means the TX FIFO and the shift register are empty,
+ * so this many bytes always fit then. */
+#define UART_FIFO_DEPTH 16U
+
 #define UART_CREATE(TYPE, UART_NUM) \
     {                                                    \
         .id       = UART_##UART_NUM##_ID,                \
@@ -45,12 +49,79 @@ FJ_DEFINE_SHARED (Uart_t, g_Uarts[]) = {
 };
 FJ_DEFINE_SHARED (uint32_t, g_NumUarts) = sizeof (g_Uarts) / sizeof (g_Uarts[0]);
 
+/*
+ * Refill the TX FIFO from the rings, or turn TCIE off once they are empty.
+ * Counting to 16 rather than polling TXFNF, because Renode has no FIFO and its
+ * TXFNF bit is an always-set TXE. Each TDR write clears TC, so on the board this
+ * runs once per 16 bytes. Renode sends a byte the moment it is written and sets
+ * TC again, so there the loop in the caller empties the rings in one go.
+ */
+static uint32_t Uart_TakeTx (Uart_t* pUart, uint8_t* pOut, uint32_t max) {
+    uint32_t n = (uint32_t)RingBuffRead (&pUart->txPriority, pOut, max);
+    return n + (uint32_t)RingBuffRead (&pUart->txBulk, &pOut[n], max - n);
+}
+
+static void Uart_RefillTx (Uart_t* pUart) {
+
+    USART_TypeDef* pInstance = pUart->hardware.pInstance;
+    uint8_t bytes[UART_FIFO_DEPTH];
+    uint32_t n = Uart_TakeTx (pUart, bytes, UART_FIFO_DEPTH);
+    if (n == 0U) {
+        CLEAR_BIT (pInstance->CR1, USART_CR1_TCIE);
+        return;
+    }
+    for (uint32_t i = 0; i < n; ++i) {
+        pInstance->TDR = bytes[i];
+    }
+}
+
+/* With TCIE off the ISR no longer reads the rings, so this is their only reader. */
+static void Uart_FlushPolled (Uart_t* pUart) {
+
+    USART_TypeDef* pInstance = pUart->hardware.pInstance;
+    CLEAR_BIT (pInstance->CR1, USART_CR1_TCIE);
+    uint8_t byte;
+    while (Uart_TakeTx (pUart, &byte, 1U) == 1U) {
+        /* On the board TXFNF, FIFO not full; in Renode the same bit is TXE. */
+        while ((pInstance->ISR & USART_ISR_TXE_TXFNF) == 0U) {
+        }
+        pInstance->TDR = byte;
+    }
+    while ((pInstance->ISR & USART_ISR_TC) == 0U) {
+    }
+}
+
+/* A ring that was never given storage is invalid, and RingBuffGetFree reads 0. */
+static void Uart_InitTxRing (RingBuff* pRing, uint8_t* pBuf, uint32_t size) {
+    if (!RingBuffInit (pBuf, size, pRing)) {
+        memset (pRing, 0, sizeof (*pRing));
+    }
+}
+
+static eSTATUS_t UartPort_Queue (UartPort_t* pPort, RingBuff* pRing, uint8_t const* pData, uint32_t size) {
+
+    /* All or nothing. The ISR only ever frees space, so what fits now still fits. */
+    if (!pData || size == 0U || RingBuffGetFree (pRing) < size) {
+        return eSTATUS_FAILURE;
+    }
+    (void)RingBuffWrite (pRing, pData, size);
+    /* TC is set while the line is idle, so this interrupts at once. If the ISR
+     * ran just before the write and turned TCIE off, this turns it back on. */
+    SET_BIT (pPort->pUart->hardware.pInstance->CR1, USART_CR1_TCIE);
+    return eSTATUS_SUCCESS;
+}
+
 void Uart_IrqHandler (uart_id_t id) {
 
     Uart_t* pUart = Uart_GetById (id);
     if (pUart) {
         USART_TypeDef* pInstance = pUart->hardware.pInstance;
-        /* A while, not an if, because with cfg.rxFifo set several bytes can be waiting. */
+        /* Before HAL_UART_IRQHandler, which would see TCIE and TC both set and
+         * end a HAL transmit that does not exist by turning TCIE off. */
+        while ((pInstance->CR1 & USART_CR1_TCIE) && (pInstance->ISR & USART_ISR_TC)) {
+            Uart_RefillTx (pUart);
+        }
+        /* A while, not an if, because the RX FIFO can hold several bytes. */
         while (__HAL_UART_GET_FLAG (&pUart->handle, UART_FLAG_RXNE) != RESET && pUart->rxCallback) {
             uint8_t data = (uint8_t)(pInstance->RDR);
             pUart->rxCallback (&data, 1U);
@@ -153,7 +224,7 @@ eSTATUS_t Uart_InitSystem (void) {
             return eSTATUS_FAILURE;
         }
 
-        if (HAL_UARTEx_DisableFifoMode (pHandle) != HAL_OK) {
+        if (HAL_UARTEx_EnableFifoMode (pHandle) != HAL_OK) {
             return eSTATUS_FAILURE;
         }
     }
@@ -180,6 +251,12 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort) {
         return eSTATUS_FAILURE;
     }
 
+    /* Re-initialising resets the rings and the UART, so whatever is queued goes
+     * out first, at the old baud. GPS relies on this when it changes baud. */
+    Uart_FlushPolled (pUart);
+    Uart_InitTxRing (&pUart->txPriority, pOutPort->cfg.pTxPriorityBuf, pOutPort->cfg.txPrioritySize);
+    Uart_InitTxRing (&pUart->txBulk, pOutPort->cfg.pTxBuf, pOutPort->cfg.txSize);
+
     uint32_t baudRate = pOutPort->cfg.baudRate;
     if (baudRate) {
 
@@ -191,15 +268,17 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort) {
         __HAL_UART_ENABLE (&pUart->handle);
     }
 
-    /* FIFOEN repurposes RXNEIE as FIFO-not-empty, so the RXNE interrupt
-     * enabled below drives the FIFO with no other change. */
-    if (pOutPort->cfg.rxFifo && HAL_UARTEx_EnableFifoMode (&pUart->handle) != HAL_OK) {
+    /* FIFOEN is one bit for both FIFOs, and it repurposes RXNEIE as
+     * FIFO-not-empty: still an interrupt per byte, but the ISR can run up to 16
+     * byte-times late before the port overruns. HAL_UART_Init above may have
+     * cleared it. */
+    if (HAL_UARTEx_EnableFifoMode (&pUart->handle) != HAL_OK) {
         return eSTATUS_FAILURE;
     }
 
+    HAL_NVIC_SetPriority (pUart->hardware.irqId, pOutPort->cfg.irqPriority, 0);
+    HAL_NVIC_EnableIRQ (pUart->hardware.irqId);
     if (pOutPort->cfg.rxCallback) {
-        HAL_NVIC_SetPriority (pUart->hardware.irqId, pOutPort->cfg.irqPriority, 0);
-        HAL_NVIC_EnableIRQ (pUart->hardware.irqId);
         pUart->rxCallback = pOutPort->cfg.rxCallback;
         __HAL_UART_ENABLE_IT (&pUart->handle, UART_IT_RXNE);
     }
@@ -210,11 +289,23 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort) {
 
 eSTATUS_t UartPort_Write (UartPort_t* pPort, uint8_t const* pData, uint32_t size) {
 
-    if (!pPort || !pData || !size) {
+    if (!pPort || !pPort->pUart) {
         return eSTATUS_FAILURE;
     }
-    if (HAL_UART_Transmit (&pPort->pUart->handle, pData, size, HAL_MAX_DELAY) != HAL_OK) {
+    return UartPort_Queue (pPort, &pPort->pUart->txBulk, pData, size);
+}
+
+eSTATUS_t UartPort_WritePriority (UartPort_t* pPort, uint8_t const* pData, uint32_t size) {
+
+    if (!pPort || !pPort->pUart) {
         return eSTATUS_FAILURE;
     }
-    return eSTATUS_SUCCESS;
+    return UartPort_Queue (pPort, &pPort->pUart->txPriority, pData, size);
+}
+
+void UartPort_FlushPolled (UartPort_t* pPort) {
+
+    if (pPort && pPort->pUart) {
+        Uart_FlushPolled (pPort->pUart);
+    }
 }

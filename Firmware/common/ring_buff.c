@@ -41,6 +41,16 @@
 #define BUF_MEMSET memset
 #define BUF_MEMCPY memcpy
 
+/*
+ * Write and Read each publish their index with ONE store, after the copy. The
+ * other side may run in between: an ISR draining a UART ring, or the other
+ * core reading the logger's. Storing the end of the buffer first and the
+ * wrapped value after showed it bytes that were not there yet, or hid the
+ * second half of a write. The barrier keeps the compiler from moving the copy
+ * past the store; one core needs nothing more.
+ */
+#define BUF_BARRIER() __asm volatile ("" ::: "memory")
+
 #define BUF_IS_VALID(b)                                                                            \
     (                                                                                              \
     (b) != NULL && (b)->magic1 == 0xDEADBEEF && (b)->magic2 == ~0xDEADBEEF && (b)->buff != NULL && \
@@ -134,21 +144,24 @@ size_t RingBuffWrite (RINGBUFF_VOLATILE RingBuff* buff, const void* data, size_t
     }
 
     /* Step 1: Write data to linear part of buffer */
-    tocopy = BUF_MIN (buff->size - buff->w, btw);
-    BUF_MEMCPY (&buff->buff[buff->w], d, tocopy);
-    buff->w += tocopy;
+    size_t w = buff->w;
+    tocopy   = BUF_MIN (buff->size - w, btw);
+    BUF_MEMCPY (&buff->buff[w], d, tocopy);
+    w += tocopy;
     btw -= tocopy;
 
     /* Step 2: Write data to beginning of buffer (overflow part) */
     if (btw > 0) {
         BUF_MEMCPY (buff->buff, &d[tocopy], btw);
-        buff->w = btw;
+        w = btw;
     }
 
     /* Step 3: Check end of buffer */
-    if (buff->w >= buff->size) {
-        buff->w = 0;
+    if (w >= buff->size) {
+        w = 0;
     }
+    BUF_BARRIER ();
+    buff->w = w;
     BUF_SEND_EVT (buff, RINGBUFF_EVT_WRITE, tocopy + btw);
     return tocopy + btw;
 }
@@ -179,21 +192,25 @@ size_t RingBuffRead (RINGBUFF_VOLATILE RingBuff* buff, void* data, size_t btr) {
     }
 
     /* Step 1: Read data from linear part of buffer */
-    tocopy = BUF_MIN (buff->size - buff->r, btr);
-    BUF_MEMCPY (d, &buff->buff[buff->r], tocopy);
-    buff->r += tocopy;
+    BUF_BARRIER ();
+    size_t r = buff->r;
+    tocopy   = BUF_MIN (buff->size - r, btr);
+    BUF_MEMCPY (d, &buff->buff[r], tocopy);
+    r += tocopy;
     btr -= tocopy;
 
     /* Step 2: Read data from beginning of buffer (overflow part) */
     if (btr > 0) {
         BUF_MEMCPY (&d[tocopy], buff->buff, btr);
-        buff->r = btr;
+        r = btr;
     }
 
     /* Step 3: Check end of buffer */
-    if (buff->r >= buff->size) {
-        buff->r = 0;
+    if (r >= buff->size) {
+        r = 0;
     }
+    BUF_BARRIER ();
+    buff->r = r;
     BUF_SEND_EVT (buff, RINGBUFF_EVT_READ, tocopy + btr);
     return tocopy + btr;
 }

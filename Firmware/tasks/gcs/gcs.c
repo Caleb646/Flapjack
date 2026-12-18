@@ -3,15 +3,12 @@
 
 #include "core/core.h"
 
-#include "common/ring_buff.h"
-
 #include "tasks/gcs/gcs.h"
 #include "tasks/gcs/command.h"
 #include "drivers/serial/uart.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
-#include "semphr.h"
 #include "stream_buffer.h"
 
 #include <string.h>
@@ -24,27 +21,19 @@
 #define GCS_MAGIC1    0x55U
 
 #define GCS_RX_STREAM 512U
+#define GCS_TX_FRAMES 512U
 #define GCS_TX_TEXT   2048U
-
-/*
- * Text is written in small chunks, releasing the TX mutex between each one.
- * The chunk size bounds how long a log line can make an actuator frame wait:
- * draining a full 2 KB block under the mutex would block the control task for
- * ~44 ms at 460800. 32 bytes is ~0.7 ms, inside the 1.25 ms control
- * period at 800 Hz.
- */
-#define GCS_TX_TEXT_CHUNK 32U
 
 #if BRD_IS_ENABLED(GCS)
 
 static UartPort_t s_port;
 static StreamBufferHandle_t s_rxStream;
-static SemaphoreHandle_t s_txMutex;   // owns the UART: frames and text chunks
-static SemaphoreHandle_t s_textMutex; // owns the text ring's write side
 static TaskHandle_t s_txTask;
 
-static uint8_t s_textStorage[GCS_TX_TEXT];
-static RingBuff s_textRing;
+/* Frames ride the port's priority ring, so the ISR sends each one whole and
+ * ahead of any text. See Uart_t in uart.h. */
+static uint8_t s_frameRing[GCS_TX_FRAMES];
+static uint8_t s_textRing[GCS_TX_TEXT];
 
 static volatile uint32_t s_droppedBytes;
 
@@ -68,9 +57,9 @@ static void Gcs_RxIsr (uint8_t const* pData, uint32_t len) {
 }
 
 /*
- * Before vTaskStartScheduler() there is no TX task to drain the rings, so the
- * send paths fall through to a direct blocking write. That covers every LOG_*
- * in main()'s init sequence with no special casing at the call sites.
+ * Before vTaskStartScheduler() the TC interrupt may be masked, so the send
+ * paths flush what they queued by polling. That covers every LOG_* in main()'s
+ * init sequence with no special casing at the call sites.
  */
 static bool Gcs_SchedulerRunning (void) {
     return xTaskGetSchedulerState () == taskSCHEDULER_RUNNING;
@@ -92,11 +81,9 @@ static void Gcs_LogSink (uint8_t const* pData, uint32_t len) {
 
 eSTATUS_t Gcs_Init (void) {
 
-    s_rxStream  = xStreamBufferCreate (GCS_RX_STREAM, 1U);
-    s_textMutex = xSemaphoreCreateMutex ();
-    s_txMutex   = xSemaphoreCreateMutex ();
+    s_rxStream = xStreamBufferCreate (GCS_RX_STREAM, 1U);
 
-    /* Undo the BASEPRI mask that the three creates above leave behind. See the
+    /* Undo the BASEPRI mask that the create above leaves behind. See the
      * comment in Spi_InitSystem() for why a critical section taken before the
      * scheduler starts never unmasks on exit. This function only survived
      * without it by running after the last pre-scheduler HAL_Delay. That is not
@@ -106,18 +93,18 @@ eSTATUS_t Gcs_Init (void) {
      * use the tick. */
     portENABLE_INTERRUPTS ();
 
-    if (!s_rxStream || !s_textMutex || !s_txMutex) {
+    if (!s_rxStream) {
         return eSTATUS_FAILURE;
     }
 
-    if (!RingBuffInit (s_textStorage, sizeof (s_textStorage), &s_textRing)) {
-        return eSTATUS_FAILURE;
-    }
-
-    s_port.cfg.id          = BRD_GET_UART_ID (GCS);
-    s_port.cfg.baudRate    = GCS_BAUD;
-    s_port.cfg.rxCallback  = Gcs_RxIsr;
-    s_port.cfg.irqPriority = 6U;
+    s_port.cfg.id             = BRD_GET_UART_ID (GCS);
+    s_port.cfg.baudRate       = GCS_BAUD;
+    s_port.cfg.rxCallback     = Gcs_RxIsr;
+    s_port.cfg.irqPriority    = 6U;
+    s_port.cfg.pTxPriorityBuf = s_frameRing;
+    s_port.cfg.txPrioritySize = sizeof (s_frameRing);
+    s_port.cfg.pTxBuf         = s_textRing;
+    s_port.cfg.txSize         = sizeof (s_textRing);
     if (STATUS_FAIL (UartPort_Init (&s_port))) {
         return eSTATUS_FAILURE;
     }
@@ -139,24 +126,22 @@ void Gcs_SendText (uint8_t const* pData, uint32_t len) {
 
     if (!Gcs_SchedulerRunning ()) {
         (void)UartPort_Write (&s_port, pData, len);
+        UartPort_FlushPolled (&s_port);
         return;
     }
 
     /*
-     * The timeout is 0 because a logging task must never block on the link.
-     * This is a mutex rather than a critical section because a write can be
-     * large (LoggerWriteToSinks can hand us a full 4 KB linear block). Masking
-     * interrupts that long would overrun the UART RX, which has no FIFO.
+     * Every logging task writes this ring, so the copy is a critical section.
+     * A write is normally one log line. It can be a whole 4 KB linear block from
+     * the logger, a few us of copying with interrupts masked, which the 16-byte
+     * RX FIFOs absorb (350 us at 460800).
      */
-    if (xSemaphoreTake (s_textMutex, 0U) != pdTRUE) {
-        s_droppedBytes += len;
-        return;
-    }
-    uint32_t written = (uint32_t)RingBuffWrite (&s_textRing, pData, len);
-    (void)xSemaphoreGive (s_textMutex);
+    taskENTER_CRITICAL ();
+    eSTATUS_t status = UartPort_Write (&s_port, pData, len);
+    taskEXIT_CRITICAL ();
 
-    if (written < len) {
-        s_droppedBytes += (len - written);
+    if (STATUS_FAIL (status)) {
+        s_droppedBytes += len;
     }
     Gcs_NotifyTx ();
 }
@@ -179,68 +164,26 @@ eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
     uint32_t total  = (uint32_t)len + 5U;
 
     if (!Gcs_SchedulerRunning ()) {
-        return UartPort_Write (&s_port, frame, total);
+        eSTATUS_t status = UartPort_WritePriority (&s_port, frame, total);
+        UartPort_FlushPolled (&s_port);
+        return status;
     }
 
-    /*
-     * Frames go out synchronously, not through a queue. This keeps actuator
-     * timing byte-for-byte identical to what the sim link did before this
-     * module existed, and frame traffic is rate-limited by its producers
-     * anyway (~13 kB/s, 29 % of the link), so a queue would buy nothing but
-     * latency. Only text, which is unbounded and can afford to wait, is
-     * buffered.
-     *
-     * The mutex is what makes sharing safe: it serialises against the other
-     * frame producer and against the TX task's text chunks, so no frame is
-     * ever split. Priority inheritance bounds the wait, and the text chunk
-     * size bounds how long the TX task can hold it.
-     */
-    if (xSemaphoreTake (s_txMutex, portMAX_DELAY) != pdTRUE) {
-        return eSTATUS_FAILURE;
-    }
-    eSTATUS_t status = UartPort_Write (&s_port, frame, total);
-    (void)xSemaphoreGive (s_txMutex);
+    /* The control task and the sim telemetry task both send frames, so the
+     * copy is a critical section, as for text. The producer never waits on
+     * the UART: the ISR sends the frame after it returns. */
+    taskENTER_CRITICAL ();
+    eSTATUS_t status = UartPort_WritePriority (&s_port, frame, total);
+    taskEXIT_CRITICAL ();
     return status;
 }
 
 /*
- * Write one chunk of pending text, taking the UART mutex for just that chunk so
- * a frame producer can cut in between chunks. Returns false when the ring is
- * empty. `lock` is false only on the panic path, where the scheduler may be
- * gone and taking a mutex would hang.
- */
-static bool Gcs_DrainTextChunk (bool lock) {
-
-    uint32_t len = (uint32_t)RingBuffGetLinearBlockReadLength (&s_textRing);
-    if (len == 0U) {
-        return false;
-    }
-    if (len > GCS_TX_TEXT_CHUNK) {
-        len = GCS_TX_TEXT_CHUNK;
-    }
-    uint8_t const* pData = (uint8_t const*)RingBuffGetLinearBlockReadAddress (&s_textRing);
-
-    if (lock) {
-        if (xSemaphoreTake (s_txMutex, portMAX_DELAY) != pdTRUE) {
-            return false;
-        }
-        (void)UartPort_Write (&s_port, pData, len);
-        (void)xSemaphoreGive (s_txMutex);
-    } else {
-        (void)UartPort_Write (&s_port, pData, len);
-    }
-    (void)RingBuffSkip (&s_textRing, len);
-    return true;
-}
-
-/*
- * Blocks until there is buffered log text, then writes it out. Frames do NOT
- * come through here. Their producer writes them synchronously (see
- * Gcs_SendFrame), so this path only ever carries traffic that can
- * afford to wait.
+ * Woken by every log line, it drains the other core's log ring through the
+ * sinks. A no-op single-core. The UART ISR sends everything else.
  *
- * MUST NOT LOG. The logger feeds the ring this drains, so a LOG_* from here
- * deadlocks on itself. vApplicationStackOverflowHook follows the same rule.
+ * MUST NOT LOG: the line would wake this task again, and it would log again.
+ * vApplicationStackOverflowHook follows the same rule.
  */
 void Gcs_TxUpdate (void) {
 
@@ -250,27 +193,16 @@ void Gcs_TxUpdate (void) {
     }
 
     (void)ulTaskNotifyTake (pdTRUE, portMAX_DELAY);
-
-    /*
-     * Drain the other core's log ring buffer through the sinks. No-op when the
-     * queue is empty, which is always the case in single-core builds.
-     */
     (void)SyncProcessTasks ();
-
-    while (Gcs_DrainTextChunk (true)) {
-    }
 }
 
 /*
  * Panic path: flush synchronously so a halt does not swallow the diagnosis that
  * explains it. Overrides the weak no-op in core_shared.c, which lets core/ stay
- * free of any dependency on drivers/. Frames need no flush, because they were
- * already written synchronously.
+ * free of any dependency on drivers/.
  */
 void CriticalErrorFlushHook (void) {
-
-    while (Gcs_DrainTextChunk (false)) {
-    }
+    UartPort_FlushPolled (&s_port);
 }
 
 /* --- RX -------------------------------------------------------------------- */

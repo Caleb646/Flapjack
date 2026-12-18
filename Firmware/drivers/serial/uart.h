@@ -6,6 +6,7 @@
 #include "core/core.h"
 
 #include "drivers/io/gpio.h"
+#include "common/ring_buff.h"
 
 #define UART_1_ID 0U
 #define UART_2_ID 1U
@@ -32,6 +33,12 @@ typedef struct {
     UART_HandleTypeDef handle;
     UartHardware_t hardware;
     UartRxCallback_t rxCallback;
+    /* Each ring has one writer, task code, and one reader: the TC interrupt, or
+     * UartPort_FlushPolled with that interrupt off. The reader empties txPriority
+     * before it takes anything from txBulk, so a message written to txPriority in
+     * one call goes out whole, with nothing from txBulk inside it. */
+    RingBuff txPriority;
+    RingBuff txBulk;
 } Uart_t;
 
 typedef struct UartPort_s {
@@ -41,9 +48,13 @@ typedef struct UartPort_s {
         uint32_t baudRate;
         UartRxCallback_t rxCallback;
         uint8_t irqPriority;
-        /* Enables the 16-byte RX FIFO. The ISR can then run up to 16
-         * byte-times late, instead of one, before the port overruns. */
-        bool rxFifo;
+        /* Transmit ring storage, owned by the caller. A ring holds one byte
+         * less than its size. A port with no bulk ring cannot UartPort_Write,
+         * and one with no priority ring cannot UartPort_WritePriority. */
+        uint8_t* pTxBuf;
+        uint32_t txSize;
+        uint8_t* pTxPriorityBuf;
+        uint32_t txPrioritySize;
     } cfg;
 } UartPort_t;
 
@@ -53,7 +64,23 @@ FJ_DECLARE_SHARED (uint32_t, g_NumUarts);
 eSTATUS_t Uart_InitSystem (void);
 Uart_t* Uart_GetById (uart_id_t id);
 eSTATUS_t UartPort_Init (UartPort_t* pOutPort);
+
+/*
+ * Queue bytes for the TC interrupt to send, and return at once. All or nothing:
+ * FAILURE means none of it was queued, because the ring has no room for all of
+ * it. Never from an ISR. Two tasks writing the same ring must hold a lock the
+ * caller provides.
+ */
 eSTATUS_t UartPort_Write (UartPort_t* pPort, uint8_t const* pData, uint32_t size);
+// The same into the priority ring, which goes out before anything in the bulk ring.
+eSTATUS_t UartPort_WritePriority (UartPort_t* pPort, uint8_t const* pData, uint32_t size);
+
+/*
+ * Send everything queued, by polling, and return once the last bit is out. For
+ * where the TC interrupt cannot run: before the scheduler starts (BASEPRI can
+ * still be masked) and the panic flush. Nothing may write the port meanwhile.
+ */
+void UartPort_FlushPolled (UartPort_t* pPort);
 
 // clang-format on
 
