@@ -39,6 +39,12 @@ the encoder there and the decoder here cannot drift apart.
   plus the vertical complementary filter: convergence to the measurement, acceleration
   integration in between, and bias absorption.
 - **`test_align.c`** — the board/sensor alignment composition.
+- **`test_ist8310.c`, `test_bmp581.c`, `test_ina226.c`** — the V4 sensor drivers over a fake
+  register bus (`stubs/fake_regs.c`):
+  - each driver's init writes, checked against the datasheet's field arithmetic;
+  - the data registers decoded from known bytes (IST8310's left-handed Y, BMP581's 24-bit sign
+    extension, INA226's big-endian signed current);
+  - the busy and failure paths.
 
 ### Adding a test
 
@@ -53,7 +59,9 @@ Two constraints worth knowing before you pick what to compile in:
 
 - **`spi.c` and `uart.c` do not build against the stub.** `stubs/hal_stub.c` has no `LL_SPI_*` and
   none of the `__HAL_UART_*` macros. Either extend the stub, or do what `test_crsf.c` does and
-  define the two or three functions your unit actually needs directly in the test file.
+  define the two or three functions your unit actually needs directly in the test file. A driver
+  that talks registers over I2C or SPI can link `stubs/fake_regs.c` instead, which answers reads
+  from a table the test fills in and records every write.
 - **MinGW needs `-mno-ms-bitfields`** (the build sets it globally). Under MSVC bitfield layout
   `CrsfChannelsPayload_t` packs to 32 bytes instead of the 22 ARM EABI produces, and the host would
   silently exercise a wire format the firmware never emits. `test_crsf.c` carries a

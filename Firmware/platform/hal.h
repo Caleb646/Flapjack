@@ -363,6 +363,7 @@ void HAL_IncTick(void);
 #define GPIO_MODE_AF_PP                    0x00000002U
 #define GPIO_MODE_INPUT                    0x00000000U
 #define GPIO_MODE_OUTPUT_PP                0x00000001U
+#define GPIO_MODE_IT_RISING                0x10110000U
 #define GPIO_NOPULL                        0x00000000U
 #define GPIO_PULLUP                        0x00000001U
 #define GPIO_PULLDOWN                      0x00000002U
@@ -606,6 +607,18 @@ typedef struct __SPI_HandleTypeDef
   SPI_TypeDef                *Instance;                
   SPI_InitTypeDef            Init;                     
 } SPI_HandleTypeDef;
+
+/* Only as members of i2c.h's bus structs: nothing on the host drives an I2C
+ * peripheral. */
+typedef struct
+{
+  uint32_t CR1;
+} I2C_TypeDef;
+
+typedef struct
+{
+  I2C_TypeDef *Instance;
+} I2C_HandleTypeDef;
 
 extern SPI_TypeDef g_SPI1;
 extern SPI_TypeDef g_SPI2;

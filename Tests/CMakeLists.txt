@@ -118,6 +118,17 @@ add_library(drone_altitude_obj OBJECT
 )
 target_include_directories(drone_altitude_obj PRIVATE ${UMSG_INC})
 
+# The V4 sensor drivers, over a fake register bus (stubs/fake_regs.c) that
+# replaces i2c.c, spi.c and the EXTI data-ready calls, none of which build
+# against hal_stub.c. Each test drives one driver; the others link unused.
+add_library(drone_v4_sensors_obj OBJECT
+    ${COMMON_SRC_DIR}/drivers/mag/ist8310.c
+    ${COMMON_SRC_DIR}/drivers/baro/bmp581.c
+    ${COMMON_SRC_DIR}/drivers/power/ina226.c
+    ${UNITTEST_ROOT}/stubs/fake_regs.c
+)
+target_include_directories(drone_v4_sensors_obj PRIVATE ${UNITY_INC})
+
 foreach(lib
     drone_common_obj
     drone_peripherals_obj
@@ -129,6 +140,7 @@ foreach(lib
     drone_control_obj
     drone_guidance_obj
     drone_altitude_obj
+    drone_v4_sensors_obj
 )
     target_include_directories(${lib} PRIVATE
         ${COMMON_INC_DIR}
@@ -169,3 +181,6 @@ add_test_exe(test_attitude_control OBJECTS drone_common_obj drone_guidance_obj)
 target_include_directories(test_attitude_control PRIVATE ${UMSG_INC})
 add_test_exe(test_altitude_control OBJECTS drone_common_obj drone_filter_obj drone_control_obj drone_altitude_obj)
 target_include_directories(test_altitude_control PRIVATE ${UMSG_INC})
+add_test_exe(test_ist8310 OBJECTS drone_common_obj drone_v4_sensors_obj)
+add_test_exe(test_bmp581 OBJECTS drone_common_obj drone_v4_sensors_obj)
+add_test_exe(test_ina226 OBJECTS drone_common_obj drone_v4_sensors_obj)
