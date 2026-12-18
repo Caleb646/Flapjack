@@ -13,7 +13,8 @@
 // Deframes inbound traffic and dispatches to the registered handlers.
 void Gcs_RxTask (void* args);
 
-// Writes out buffered log text. It never logs itself; see gcs.c.
+// Forwards the other core's log text and sends the telemetry (telemetry.c).
+// It never logs itself; see gcs.c.
 void Gcs_TxTask (void* args);
 
 #endif // TASKS_GCS_GCS_TASK_H

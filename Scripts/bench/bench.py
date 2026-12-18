@@ -146,6 +146,8 @@ class Uart:
             self.s = serial.Serial(port, 460800, timeout=0.05)
         except serial.SerialException as e:
             sys.exit(f"{e}\n(Access denied usually means board.py gui has the port open.)")
+        from link.framing import FrameParser
+        self.parser = FrameParser()
         self.buf = b""
         self.out = open(out, "wb") if out else None
 
@@ -160,7 +162,10 @@ class Uart:
             d = self.s.read(4096)
             if self.out and d:
                 self.out.write(d)
-            self.buf += d
+            # Telemetry frames share the wire, and one can land mid-line.
+            for _ in self.parser.feed(d):
+                pass
+            self.buf += self.parser.take_text()
             *done, self.buf = self.buf.split(b"\n")
             for raw in done:
                 for m in self.LINE.finditer(raw):

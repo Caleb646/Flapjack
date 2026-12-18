@@ -38,7 +38,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
 | **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
-| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`) | `Gcs_Init()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log) | - | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
+| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 20 ms telemetry pass | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `power.battery` | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
 
 Tasks are created and registered in `Firmware/main.c`. The gcs owns the board's ground links:
 `GCS_UART` (the debug UART) everywhere, plus `GCS_TELEM_UART` (USART6, J3's WiFi bridge, with
@@ -122,10 +122,9 @@ CRSF spec exactly — `TICKS_TO_US(x) = (x - 992) * 5 / 8 + 1500`, so ticks 192/
 1000/1500/2000 µs. Getting that mapping wrong puts a standing rate demand on all three axes with
 the sticks centred, which is what `CRSF_CHANNEL_MIN/MAX` being wrong used to do.
 
-The SIL-only `SimTelemetry_Task` (`tasks/sim/sim_telemetry.c`) subscribes to `umsg_nav_attitude_t`,
-`umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_actuator_outputs_t` and `umsg_attitude_setpoint_t` the same way; it
-blocks on nothing and runs off `vTaskDelay()` at 50 Hz. It also subscribes to `umsg_sensors_baro_t` and `umsg_sensors_gps_t` and echoes them back to the
-bridge, which asserts that what it sent is what the firmware decoded — see "The sensor loopback".
+The gcs's telemetry reads `rc.manual.link_ok` for `Status.rc_link_up`, and echoes baro
+and GPS back to the ground, which in the SIL asserts that what it sent is what the firmware
+decoded — see "Telemetry" and "The sensor loopback".
 
 ### The GPS path
 
@@ -241,38 +240,56 @@ not either — baro owns the vertical and GPS owns the horizontal:
 `Gps_Task` republishes with `fix_type` 0 on a lost or timed-out fix, so nav needs no timer of its
 own; the NED origin is deliberately NOT re-derived after a dropout.
 
+### Telemetry
+
+`tasks/gcs/telemetry.c` (every build) sends the small messages at the end of
+`msgs/proto/defs/flapjack.proto` on every gcs link, frame ids 16-23. It runs in `gcstx`, whose
+wait for log text times out at the next 20 ms pass (`Telemetry_Update` returns the ticks), and
+one const table says when each goes out: when its topic has news and its minimum period has
+passed, or when its keepalive is due, so a ground station that connects late still learns the
+arm state and the origin. Changing a rate is one table entry.
+
+| Message | Carries | Sent |
+|---|---|---|
+| `Attitude` | nav euler, setpoint euler, accel residual, `mixer_sat` (ORed since the last one) | 50 Hz |
+| `Position` | `pos_ned`, `vel_ned` | 50 Hz, when Nav published a new one |
+| `GpsFix` | lat, lon, alt, sats | each `sensors.gps` publish |
+| `Baro` | pressure | each `sensors.baro` publish |
+| `Origin` | NED origin lat, lon | on change, and every 1 s |
+| `Status` | armed, RC link up, `nav_valid` | on change, and every 1 s |
+| `Power` | bus V and A, present, `ext5v_fault` | on a change of present or the fault, and every 0.5 s |
+| `Health` | IMU, baro and GPS sample counts | every 1 s |
+
+`GCS_MAX_PAYLOAD` (64) is larger than every one of them; `telemetry.c` static-asserts it.
+
 ### The sensor loopback
 
-Baro and GPS are echoed back in the SIL `Telemetry` frame (`baro_pa`, `gps_lat`, `gps_lon`,
-`gps_sats`, plus `*_count` pacing counters). The bridge asserts that every echo matches something
-it actually sent — bit-exact for baro (both hops are binary32), and for GPS to the 1e-7 degree
-NAV-PVT carries, which the bridge rounds to before it compares. A run fails if the FC reports a value that was never
-sent, or decodes nothing at all.
+`Baro` and `GpsFix` echo back what the firmware decoded, one frame per publish. The bridge
+asserts that every echo matches something it actually sent: baro within `BARO_PA_EPS` (the value
+goes through the emulated part's ADC count and the driver's compensation), and GPS to the 1e-7
+degree NAV-PVT carries, which the bridge rounds to before it compares. A run fails if the FC
+reports a value that was never sent, or decodes nothing at all.
 
 The echo is read from the **umsg topics**, not from the sim link's own decode slots. That is the
 point: it covers the driver, the device and the publish, so a parser that decodes a frame and then
 throws the fields away still fails the check.
 
-The `Telemetry` frame also carries `nav_pos_ned`, `nav_vel_ned` and `nav_valid`, which are the
-**opposite** of a loopback — nothing sent them to the FC. The bridge compares them against the
-FDM's own truth and fails the run if altitude, climb rate or horizontal position drifts past
-`NAV_*_EPS` in `bridge.py`, or if a sensor was streamed and its validity bit never appeared.
-Measured on the hover plan with the sensor noise models on, the estimate tracks truth to 0.16 m
-and 0.82 m/s.
+`Position` and `Status.nav_valid` are the **opposite** of a loopback — nothing sent them to the
+FC. The bridge compares them against the FDM's own truth and fails the run if altitude, climb
+rate or horizontal position drifts past `NAV_*_EPS` in `bridge.py`, or if a sensor was streamed
+and its validity bit never appeared. Measured on the hover plan with the sensor noise models on,
+the estimate tracks truth to 0.16 m and 0.82 m/s.
 
-Horizontal position also needs `nav_origin_lat` / `nav_origin_lon` (`umsg_nav_origin_t`, which nav
-republishes with every fix). It also carries `mixer_sat`, the OR of every `actuator.outputs`
-saturation mask since the last frame; the bridge reports how many airborne frames had any set. Nav takes its origin from whichever fix it consumes first, so the
-bridge cannot work it out from what it sent, and without it truth cannot be put in the FC's frame.
+Horizontal position also needs `Origin` (`umsg_nav_origin_t`, which nav republishes with every
+fix). Nav takes its origin from whichever fix it consumes first, so the bridge cannot work it out
+from what it sent, and without it truth cannot be put in the FC's frame. `Attitude.mixer_sat` is
+the OR of every `actuator.outputs` saturation mask since the last `Attitude`; the bridge reports
+how many airborne frames had any set.
 
-`att_sp_euler` is `attitude.setpoint` as Euler degrees, in the same form as `euler`. The bridge
-prints it as `sp=` and writes it to the `--gate-trace` CSV as `sp_roll,sp_pitch,sp_yaw`, so
-attitude tracking (estimate against setpoint) can be plotted apart from the stick shaping.
-
-`Telemetry_size` is 157 bytes. `SIM_MAX_PAYLOAD` and `GCS_MAX_PAYLOAD` are 160; `sim_link.c`
-static-asserts that Telemetry fits and `main.c` that the gcs carries it, so the next field needs a
-bigger payload. That is why the setpoint travels as
-three Euler angles rather than the quaternion.
+`Attitude.setpoint_euler` is `attitude.setpoint` as Euler degrees, in the same form as `euler`.
+The bridge prints it as `sp=` and writes it to the `--gate-trace` CSV as
+`sp_roll,sp_pitch,sp_yaw`, so attitude tracking (estimate against setpoint) can be plotted apart
+from the stick shaping.
 
 ### Reading the heartbeat
 

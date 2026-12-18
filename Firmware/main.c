@@ -31,7 +31,6 @@
 #include "tasks/mission/mission.h"
 #include "tasks/gcs/gcs.h"
 #include "tasks/gcs/gcs_task.h"
-#include "tasks/sim/sim_telemetry.h"
 #include "tasks/heartbeat/heartbeat.h"
 
 STATIC_ASSERT (SIM_MAX_PAYLOAD <= GCS_MAX_PAYLOAD, "the gcs cannot carry the sim link's largest frame");
@@ -94,12 +93,11 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define TASK_PRIORITY_MISSION    3U
 
 #define TASK_PRIORITY_GCS_RX    6U
-#define TASK_PRIORITY_SIMTLM    1U
 /*
  * The serial TX task sits at the lowest application priority deliberately. A
  * sustained log flood keeps it permanently runnable, and anywhere above 1 that
- * would starve mag and simtlm. At 1 it time-slices with them instead, and the
- * link degrades by dropping text.
+ * would starve mag. At 1 it time-slices with it instead, and the link degrades
+ * by dropping text. It also sends the telemetry, which can wait as well.
  */
 #define TASK_PRIORITY_GCS_TX    1U
 /* Lowest too: a late beat costs nothing, and it must never preempt real work. */
@@ -134,22 +132,17 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define STACK_MISSION  384U
 /*
  * Measured over a SIL run with uxTaskGetStackHighWaterMark(), same method as
- * the table above: gcsrx peaked at 285 words, gcstx at 51.
+ * the table above: gcsrx peaked at 285 words, gcstx at 51 before it sent the
+ * telemetry.
  *
- * gcstx keeps 256 rather than being trimmed to its 51-word peak because that
- * measurement only covers the single-core path, where SyncProcessTasks() finds
- * an empty queue and returns immediately. In a dual-core build it runs the
- * logger's sink handler, and that path is deeper and unmeasured.
+ * gcstx now also encodes the telemetry. The old SIL-only telemetry task peaked
+ * at 247 words over a settle run, yet 256 overflowed mid-flight in another: a
+ * preemption landing inside the encode goes deeper than one run's peak shows.
+ * Hence 512. Its other path, the logger's sink handler in a dual-core build, is
+ * unmeasured.
  */
 #define STACK_GCS_RX          512U   /* 285 used; the shell decode and its logs run on this task */
-#define STACK_GCS_TX          256U   /* 51 used single-core; must never log (see gcs.c) */
-/*
- * simtlm peaked at 247 words over a settle run, yet 256 overflowed mid-flight in
- * another. The deepest frame is a preemption landing inside the telemetry encode
- * and its blocking UART write (two payload-sized buffers deep), so one run's peak
- * understates it. Hence 2x, although this task never logs.
- */
-#define STACK_SIMTLM          512U
+#define STACK_GCS_TX          512U   /* must never log (see gcs.c) */
 #define STACK_HEARTBEAT       512U   /* unmeasured; one 22-argument log call per beat */
 
 /*
@@ -234,9 +227,6 @@ int main (void) {
     CREATE_TASK (Gcs_RxTask,        "gcsrx",    STACK_GCS_RX,    TASK_PRIORITY_GCS_RX);
     CREATE_TASK (Gcs_TxTask,        "gcstx",    STACK_GCS_TX,    TASK_PRIORITY_GCS_TX);
     CREATE_TASK (Heartbeat_Task,    "hb",       STACK_HEARTBEAT, TASK_PRIORITY_HEARTBEAT);
-#ifdef SIM_HIL
-    CREATE_TASK (SimTelemetry_Task, "simtlm",   STACK_SIMTLM,    TASK_PRIORITY_SIMTLM);
-#endif
 
     LOG_INFO ("Heap Free Size: %u", (uint16_t)xPortGetFreeHeapSize ());
     vTaskStartScheduler ();

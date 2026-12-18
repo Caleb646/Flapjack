@@ -1,6 +1,7 @@
 #include "tasks/gcs/gcs_task.h"
 
 #include "tasks/gcs/gcs.h"
+#include "tasks/gcs/telemetry.h"
 
 void Gcs_RxTask (void* args) {
 
@@ -12,12 +13,15 @@ void Gcs_RxTask (void* args) {
 
 /*
  * Runs at the lowest application priority: it only forwards the other core's
- * log text, which can wait. The UART interrupt sends everything else.
+ * log text and encodes the telemetry, both of which can wait. The UART
+ * interrupt sends everything.
  */
 void Gcs_TxTask (void* args) {
 
     (void)args;
+    Telemetry_Init ();
     for (;;) {
-        Gcs_TxUpdate ();   // blocks until a log line is written
+        // Telemetry if it is due, then block until a log line or its next pass.
+        Gcs_TxUpdate (Telemetry_Update ());
     }
 }

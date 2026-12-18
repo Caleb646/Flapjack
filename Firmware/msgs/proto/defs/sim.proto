@@ -21,9 +21,9 @@ syntax = "proto3";
  *     NMEA on the GPS UART, so the byte assembler, minmea and Gps_Update_ all
  *     run for real.
  *
- * Frame msg_id bytes: ServoCmd=3, MotorCmd=4, Telemetry=5 (see
- * drivers/sim_link/sim_link.h). 1 (SensorData), 2 (RcInput) and 7 (BaroData)
- * are retired - do not reuse them. An older bridge on the other end of the wire
+ * Frame msg_id bytes: ServoCmd=3, MotorCmd=4 (see drivers/sim_link/sim_link.h).
+ * 1 (SensorData), 2 (RcInput), 5 (Telemetry, now the small messages in
+ * flapjack.proto) and 7 (BaroData) are retired - do not reuse them. An older bridge on the other end of the wire
  * would still be sending them, and they would decode as whatever took the id.
  */
 
@@ -35,96 +35,4 @@ message ServoCmd {
 // FC -> PC: motor command, one throttle per motor.
 message MotorCmd {
     repeated float throttle = 1;  // 0.0 - 1.0, per motor
-}
-
-/*
- * FC -> PC: telemetry for open-loop validation.
- *
- * The baro_* and gps_* fields are a deliberate LOOPBACK, not an estimate: the
- * FC echoes back the sensor value it recovered, so the bridge can assert that
- * what it sent is what the firmware understood. That round trip is the whole
- * acceptance test for the sensor path - it covers the wire, the driver, the
- * device and the umsg publish in one comparison, and it is exactly the check
- * that catches a parser which succeeds while discarding its result.
- *
- * baro_pa is no longer bit-exact against what was sent, and must not be
- * compared as though it were. It is a physical value that went into an emulated
- * BMP390 as a 24-bit ADC count and came back through the driver's float32
- * compensation polynomial, so the bridge compares it within a tolerance.
- * Measured round-trip error over -20..60 C and 50..115 kPa is 0.016 Pa, which
- * is float32 rounding rather than quantisation - so the tolerance stays far
- * tighter than any real decode error would be.
- *
- * The *_count fields are the pacing metric, same role as imu_count: they should
- * track what the bridge pushed 1:1, and a shortfall means samples are being
- * dropped rather than mis-decoded.
- */
-message Telemetry {
-    repeated float euler = 1;       // deg [roll, pitch, yaw] from nav
-    bool   armed         = 2;
-    uint32 imu_count     = 3;       // IMU samples read off the part and published (pacing check)
-    bool   rc_link_up    = 4;       // CRSF frames still arriving (Rx_IsLinkUp)
-
-    float  baro_pa       = 5;       // last pressure the baro driver compensated, Pa
-    uint32 baro_count    = 6;       // samples consumed by the baro driver
-
-    double gps_lat       = 7;       // last fix decoded from NAV-PVT, degrees
-    double gps_lon       = 8;
-    float  gps_alt       = 9;       // metres MSL
-    uint32 gps_sats      = 10;
-    uint32 gps_count     = 11;      // GPS publishes consumed (NAV-PVT fixes decoded)
-
-    /*
-     * The nav_* fields are the ESTIMATOR OUTPUT, and are the opposite of a
-     * loopback: nothing here was sent by the bridge. They are what the FC
-     * worked out from the baro and GPS it was fed, so the bridge can compare
-     * them against the FDM's own truth and gate on the difference.
-     *
-     * Straight from umsg_nav_position_t, so NED and down-positive - altitude is
-     * -nav_pos_ned[2] and climb rate is -nav_vel_ned[2]. Carried once rather
-     * than duplicated into scalar alt/vz fields, which would only cost payload
-     * and invite the two copies to disagree.
-     *
-     * nav_valid is the NAV_VALID_* bitmask and is what makes the rest
-     * interpretable: it separates "the estimate says 0 m" from "there is no
-     * estimate yet", and asserting against an unpopulated field is exactly how
-     * a green gate comes to mean nothing.
-     */
-    repeated float nav_pos_ned = 12;   // metres, NED (down positive)
-    repeated float nav_vel_ned = 13;   // metres/second, NED (down positive)
-    uint32 nav_valid           = 14;   // NAV_VALID_* bitmask from nav.json
-
-    /*
-     * Estimator innovation: the angle between measured specific force and the
-     * estimate's own down axis, degrees. See Nav_AccelResidualDeg.
-     *
-     * Carried because it is the one attitude cross-check that also exists on
-     * hardware. Every est_* gate in the SIL is estimate-vs-FDM-truth, which is
-     * a comparison a real vehicle cannot make; this one is
-     * computed entirely on board. Gating it here is what calibrates it for
-     * use there.
-     */
-    float nav_accel_residual_deg = 15;
-
-    /*
-     * The NED origin nav_pos_ned is measured from, degrees (umsg_nav_origin_t).
-     * Nav takes it from whichever fix it happens to consume first, which is
-     * not reliably the first one sent, so without it the bridge cannot turn
-     * truth into the FC's frame and the position gate measures the origin
-     * guess instead of the estimate. 0 until nav has an origin.
-     */
-    double nav_origin_lat = 16;
-    double nav_origin_lon = 17;
-
-    /* MIXER_SAT_* bits (tasks/control/mixer.h) ORed over every
-     * actuator.outputs since the previous Telemetry, so a saturation shorter
-     * than the 20 ms between frames still shows. */
-    uint32 mixer_sat = 18;
-
-    /* attitude.setpoint as ZYX Euler, degrees [roll, pitch, yaw], the same
-     * form as `euler` so attitude tracking error is a subtraction. Euler
-     * rather than the quaternion because the four floats and thrust do not
-     * fit GCS_MAX_PAYLOAD; the setpoint is built from Euler angles
-     * (stick roll/pitch, held heading), so nothing is lost. */
-    repeated float att_sp_euler = 19;
 }

@@ -40,3 +40,66 @@ message Command {
         StatusCmd      status       = 4;
     }
 }
+
+/*
+ * FC -> PC telemetry: small messages, each sent when it has news (see
+ * tasks/gcs/telemetry.c for the rates). Frame ids 16-23, in this order, from
+ * Attitude to Health (GCS_MSG_* in tasks/gcs/gcs.h).
+ */
+
+// Nav's attitude and what Guidance asked for, in the same form so tracking
+// error is a subtraction. Euler rather than quaternions: half the bytes, and
+// the setpoint is built from Euler angles anyway.
+message Attitude {
+    repeated float euler          = 1;   // deg [roll, pitch, yaw], nav.attitude
+    repeated float setpoint_euler = 2;   // deg [roll, pitch, yaw], attitude.setpoint
+    float  accel_residual_deg     = 3;   // estimator innovation, Nav_AccelResidualDeg
+    uint32 mixer_sat              = 4;   // MIXER_SAT_* bits ORed since the last Attitude
+}
+
+// nav.position, NED with down positive: altitude is -pos_ned[2]. Which parts
+// are valid is Status.nav_valid.
+message Position {
+    repeated float pos_ned = 1;   // m
+    repeated float vel_ned = 2;   // m/s
+}
+
+// The last fix Gps_Task published, as decoded. sats = 0 is a fix-loss report.
+message GpsFix {
+    double lat  = 1;   // deg
+    double lon  = 2;
+    float  alt  = 3;   // m MSL
+    uint32 sats = 4;
+}
+
+// The last pressure Baro_Task published.
+message Baro {
+    float pressure_pa = 1;
+}
+
+// The NED origin Position is measured from (nav.origin). 0, 0 until nav has one.
+message Origin {
+    double lat = 1;   // deg
+    double lon = 2;
+}
+
+message Status {
+    bool   armed      = 1;
+    bool   rc_link_up = 2;   // rc.manual.link_ok
+    uint32 nav_valid  = 3;   // NAV_VALID_* bits, nav.attitude.valid | nav.position.valid
+}
+
+// power.battery. Unmonitored boards report present with 0 V and 0 A.
+message Power {
+    float bus_v       = 1;
+    float current_a   = 2;
+    bool  present     = 3;
+    bool  ext5v_fault = 4;
+}
+
+// Running totals, for pacing: compare their rates with what was sent.
+message Health {
+    uint32 imu_count  = 1;   // sensors.imu_status.sample_count
+    uint32 baro_count = 2;   // sensors.baro publishes
+    uint32 gps_count  = 3;   // sensors.gps publishes
+}

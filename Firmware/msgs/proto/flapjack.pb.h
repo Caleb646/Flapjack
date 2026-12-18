@@ -55,6 +55,63 @@ typedef struct _Command {
     } cmd;
 } Command;
 
+/* Nav's attitude and what Guidance asked for, in the same form so tracking
+ error is a subtraction. Euler rather than quaternions: half the bytes, and
+ the setpoint is built from Euler angles anyway. */
+typedef struct _Attitude {
+    float euler[3]; /* deg [roll, pitch, yaw], nav.attitude */
+    float setpoint_euler[3]; /* deg [roll, pitch, yaw], attitude.setpoint */
+    float accel_residual_deg; /* estimator innovation, Nav_AccelResidualDeg */
+    uint32_t mixer_sat; /* MIXER_SAT_* bits ORed since the last Attitude */
+} Attitude;
+
+/* nav.position, NED with down positive: altitude is -pos_ned[2]. Which parts
+ are valid is Status.nav_valid. */
+typedef struct _Position {
+    float pos_ned[3]; /* m */
+    float vel_ned[3]; /* m/s */
+} Position;
+
+/* The last fix Gps_Task published, as decoded. sats = 0 is a fix-loss report. */
+typedef struct _GpsFix {
+    double lat; /* deg */
+    double lon;
+    float alt; /* m MSL */
+    uint32_t sats;
+} GpsFix;
+
+/* The last pressure Baro_Task published. */
+typedef struct _Baro {
+    float pressure_pa;
+} Baro;
+
+/* The NED origin Position is measured from (nav.origin). 0, 0 until nav has one. */
+typedef struct _Origin {
+    double lat; /* deg */
+    double lon;
+} Origin;
+
+typedef struct _Status {
+    bool armed;
+    bool rc_link_up; /* rc.manual.link_ok */
+    uint32_t nav_valid; /* NAV_VALID_* bits, nav.attitude.valid | nav.position.valid */
+} Status;
+
+/* power.battery. Unmonitored boards report present with 0 V and 0 A. */
+typedef struct _Power {
+    float bus_v;
+    float current_a;
+    bool present;
+    bool ext5v_fault;
+} Power;
+
+/* Running totals, for pacing: compare their rates with what was sent. */
+typedef struct _Health {
+    uint32_t imu_count; /* sensors.imu_status.sample_count */
+    uint32_t baro_count; /* sensors.baro publishes */
+    uint32_t gps_count; /* sensors.gps publishes */
+} Health;
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -77,17 +134,41 @@ extern "C" {
 
 
 
+
+
+
+
+
+
+
+
 /* Initializer values for message structs */
 #define SetPidCmd_init_default                   {_Axis_MIN, _PidGainType_MIN, 0}
 #define ArmCmd_init_default                      {0}
 #define CrashReportCmd_init_default              {0}
 #define StatusCmd_init_default                   {0}
 #define Command_init_default                     {0, {SetPidCmd_init_default}}
+#define Attitude_init_default                    {{0, 0, 0}, {0, 0, 0}, 0, 0}
+#define Position_init_default                    {{0, 0, 0}, {0, 0, 0}}
+#define GpsFix_init_default                      {0, 0, 0, 0}
+#define Baro_init_default                        {0}
+#define Origin_init_default                      {0, 0}
+#define Status_init_default                      {0, 0, 0}
+#define Power_init_default                       {0, 0, 0, 0}
+#define Health_init_default                      {0, 0, 0}
 #define SetPidCmd_init_zero                      {_Axis_MIN, _PidGainType_MIN, 0}
 #define ArmCmd_init_zero                         {0}
 #define CrashReportCmd_init_zero                 {0}
 #define StatusCmd_init_zero                      {0}
 #define Command_init_zero                        {0, {SetPidCmd_init_zero}}
+#define Attitude_init_zero                       {{0, 0, 0}, {0, 0, 0}, 0, 0}
+#define Position_init_zero                       {{0, 0, 0}, {0, 0, 0}}
+#define GpsFix_init_zero                         {0, 0, 0, 0}
+#define Baro_init_zero                           {0}
+#define Origin_init_zero                         {0, 0}
+#define Status_init_zero                         {0, 0, 0}
+#define Power_init_zero                          {0, 0, 0, 0}
+#define Health_init_zero                         {0, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define SetPidCmd_axis_tag                       1
@@ -98,6 +179,29 @@ extern "C" {
 #define Command_arm_disarm_tag                   2
 #define Command_crash_report_tag                 3
 #define Command_status_tag                       4
+#define Attitude_euler_tag                       1
+#define Attitude_setpoint_euler_tag              2
+#define Attitude_accel_residual_deg_tag          3
+#define Attitude_mixer_sat_tag                   4
+#define Position_pos_ned_tag                     1
+#define Position_vel_ned_tag                     2
+#define GpsFix_lat_tag                           1
+#define GpsFix_lon_tag                           2
+#define GpsFix_alt_tag                           3
+#define GpsFix_sats_tag                          4
+#define Baro_pressure_pa_tag                     1
+#define Origin_lat_tag                           1
+#define Origin_lon_tag                           2
+#define Status_armed_tag                         1
+#define Status_rc_link_up_tag                    2
+#define Status_nav_valid_tag                     3
+#define Power_bus_v_tag                          1
+#define Power_current_a_tag                      2
+#define Power_present_tag                        3
+#define Power_ext5v_fault_tag                    4
+#define Health_imu_count_tag                     1
+#define Health_baro_count_tag                    2
+#define Health_gps_count_tag                     3
 
 /* Struct field encoding specification for nanopb */
 #define SetPidCmd_FIELDLIST(X, a) \
@@ -134,11 +238,74 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,status,cmd.status),   4)
 #define Command_cmd_crash_report_MSGTYPE CrashReportCmd
 #define Command_cmd_status_MSGTYPE StatusCmd
 
+#define Attitude_FIELDLIST(X, a) \
+X(a, STATIC,   FIXARRAY, FLOAT,    euler,             1) \
+X(a, STATIC,   FIXARRAY, FLOAT,    setpoint_euler,    2) \
+X(a, STATIC,   SINGULAR, FLOAT,    accel_residual_deg,   3) \
+X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,         4)
+#define Attitude_CALLBACK NULL
+#define Attitude_DEFAULT NULL
+
+#define Position_FIELDLIST(X, a) \
+X(a, STATIC,   FIXARRAY, FLOAT,    pos_ned,           1) \
+X(a, STATIC,   FIXARRAY, FLOAT,    vel_ned,           2)
+#define Position_CALLBACK NULL
+#define Position_DEFAULT NULL
+
+#define GpsFix_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, DOUBLE,   lat,               1) \
+X(a, STATIC,   SINGULAR, DOUBLE,   lon,               2) \
+X(a, STATIC,   SINGULAR, FLOAT,    alt,               3) \
+X(a, STATIC,   SINGULAR, UINT32,   sats,              4)
+#define GpsFix_CALLBACK NULL
+#define GpsFix_DEFAULT NULL
+
+#define Baro_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, FLOAT,    pressure_pa,       1)
+#define Baro_CALLBACK NULL
+#define Baro_DEFAULT NULL
+
+#define Origin_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, DOUBLE,   lat,               1) \
+X(a, STATIC,   SINGULAR, DOUBLE,   lon,               2)
+#define Origin_CALLBACK NULL
+#define Origin_DEFAULT NULL
+
+#define Status_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BOOL,     armed,             1) \
+X(a, STATIC,   SINGULAR, BOOL,     rc_link_up,        2) \
+X(a, STATIC,   SINGULAR, UINT32,   nav_valid,         3)
+#define Status_CALLBACK NULL
+#define Status_DEFAULT NULL
+
+#define Power_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, FLOAT,    bus_v,             1) \
+X(a, STATIC,   SINGULAR, FLOAT,    current_a,         2) \
+X(a, STATIC,   SINGULAR, BOOL,     present,           3) \
+X(a, STATIC,   SINGULAR, BOOL,     ext5v_fault,       4)
+#define Power_CALLBACK NULL
+#define Power_DEFAULT NULL
+
+#define Health_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   imu_count,         1) \
+X(a, STATIC,   SINGULAR, UINT32,   baro_count,        2) \
+X(a, STATIC,   SINGULAR, UINT32,   gps_count,         3)
+#define Health_CALLBACK NULL
+#define Health_DEFAULT NULL
+
 extern const pb_msgdesc_t SetPidCmd_msg;
 extern const pb_msgdesc_t ArmCmd_msg;
 extern const pb_msgdesc_t CrashReportCmd_msg;
 extern const pb_msgdesc_t StatusCmd_msg;
 extern const pb_msgdesc_t Command_msg;
+extern const pb_msgdesc_t Attitude_msg;
+extern const pb_msgdesc_t Position_msg;
+extern const pb_msgdesc_t GpsFix_msg;
+extern const pb_msgdesc_t Baro_msg;
+extern const pb_msgdesc_t Origin_msg;
+extern const pb_msgdesc_t Status_msg;
+extern const pb_msgdesc_t Power_msg;
+extern const pb_msgdesc_t Health_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define SetPidCmd_fields &SetPidCmd_msg
@@ -146,14 +313,30 @@ extern const pb_msgdesc_t Command_msg;
 #define CrashReportCmd_fields &CrashReportCmd_msg
 #define StatusCmd_fields &StatusCmd_msg
 #define Command_fields &Command_msg
+#define Attitude_fields &Attitude_msg
+#define Position_fields &Position_msg
+#define GpsFix_fields &GpsFix_msg
+#define Baro_fields &Baro_msg
+#define Origin_fields &Origin_msg
+#define Status_fields &Status_msg
+#define Power_fields &Power_msg
+#define Health_fields &Health_msg
 
 /* Maximum encoded size of messages (where known) */
 #define ArmCmd_size                              2
+#define Attitude_size                            41
+#define Baro_size                                5
 #define Command_size                             11
 #define CrashReportCmd_size                      0
-#define FLAPJACK_PB_H_MAX_SIZE                   Command_size
+#define FLAPJACK_PB_H_MAX_SIZE                   Attitude_size
+#define GpsFix_size                              29
+#define Health_size                              18
+#define Origin_size                              18
+#define Position_size                            30
+#define Power_size                               14
 #define SetPidCmd_size                           9
 #define StatusCmd_size                           0
+#define Status_size                              10
 
 #ifdef __cplusplus
 } /* extern "C" */

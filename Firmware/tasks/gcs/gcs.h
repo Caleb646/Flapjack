@@ -11,7 +11,8 @@
  * Three streams share each wire:
  *
  *   logger   -> Gcs_SendText()   TX, raw ASCII
- *   sim link -> Gcs_SendFrame()  TX, ids 3-5 (main.c hands it the function)
+ *   sim link -> Gcs_SendFrame()  TX, ids 3-4 (main.c hands it the function)
+ *   telemetry.c -> Gcs_SendFrame()  TX, ids 16-23
  *   commands <- command.c        RX, id 6, decoded in the RX task
  *
  * Two streams, one wire:
@@ -42,21 +43,28 @@
 /*
  * Frame message id registry. Every client shares this one namespace.
  * 1-5 belong to the sim link (SIM_MSG_* in drivers/sim_link/sim_link.h).
+ * 16-23 are the telemetry messages in flapjack.proto, in its order.
  */
-#define GCS_MSG_COMMAND 6U
+#define GCS_MSG_COMMAND  6U
+#define GCS_MSG_ATTITUDE 16U
+#define GCS_MSG_POSITION 17U
+#define GCS_MSG_GPS_FIX  18U
+#define GCS_MSG_BARO     19U
+#define GCS_MSG_ORIGIN   20U
+#define GCS_MSG_STATUS   21U
+#define GCS_MSG_POWER    22U
+#define GCS_MSG_HEALTH   23U
 
-/* Larger than every message on the wire. Telemetry is the largest, at
- * Telemetry_size (msgs/proto/sim.pb.h). main.c static-asserts that the sim
- * link's payload fits, so the next field that outgrows this fails the build
- * instead of breaking every frame.
+/* Larger than every message on the wire: Attitude (41 bytes) is the largest.
+ * main.c and telemetry.c static-assert that the sim link's and the telemetry
+ * messages fit, so the next field that outgrows this fails the build instead of
+ * breaking every frame.
  *
  * The wire format does not care: the length field is one byte, so anything up
- * to 255 frames correctly. The cost is memory: one static s_rxPayload plus two
- * stack buffers in gcs.c. So each 32 bytes here is 32 of .bss and 32
- * more on the stack of any task that sends a frame. Every one of those tasks had
- * at least 700 bytes of measured headroom (see main.c) at 128, so 160 is
- * affordable rather than merely convenient. */
-#define GCS_MAX_PAYLOAD  160U
+ * to 255 frames correctly. The cost is memory: the deframers' payloads plus two
+ * stack buffers in gcs.c, and one more on the stack of any task that sends a
+ * frame. */
+#define GCS_MAX_PAYLOAD  64U
 #define GCS_MAX_FRAME    (5U + GCS_MAX_PAYLOAD)
 
 // One-time init: claims the UART, creates the rings/stream, registers the
@@ -64,9 +72,10 @@
 eSTATUS_t Gcs_Init (void);
 
 // Blocking pumps. Each returns after one unit of work, so the caller is a bare
-// for(;;) loop - see gcs_task.c, where the task bodies live.
+// for(;;) loop - see gcs_task.c, where the task bodies live. Gcs_TxUpdate
+// returns after a log line or timeoutTicks, whichever comes first.
 void Gcs_RxUpdate (void);
-void Gcs_TxUpdate (void);
+void Gcs_TxUpdate (uint32_t timeoutTicks);
 
 // Queue a framed message on every link and return at once. All-or-nothing per
 // link: a frame is never partially queued. FAILURE means every link dropped it

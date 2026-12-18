@@ -39,8 +39,8 @@ typedef struct {
     uint32_t usLastFrameTime;
     bool haveFrame;
     /*
-     * volatile because Rc_Task writes it inside Rx_Update and other tasks, such
-     * as SimTelemetry_Task, read it through Rx_IsLinkUp(). Both run on the same
+     * volatile because Rc_Task writes it inside Rx_Update and any task may read
+     * it through Rx_IsLinkUp(). They all run on the same
      * core, so a context switch already orders the accesses. volatile is extra
      * insurance on a flag whose whole purpose is to be polled from elsewhere.
      */

@@ -21,8 +21,40 @@ PB_BIND(StatusCmd, StatusCmd, AUTO)
 PB_BIND(Command, Command, AUTO)
 
 
+PB_BIND(Attitude, Attitude, AUTO)
+
+
+PB_BIND(Position, Position, AUTO)
+
+
+PB_BIND(GpsFix, GpsFix, AUTO)
+
+
+PB_BIND(Baro, Baro, AUTO)
+
+
+PB_BIND(Origin, Origin, AUTO)
+
+
+PB_BIND(Status, Status, AUTO)
+
+
+PB_BIND(Power, Power, AUTO)
+
+
+PB_BIND(Health, Health, AUTO)
 
 
 
 
+
+
+
+#ifndef PB_CONVERT_DOUBLE_FLOAT
+/* On some platforms (such as AVR), double is really float.
+ * To be able to encode/decode double on these platforms, you need.
+ * to define PB_CONVERT_DOUBLE_FLOAT in pb.h or compiler command line.
+ */
+PB_STATIC_ASSERT(sizeof(double) == 8, DOUBLE_MUST_BE_8_BYTES)
+#endif
 

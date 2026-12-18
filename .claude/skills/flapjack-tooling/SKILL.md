@@ -238,7 +238,7 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
   arm until the attitude estimate has held still (within 1.0 deg for 3 s) and throttle is at
   minimum, and it treats a raised arm switch as a standing request until its gate opens. `sim`
   just plays pilot: throttle down, switch up after `--arm-delay` (2.0 s), wait for
-  `Telemetry.armed`. From cold the estimate converges in about 3 s, so expect to arm ~6 s in.
+  `Status.armed`. From cold the estimate converges in about 3 s, so expect to arm ~6 s in.
 - **RC reaches the FC as real CRSF, on its own wire.** There is no shortcut into `g_Rx.channels`
   any more — the old `RcInput` sim-link message and its handler are gone, and frame id **2 is
   retired** (do not reuse it). The bridge sends spec-conformant 0x16 frames on `--rc-port`, so a

@@ -7,7 +7,7 @@ binary) debug UART:
 
 ```
  PC: JSBSim + bridge.py  ◄──ServoCmd/MotorCmd────  FC (sim driver profile)
-                         ◄──Telemetry────────────  (validation + sensor loopback)
+                         ◄──Attitude...Health────  (telemetry, every build: validation + sensor loopback)
 
                          ──CRSF 0x16────────────►  FC RX UART  (USART3)
                          ──UBX NAV-PVT──────────►  FC GPS UART (USART2)
@@ -33,15 +33,17 @@ on the record for the IMU alone, and for the baro it
 puts the 21-byte calibration decode and the compensation polynomial on the
 critical path.
 
-**Frame ids 1 (`SensorData`), 2 (`RcInput`) and 7 (`BaroData`) are retired — do
-not reuse them.** The sim link is FC→PC only now, apart from the shell.
+**Frame ids 1 (`SensorData`), 2 (`RcInput`), 5 (`Telemetry`) and 7 (`BaroData`)
+are retired — do not reuse them.** The sim link is FC→PC only now, apart from the shell.
 
 - **PC → FC:** IMU (accel m/s², gyro deg/s) and mag (**gauss**) pushed at 400 Hz,
   baro (Pa, °C) at 50 Hz, each into its own emulated part; RC channels as CRSF
   `0x16` frames on the RX UART; GPS as one UBX `NAV-PVT` per fix, 10 Hz, on the GPS UART.
 - **FC → PC:** per-servo tilt **angle** (rad) and per-motor **throttle** (0–1),
-  plus a `Telemetry` frame (nav euler, armed, IMU sample count, RC link state,
-  and the baro/GPS **loopback** described below).
+  plus the gcs's telemetry messages, ids 16-23 (`Attitude`, `Position`, `GpsFix`,
+  `Baro`, `Origin`, `Status`, `Power`, `Health`; rates in `Firmware/CLAUDE.md`,
+  "Telemetry"), which carry the baro/GPS **loopback** described below. The run
+  ends with their bytes/s on the wire, per message and in total.
 
 Mag is pushed in gauss, not as a unit vector, because the MMC5983 has a real
 ±8 G full scale - a unit vector would assert that Earth's field saturates the
@@ -59,7 +61,8 @@ verdict says nothing about the plan.
 
 ### The sensor loopback
 
-`Telemetry` echoes back the baro pressure and GPS fix the firmware decoded, read
+`Baro` and `GpsFix` echo back the pressure and fix the firmware decoded, one frame
+per publish, read
 from the **umsg topics** rather than from the sim link's own decode slots. The
 bridge asserts every echo matches something it actually sent:
 
@@ -271,7 +274,7 @@ express what it asserts.
 **The reference comes from the plan, not from the FC.** Comparing the firmware's
 own setpoint echo against its own estimate would pass a vehicle that is
 confidently wrong — the same argument as gating on FDM truth
-rather than on `Telemetry.euler`.
+rather than on `Attitude.euler`.
 
 **Failures are loud and early.** The first violation prints the instant it
 happens with its phase, plan time, expected and measured values, and the run
@@ -408,7 +411,7 @@ Timing is **lock-stepped** to Renode's virtual clock:
   the same plan reproduces its log exactly, measured with the 16-vCPU SIL server
   fully loaded. The control rate the bridge reports is the firmware's own, in
   virtual time, so a rate below 85 % of nominal is a firmware failure.
-- `Telemetry.imu_count` against samples pushed is still the health metric — it
+- `Health.imu_count` against samples pushed is still the health metric — it
   should track 1:1.
 - `sim --realtime` caps a lock-step run at 1x, for watching the GUI or flying its
   sticks. `--no-lockstep` on both `renode` and `sim` free-runs against wall clock
@@ -416,7 +419,8 @@ Timing is **lock-stepped** to Renode's virtual clock:
   run it starves is reported as `rig underdelivered` rather than as a verdict.
 
 The FC arms itself: `bridge.py` holds throttle low with the switch up after
-`--arm-delay` (2.0 s) and waits for `Telemetry.armed`. The interlock that decides
+`--arm-delay` (2.0 s) and waits for `Status.armed`. A plan run that has not
+armed after 60 s of sim time fails (`ARM_TIMEOUT_S`). The interlock that decides
 when is in the firmware, not the bridge — the estimate must be converged and
 still for 3 s — so arming lands anywhere from ~3 s to
 ~24 s in. Ground start and landing are fine; the gear no longer diverges.

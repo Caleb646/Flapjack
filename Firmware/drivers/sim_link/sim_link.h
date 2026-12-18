@@ -9,7 +9,7 @@
  * The sim actuator backends (servo/motor) talk to the PC only through
  * this module:
  *
- *   FC -> PC : ServoCmd, MotorCmd, Telemetry (sent by TX helpers)
+ *   FC -> PC : ServoCmd, MotorCmd (sent by TX helpers)
  *
  * NOTHING arrives here any more. Every inbound path was retired in favour of a
  * wire the firmware has to parse for real:
@@ -37,17 +37,17 @@
 // share one namespace with every other gcs frame. See
 // GCS_MSG_COMMAND in tasks/gcs/gcs.h.
 /* 1 is retired (was SensorData: accel, gyro, mag). 2 is retired (was RcInput).
+ * 5 is retired (was Telemetry, now the gcs's own messages, tasks/gcs/telemetry.c).
  * 7 is retired (was BaroData). Do not reuse any of them: an older bridge on the
  * other end of the wire would still be sending them, and they would decode as
  * whatever took their place. */
 #define SIM_MSG_SERVO     3U
 #define SIM_MSG_MOTOR     4U
-#define SIM_MSG_TELEMETRY 5U
 /* 6 is GCS_MSG_COMMAND (tasks/gcs/gcs.h), in the same namespace. */
 
-/* The largest payload this module encodes: Telemetry_size (157), checked in
+/* The largest payload this module encodes: SIM_PB_H_MAX_SIZE (40), checked in
  * sim_link.c. main.c checks that the gcs carries it. */
-#define SIM_MAX_PAYLOAD 160U
+#define SIM_MAX_PAYLOAD 40U
 
 typedef eSTATUS_t (*SimLink_Send_t) (uint8_t msgId, uint8_t const* pPayload, uint8_t len);
 
@@ -58,48 +58,8 @@ typedef eSTATUS_t (*SimLink_Send_t) (uint8_t msgId, uint8_t const* pPayload, uin
 // function that frames and sends a payload (Gcs_SendFrame).
 eSTATUS_t SimLink_Init (SimLink_Send_t send);
 
-// --- Actuator / telemetry TX (FC -> PC) -------------------------------------
+// --- Actuator TX (FC -> PC) -------------------------------------------------
 eSTATUS_t SimLink_SendServos (float const* anglesRad, uint32_t count);
 eSTATUS_t SimLink_SendThrottles (float const* throttles, uint32_t count);
-
-/*
- * Telemetry payload, gathered by tasks/sim/sim_telemetry.c.
- *
- * The baro/gps members are a loopback of what the FC decoded. They are read from
- * the umsg topics rather than from this module's own decode slots on purpose:
- * the round trip the bridge asserts on then covers the driver, the device and
- * the publish, not just the frame. It is a struct because the field list is far
- * too long for positional arguments.
- */
-typedef struct {
-    /* The vectors are arrays, not pointers, so their length is part of the type
-     * rather than a comment nobody can check. */
-    float    eulerDeg[3];   // deg [roll, pitch, yaw]
-    bool     armed;
-    uint32_t imuCount;      // sensors_imu_status, i.e. samples the IMU task read
-    bool     rcLinkUp;
-
-    float    baroPa;
-    uint32_t baroCount;
-
-    double   gpsLat;
-    double   gpsLon;
-    float    gpsAlt;
-    uint32_t gpsSats;
-    uint32_t gpsCount;
-
-    /* Estimator output, NOT a loopback. See the nav_* comment in sim.proto.
-     * NED frame with down positive, straight from umsg_nav_position_t. */
-    float    posNed[3];   // metres
-    float    velNed[3];   // metres/second
-    uint32_t navValid;    // NAV_VALID_* bitmask
-    float    accelResidualDeg;  // estimator innovation, deg (Nav_AccelResidualDeg)
-    double   originLat;   // degrees, the NED origin posNed is measured from
-    double   originLon;
-    uint32_t mixerSat;    // MIXER_SAT_* bits ORed since the last frame
-    float    spEulerDeg[3];   // attitude.setpoint, deg [roll, pitch, yaw]
-} SimLinkTelemetry_t;
-
-eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry);
 
 #endif // DRIVERS_SIM_LINK_SIM_LINK_H

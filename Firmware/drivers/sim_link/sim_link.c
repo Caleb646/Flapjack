@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-STATIC_ASSERT (Telemetry_size <= SIM_MAX_PAYLOAD, "Telemetry outgrew SIM_MAX_PAYLOAD");
+STATIC_ASSERT (SIM_PB_H_MAX_SIZE <= SIM_MAX_PAYLOAD, "a sim message outgrew SIM_MAX_PAYLOAD");
 
 static SimLink_Send_t s_send;
 
@@ -54,31 +54,4 @@ eSTATUS_t SimLink_SendThrottles (float const* throttles, uint32_t count) {
     msg.throttle_count = (pb_size_t)count;
     memcpy (msg.throttle, throttles, count * sizeof (float));
     return SimLink_SendFrame (SIM_MSG_MOTOR, MotorCmd_fields, &msg);
-}
-
-eSTATUS_t SimLink_SendTelemetry (SimLinkTelemetry_t const* pTelemetry) {
-    if (!pTelemetry) {
-        return eSTATUS_NULL_ARG;
-    }
-    Telemetry msg = Telemetry_init_zero;
-    memcpy (msg.euler, pTelemetry->eulerDeg, sizeof (msg.euler));
-    msg.armed       = pTelemetry->armed;
-    msg.imu_count   = pTelemetry->imuCount;
-    msg.rc_link_up  = pTelemetry->rcLinkUp;
-    msg.baro_pa     = pTelemetry->baroPa;
-    msg.baro_count  = pTelemetry->baroCount;
-    msg.gps_lat     = pTelemetry->gpsLat;
-    msg.gps_lon     = pTelemetry->gpsLon;
-    msg.gps_alt     = pTelemetry->gpsAlt;
-    msg.gps_sats    = pTelemetry->gpsSats;
-    msg.gps_count   = pTelemetry->gpsCount;
-    memcpy (msg.nav_pos_ned, pTelemetry->posNed, sizeof (msg.nav_pos_ned));
-    memcpy (msg.nav_vel_ned, pTelemetry->velNed, sizeof (msg.nav_vel_ned));
-    msg.nav_valid   = pTelemetry->navValid;
-    msg.nav_accel_residual_deg = pTelemetry->accelResidualDeg;
-    msg.nav_origin_lat = pTelemetry->originLat;
-    msg.nav_origin_lon = pTelemetry->originLon;
-    msg.mixer_sat      = pTelemetry->mixerSat;
-    memcpy (msg.att_sp_euler, pTelemetry->spEulerDeg, sizeof (msg.att_sp_euler));
-    return SimLink_SendFrame (SIM_MSG_TELEMETRY, Telemetry_fields, &msg);
 }

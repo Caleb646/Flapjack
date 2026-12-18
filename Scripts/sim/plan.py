@@ -150,7 +150,7 @@ def commanded(channels) -> dict:
     from the PLAN rather than read back from the FC on purpose: a reference
     derived from the thing under test cannot catch the thing under test being
     wrong (the same argument as gating on FDM truth rather than on
-    Telemetry.euler).
+    Attitude.euler).
     """
     roll_n = (channels[CHANNELS["roll"]] - 1500.0) / 500.0
     pitch_n = (1500.0 - channels[CHANNELS["pitch"]]) / 500.0   # forward (high) = nose down

@@ -1,0 +1,6 @@
+# nanopb field options: fixed-capacity arrays so structs are static (no heap).
+# 3-vectors are always exactly 3 elements (no count field).
+Attitude.euler          max_count:3  fixed_count:true
+Attitude.setpoint_euler max_count:3  fixed_count:true
+Position.pos_ned        max_count:3  fixed_count:true
+Position.vel_ned        max_count:3  fixed_count:true

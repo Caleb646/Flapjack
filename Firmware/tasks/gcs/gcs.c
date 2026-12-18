@@ -233,16 +233,17 @@ eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
  * sinks. A no-op single-core. The UART ISRs send everything else.
  *
  * MUST NOT LOG: the line would wake this task again, and it would log again.
- * vApplicationStackOverflowHook follows the same rule.
+ * vApplicationStackOverflowHook follows the same rule, and so does the
+ * telemetry this task also sends.
  */
-void Gcs_TxUpdate (void) {
+void Gcs_TxUpdate (uint32_t timeoutTicks) {
 
     /* The caller is the TX task; record it so producers can wake us. */
     if (s_txTask == NULL) {
         s_txTask = xTaskGetCurrentTaskHandle ();
     }
 
-    (void)ulTaskNotifyTake (pdTRUE, portMAX_DELAY);
+    (void)ulTaskNotifyTake (pdTRUE, (TickType_t)timeoutTicks);
     (void)SyncProcessTasks ();
 }
 

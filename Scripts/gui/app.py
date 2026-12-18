@@ -13,6 +13,8 @@ import trimesh
 import os
 import struct
 from gui import conf
+from link.framing import FrameParser
+from link import telemetry as tlm
 import serial.tools.list_ports
 
 _GUI_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -217,6 +219,8 @@ class FlightViewer(QtWidgets.QWidget):
         # if not self.serial.setBaudRate(9600, QSerialPort.AllDirections):
             raise RuntimeError("Could not set baud rate for serial port")
         self.buffer = b""
+        self.parser = FrameParser()
+        self.fc = {}   # the newest of each telemetry message, by frame id
 
         self.sim_link = SimLink(self)
         self.sim_link.sample.connect(self.on_sim_sample)
@@ -282,10 +286,12 @@ class FlightViewer(QtWidgets.QWidget):
 
         self.altitude_label = QtWidgets.QLabel("Altitude: --")
         self.hold_label = QtWidgets.QLabel("")
+        self.fc_status_label = QtWidgets.QLabel("FC: --")
 
         status_row = QHBoxLayout()
         status_row.addWidget(self.altitude_label)
         status_row.addWidget(self.hold_label)
+        status_row.addWidget(self.fc_status_label)
         status_row.addStretch(1)
 
         layout.addWidget(self.view, 1)
@@ -335,9 +341,29 @@ class FlightViewer(QtWidgets.QWidget):
                 cursor.removeSelectedText()
                 cursor.deleteChar()  # Remove the newline
 
+    def on_fc_frame(self, msg_id, payload):
+        """A telemetry frame from a real FC (Firmware/tasks/gcs/telemetry.c)."""
+        msg = tlm.decode(msg_id, payload)
+        if msg is None:
+            return
+        self.fc[msg_id] = msg
+        if msg_id == tlm.MSG_STATUS:
+            self.fc_status_label.setText(
+                f"FC: {'ARMED' if msg.armed else 'disarmed'} | "
+                f"RC {'up' if msg.rc_link_up else 'DOWN'} | nav_valid 0x{msg.nav_valid:x}")
+        elif msg_id == tlm.MSG_ATTITUDE:
+            pos, status = self.fc.get(tlm.MSG_POSITION), self.fc.get(tlm.MSG_STATUS)
+            if pos is not None and status is not None:
+                self.update_orientation(nav_pose({
+                    "roll": msg.euler[0], "pitch": msg.euler[1], "yaw": msg.euler[2],
+                    "alt": -pos.pos_ned[2], "valid": status.nav_valid}))
+
     @QtCore.pyqtSlot()
     def receive(self):
-        self.buffer += self.serial.readAll().data()
+        # Frames and log text share the wire; only the text carries <json>.
+        for msg_id, payload in self.parser.feed(self.serial.readAll().data()):
+            self.on_fc_frame(msg_id, payload)
+        self.buffer += self.parser.take_text()
         while START_DELIM in self.buffer and END_DELIM in self.buffer:
             start = self.buffer.find(START_DELIM)
             end = self.buffer.find(END_DELIM, start)
@@ -532,7 +558,7 @@ class FlightViewer(QtWidgets.QWidget):
             pose = state.get("truth") or {}
         else:
             # An empty pose rather than a skipped call: nav is null until the
-            # FC's first Telemetry frame, and that is a hold worth reporting,
+            # FC's first telemetry, and that is a hold worth reporting,
             # not a non-event.
             pose = nav_pose(state.get("nav"))
         self.update_orientation(pose)
@@ -2094,7 +2120,7 @@ class SimPlotter(QtWidgets.QWidget):
         self.motor_curves = {}
 
         # connect="finite" throughout, so a NaN draws as a gap. The estimate does
-        # not exist until the FC's first Telemetry frame, and a gap is the only
+        # not exist until the FC's first telemetry, and a gap is the only
         # honest way to show that - plotting it as 0 m would look like a vehicle
         # sitting on the ground.
         self.nav_curves = {

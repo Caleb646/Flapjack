@@ -50,13 +50,18 @@ def parse(lines):
 
 
 def capture(port, baud, seconds):
+    from link.framing import FrameParser
     from link.serial_io import open_port
     ser = open_port(port, baud, timeout=0.2)
+    # Telemetry frames share the wire, and one can land mid-line.
+    parser = FrameParser()
     buf, end = b"", time.monotonic() + seconds
     print(f"[magcal] capturing {port} for {seconds:.0f} s - tumble the airframe now",
           file=sys.stderr)
     while time.monotonic() < end:
-        buf += ser.read(4096)
+        for _ in parser.feed(ser.read(4096)):
+            pass
+        buf += parser.take_text()
     ser.close()
     return buf.decode("ascii", "ignore").splitlines()
 

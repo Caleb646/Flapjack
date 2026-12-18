@@ -41,6 +41,9 @@ from pathlib import Path
 
 from proto import flapjack_pb2, sim_pb2
 from link.framing import frame, FrameParser
+from link.telemetry import (MSG_ATTITUDE, MSG_POSITION, MSG_GPS_FIX, MSG_BARO, MSG_ORIGIN,
+                            MSG_STATUS, MSG_POWER, MSG_HEALTH, TLM_MSGS)
+from link.telemetry import decode as decode_telemetry
 from link.renode_ec import RenodeClock
 from link.serial_io import open_port
 from sim import crsf
@@ -48,13 +51,17 @@ from sim import ubx
 from sim import plan as planlib
 
 # --- frame ids (keep in sync with sim_link.h / gcs.h) ----------------
-# 1 (SensorData), 2 (RcInput) and 7 (BaroData) are retired and must not be
-# reused: every sensor now reaches the FC on a wire it has to parse or a part it
-# has to read. The sim link carries only what the FC sends back, plus the shell.
+# 1 (SensorData), 2 (RcInput), 5 (Telemetry) and 7 (BaroData) are retired and
+# must not be reused: every sensor now reaches the FC on a wire it has to parse
+# or a part it has to read. The sim link carries only what the FC sends back,
+# plus the shell.
 MSG_SERVO = 3
 MSG_MOTOR = 4
-MSG_TELEMETRY = 5
 MSG_SHELL_CMD = 6
+# The telemetry ids, 16-23, are in link/telemetry.py.
+FRAME_OVERHEAD = 5          # magic, id, length, crc
+# The single 19-field Telemetry frame these replaced, for the bandwidth line.
+OLD_TELEMETRY_BPS = 7500
 
 # --- SIL port map ------------------------------------------------------------
 # The SIL wiring never varies, so it is the default rather than six flags on
@@ -292,7 +299,7 @@ GUI_RC_CHANNELS = ("roll", "pitch", "yaw", "throttle")
 GPS_COORD_EPS = 1e-9
 
 # Satellite count the synthesized fix reports. Constant, and echoed back in
-# Telemetry, so it doubles as a cheap check that NAV-PVT's integer fields
+# GpsFix, so it doubles as a cheap check that NAV-PVT's integer fields
 # survive the trip and not just its coordinates.
 GPS_SATS = 9
 
@@ -404,6 +411,10 @@ ATTITUDE_AIRBORNE_FT = 1.5
 # vehicle is no longer flying the manoeuvre the phase asked for. Look at what a
 # rejected run did before discarding it.
 CONTROL_RATE_FLOOR = 0.85
+
+# A plan run whose FC has not armed by this much sim time fails rather than
+# waiting forever. The latest any plan arms is ~11 s (usb_then_battery).
+ARM_TIMEOUT_S = 60.0
 
 # Loopback tolerance for the baro round trip, in Pa. The chain is bridge float32
 # -> emulated BMP390 inverse compensation -> 24-bit ADC counts -> bmp390.c's
@@ -626,14 +637,15 @@ def make_baro_push(pressure_pa, temperature_c) -> bytes:
     return struct.pack("<BB2f", 0xAA, 0x55, pressure_pa, temperature_c)
 
 
-def make_gui_packet(sim_t, euler_rad, truth_alt_m, telemetry, servo_rad, motor,
+def make_gui_packet(sim_t, euler_rad, truth_alt_m, fc, servo_rad, motor,
                     truth_vel_ned=None) -> bytes:
     """One JSON datagram of sim state for the flight GUI.
 
     This feeds a display, not the firmware, so it carries display units rather
     than the wire's: degrees, and altitude in metres positive UP (the wire is
     radians and NED, down positive). `nav` is null until the FC's first
-    Telemetry frame, so the GUI can tell "no estimate yet" from "estimate of 0".
+    Attitude, Position and Status, so the GUI can tell "no estimate yet" from
+    "estimate of 0".
 
     `truth.alt` and `nav.alt` share the FC's own pressure datum as their zero -
     see _Checks.nav_alt_datum_m - which is what makes the two comparable on one
@@ -655,15 +667,16 @@ def make_gui_packet(sim_t, euler_rad, truth_alt_m, telemetry, servo_rad, motor,
         "servo": [a * RAD2DEG for a in servo_rad],
         "motor": list(motor),
     }
-    if telemetry is not None:
+    att, pos, status = fc.attitude, fc.position, fc.status
+    if att is not None and pos is not None and status is not None:
         state["nav"] = {
-            "roll": telemetry.euler[0],
-            "pitch": telemetry.euler[1],
-            "yaw": telemetry.euler[2],
+            "roll": att.euler[0],
+            "pitch": att.euler[1],
+            "yaw": att.euler[2],
             # NED, down positive - the same negation the nav gate makes.
-            "alt": -telemetry.nav_pos_ned[2],
-            "valid": telemetry.nav_valid,
-            "armed": telemetry.armed,
+            "alt": -pos.pos_ned[2],
+            "valid": status.nav_valid,
+            "armed": status.armed,
         }
     return json.dumps(state).encode("ascii")
 
@@ -771,7 +784,7 @@ class _Gates:
         self.climb_sum = 0.0
         # phase name -> gate name -> accumulator
         self.acc = {}
-        # Per-phase max of the FC's own innovation (Telemetry.nav_accel_residual_deg).
+        # Per-phase max of the FC's own innovation (Attitude.accel_residual_deg).
         # Reported, never gated: it is the hardware-side counterpart of the est_*
         # gates, and the point of carrying it here is to calibrate it AGAINST them
         # on the one rig where both are visible at once.
@@ -1005,6 +1018,60 @@ TELEM_CMD_T = 3.0
 TELEM_CMD_REPLY = "No crash recorded since power-on"
 
 
+class _FcTelemetry:
+    """The newest of each telemetry message the FC sent, and their bytes on the wire."""
+
+    def __init__(self):
+        self.latest = {}
+        self.bytes = collections.Counter()
+        self.first_t = None
+        self.last_t = None
+
+    def rx(self, sim_t, msg_id, payload):
+        msg = decode_telemetry(msg_id, payload)
+        self.latest[msg_id] = msg
+        self.bytes[msg_id] += FRAME_OVERHEAD + len(payload)
+        if self.first_t is None:
+            self.first_t = sim_t
+        self.last_t = sim_t
+        return msg
+
+    attitude = property(lambda self: self.latest.get(MSG_ATTITUDE))
+    position = property(lambda self: self.latest.get(MSG_POSITION))
+    gps = property(lambda self: self.latest.get(MSG_GPS_FIX))
+    baro = property(lambda self: self.latest.get(MSG_BARO))
+    origin = property(lambda self: self.latest.get(MSG_ORIGIN))
+    status = property(lambda self: self.latest.get(MSG_STATUS))
+    power = property(lambda self: self.latest.get(MSG_POWER))
+    health = property(lambda self: self.latest.get(MSG_HEALTH))
+
+    def summary(self):
+        parts = ["[FC]"]
+        if (att := self.attitude) is not None:
+            parts.append(f"euler(deg)={att.euler[0]:+6.1f} {att.euler[1]:+6.1f} {att.euler[2]:+6.1f} "
+                         f"sp={att.setpoint_euler[0]:+6.1f} {att.setpoint_euler[1]:+6.1f} "
+                         f"{att.setpoint_euler[2]:+6.1f}")
+        if (st := self.status) is not None:
+            parts.append(f"armed={st.armed} rc={'up' if st.rc_link_up else 'DOWN'}")
+        if (b := self.baro) is not None:
+            parts.append(f"baro={b.pressure_pa:.1f}Pa")
+        if (g := self.gps) is not None:
+            parts.append(f"gps={g.lat:.5f},{g.lon:.5f}/{g.sats}sat")
+        if (h := self.health) is not None:
+            parts.append(f"imu#={h.imu_count} baro#={h.baro_count} gps#={h.gps_count}")
+        return " ".join(parts)
+
+    def report(self):
+        """Bytes/s per message over the run, in FC (virtual) time."""
+        span = (self.last_t or 0.0) - (self.first_t or 0.0)
+        if span <= 0.0:
+            return
+        rates = {TLM_MSGS[i].DESCRIPTOR.name: n / span for i, n in sorted(self.bytes.items())}
+        total = sum(rates.values())
+        print(f"[checks] telemetry    {total:.0f} B/s (the old Telemetry frame: "
+              f"{OLD_TELEMETRY_BPS}): " + ", ".join(f"{k} {v:.0f}" for k, v in rates.items()))
+
+
 class _TelemLink:
     """The FC's second gcs link (--telem-port) against its first.
 
@@ -1087,6 +1154,7 @@ class _Checks:
         self.lockstep = lockstep
         self.nan = 0
         self.telem = None  # a _TelemLink, on a board with a second gcs link
+        self.fc = None     # the _FcTelemetry, for its bandwidth line
         self.motor_min, self.motor_max = 1e9, -1e9
         self.servo_min, self.servo_max = 1e9, -1e9
         self.alt_min, self.alt_max = 1e9, -1e9
@@ -1125,7 +1193,7 @@ class _Checks:
         self.att_peak = [0.0, 0.0]
         self.att_window = collections.deque()
 
-        # --- sensor loopback (see sim.proto's Telemetry comment) -------------
+        # --- sensor loopback (Firmware/CLAUDE.md, "The sensor loopback") ----
         # Recent pressures as actually pushed, rounded to float32.
         #
         # This used to be a BIT-EXACT comparison, and can no longer be: the
@@ -1138,7 +1206,6 @@ class _Checks:
         self.baro_frames = 0
         self.baro_echoed = 0
         self.baro_miss = 0
-        self.baro_last_count = 0
 
         # GPS cannot use the bit-exact comparison above: NAV-PVT quantises the
         # coordinate to 1e-7 deg, so what comes back is what the wire could
@@ -1148,7 +1215,6 @@ class _Checks:
         self.gps_fixes = 0
         self.gps_echoed = 0
         self.gps_miss = 0
-        self.gps_last_count = 0
         # Set once --gps-stop cuts the wire. After that the FC is expected to
         # report the fix lost exactly once (sats -> 0), which is a correct
         # report rather than a decode mismatch - but only after the cut. The
@@ -1190,8 +1256,8 @@ class _Checks:
 
         self.nav_valid_seen = 0      # union of every bitmask observed
 
-        # Telemetry frames, airborne, whose mixer_sat says the mixer scaled an
-        # axis back in the 20 ms before the frame (MIXER_SAT_* in mixer.h).
+        # Attitude frames, airborne, whose mixer_sat says the mixer scaled an
+        # axis back since the previous one (MIXER_SAT_* in mixer.h).
         self.sat_frames = 0
         self.sat_frames_n = 0
 
@@ -1350,15 +1416,10 @@ class _Checks:
         self.baro_frames += 1
         self.baro_sent.append(as_f32(pressure_pa))
 
-    def baro_rx(self, telemetry):
-        """Check one Telemetry echo against what was actually sent."""
-        if telemetry.baro_count == 0:
-            return                      # nothing decoded yet; not a failure
-        if telemetry.baro_count == self.baro_last_count:
-            return                      # same sample re-reported; only count fresh ones
-        self.baro_last_count = telemetry.baro_count
+    def baro_rx(self, baro):
+        """Check one Baro (a new sample, each one) against what was actually sent."""
         self.baro_echoed += 1
-        if not any(abs(telemetry.baro_pa - sent) <= BARO_PA_EPS for sent in self.baro_sent):
+        if not any(abs(baro.pressure_pa - sent) <= BARO_PA_EPS for sent in self.baro_sent):
             self.baro_miss += 1
 
     def gps_tx(self, lat, lon, sats):
@@ -1368,19 +1429,15 @@ class _Checks:
                               ubx.coord_on_wire(lon),
                               sats))
 
-    def gps_rx(self, telemetry):
-        if telemetry.gps_count == 0:
-            return
-        if telemetry.gps_count == self.gps_last_count:
-            return
-        self.gps_last_count = telemetry.gps_count
+    def gps_rx(self, fix):
+        """Check one GpsFix (a new publish, each one) against what was sent."""
         self.gps_echoed += 1
 
         # A fix-loss report: the FC republishes the last known position with the
         # quality fields cleared once the fix goes stale. Expected after the wire
         # is cut, and a fault before it - sats never legitimately reaches 0 while
         # frames carrying a fix are still arriving.
-        if telemetry.gps_sats == 0:
+        if fix.sats == 0:
             if self.gps_stopped:
                 self.gps_lost_reports += 1
             else:
@@ -1388,30 +1445,32 @@ class _Checks:
             return
 
         for lat, lon, sats in self.gps_sent:
-            if (abs(telemetry.gps_lat - lat) < GPS_COORD_EPS
-                    and abs(telemetry.gps_lon - lon) < GPS_COORD_EPS
-                    and telemetry.gps_sats == sats):
+            if (abs(fix.lat - lat) < GPS_COORD_EPS
+                    and abs(fix.lon - lon) < GPS_COORD_EPS
+                    and fix.sats == sats):
                 return
         self.gps_miss += 1
 
-    def sat_rx(self, telemetry):
+    def sat_rx(self, attitude):
         if self.alt_agl_ft is not None and self.alt_agl_ft >= ATTITUDE_AIRBORNE_FT:
             self.sat_frames_n += 1
-            self.sat_frames += telemetry.mixer_sat != 0
+            self.sat_frames += attitude.mixer_sat != 0
 
-    def nav_rx(self, telemetry, fdm):
-        """Compare the FC's position/velocity estimate against the FDM."""
-        if fdm is None:
+    def nav_rx(self, fc, fdm):
+        """Compare the FC's position/velocity estimate (a new Position) against
+        the FDM, with the newest Status, Origin and GpsFix beside it."""
+        pos, status = fc.position, fc.status
+        if fdm is None or status is None:
             return
 
-        valid = telemetry.nav_valid
+        valid = status.nav_valid
         self.nav_valid_seen |= valid
 
         # NED, down positive - altitude is the negated third element. Reading it
         # the other way round is exactly the sign fault this gate exists to
         # catch, so it is spelled out rather than folded into the comparison.
-        est_alt = -telemetry.nav_pos_ned[2]
-        est_vz = -telemetry.nav_vel_ned[2]
+        est_alt = -pos.pos_ned[2]
+        est_vz = -pos.vel_ned[2]
 
         if valid & NAV_VALID_BARO_ALT:
             h_sl = fdm["position/h-sl-meters"]
@@ -1425,7 +1484,7 @@ class _Checks:
             self.nav_alt_err_max = max(self.nav_alt_err_max, abs(est_alt - true_alt))
             self.nav_vz_err_max = max(self.nav_vz_err_max, abs(est_vz - true_vz))
 
-        if (valid & NAV_VALID_POSITION) and telemetry.gps_sats:
+        if (valid & NAV_VALID_POSITION) and fc.gps is not None and fc.gps.sats:
             # Against the FDM's TRUTH channels, not against the FC's echoed fix.
             #
             # It used to be the latter, and the comment here used to say this
@@ -1443,7 +1502,7 @@ class _Checks:
             # beside lat_rad precisely so the corrupted value can be sent and
             # the estimate asserted against the clean one.
             #
-            # Projected from the FC's OWN origin, as telemetry reports it, so
+            # Projected from the FC's OWN origin, as Origin reports it, so
             # this is the FC's absolute position against truth. It used to be
             # differential against the first nav sample, but that sample is the
             # first raw fix adopted as-is, so its receiver noise became a
@@ -1459,10 +1518,10 @@ class _Checks:
             # samples gated on one noise draw, not on the estimate.
             lat_true = fdm[PROP_GPS_LAT_TRUE] * RAD2DEG
             lon_true = fdm[PROP_GPS_LON_TRUE] * RAD2DEG
-            lat0, lon0 = telemetry.nav_origin_lat, telemetry.nav_origin_lon
+            lat0, lon0 = (fc.origin.lat, fc.origin.lon) if fc.origin is not None else (0.0, 0.0)
             if lat0 == 0.0 and lon0 == 0.0:
                 self.nav_pos_no_origin += 1
-            elif telemetry.armed and math.isfinite(lat_true) and math.isfinite(lon_true):
+            elif status.armed and math.isfinite(lat_true) and math.isfinite(lon_true):
                 expect_dn = math.radians(lat_true - lat0) * 6371000.0
                 expect_de = (math.radians(lon_true - lon0) * 6371000.0
                              * math.cos(math.radians(lat0)))
@@ -1470,8 +1529,8 @@ class _Checks:
                 self.nav_pos_samples += 1
                 self.nav_pos_err_max = max(
                     self.nav_pos_err_max,
-                    math.hypot(telemetry.nav_pos_ned[0] - expect_dn,
-                               telemetry.nav_pos_ned[1] - expect_de))
+                    math.hypot(pos.pos_ned[0] - expect_dn,
+                               pos.pos_ned[1] - expect_de))
 
         # Horizontal velocity, which only became an estimate worth gating when
         # the same filter started producing it. Truth again, and no differential
@@ -1483,8 +1542,8 @@ class _Checks:
                 self.nav_vel_samples += 1
                 self.nav_vel_err_max = max(
                     self.nav_vel_err_max,
-                    math.hypot(telemetry.nav_vel_ned[0] - vn_true,
-                               telemetry.nav_vel_ned[1] - ve_true))
+                    math.hypot(pos.vel_ned[0] - vn_true,
+                               pos.vel_ned[1] - ve_true))
 
     def state(self, alt, euler, armed=False, sim_t=0.0):
         if armed and not self.armed_prev and self.power_pushes:
@@ -1623,7 +1682,7 @@ class _Checks:
             print(f"[checks] activity     servo {1000.0 * self.servo_act / self.servo_act_n:.3f} mrad/frame, "
                   f"motor {1000.0 * self.motor_act / self.motor_act_n:.3f} e-3/frame (airborne mean |delta|)")
         if self.sat_frames_n:
-            print(f"[checks] saturation   {self.sat_frames} of {self.sat_frames_n} airborne telemetry frames")
+            print(f"[checks] saturation   {self.sat_frames} of {self.sat_frames_n} airborne Attitude frames")
         if self.baro_frames:
             print(f"[checks] baro         {self.baro_frames} sent, {self.baro_echoed} echoed, "
                   f"{self.baro_miss} mismatched")
@@ -1680,6 +1739,8 @@ class _Checks:
                   f"change(s), {len(self.fc_power_events)} logged by the FC")
         if self.telem is not None:
             fails += self.telem.report()
+        if self.fc is not None:
+            self.fc.report()
         print(f"[checks] NaN samples  {self.nan}")
         if self.gps_nonfinite or self.imu_nonfinite:
             print(f"[checks] FDM diverged {self.gps_nonfinite} non-finite GPS ticks, "
@@ -1970,7 +2031,8 @@ def main(argv=None):
     # so a frame type that did not arrive this tick is stale, not absent.
     last_servo = []
     last_motor = []
-    last_tm = None
+    fc = _FcTelemetry()
+    checks.fc = fc
     # Sticks the GUI is flying with, and when they last arrived.
     gui_rc = None
     gui_rc_at = 0.0
@@ -2051,25 +2113,23 @@ def main(argv=None):
                     if fdm:
                         for i, thr in enumerate(mc.throttle[:2]):
                             fdm[PROP_THROTTLE[i]] = max(0.0, min(1.0, thr))
-                elif msg_id == MSG_TELEMETRY:
-                    tm = sim_pb2.Telemetry(); tm.ParseFromString(payload)
-                    fc_armed = tm.armed
-                    last_tm = tm
-                    checks.baro_rx(tm)
-                    checks.gps_rx(tm)
-                    checks.nav_rx(tm, fdm)
-                    checks.nav_pos_rx(sim_t, tm.nav_valid)
-                    checks.sat_rx(tm)
+                elif msg_id in TLM_MSGS:
+                    # Each check runs on the message that carries its data.
+                    msg = fc.rx(sim_t, msg_id, payload)
+                    if msg_id == MSG_STATUS:
+                        fc_armed = msg.armed
+                        checks.nav_pos_rx(sim_t, msg.nav_valid)
+                    elif msg_id == MSG_ATTITUDE:
+                        checks.sat_rx(msg)
+                    elif msg_id == MSG_POSITION:
+                        checks.nav_rx(fc, fdm)
+                    elif msg_id == MSG_BARO:
+                        checks.baro_rx(msg)
+                    elif msg_id == MSG_GPS_FIX:
+                        checks.gps_rx(msg)
                     if now - last_print > 0.5:
                         last_print = now
-                        print(f"[FC] euler(deg)={tm.euler[0]:+6.1f} {tm.euler[1]:+6.1f} "
-                              f"{tm.euler[2]:+6.1f} sp={tm.att_sp_euler[0]:+6.1f} "
-                              f"{tm.att_sp_euler[1]:+6.1f} {tm.att_sp_euler[2]:+6.1f} "
-                              f"armed={tm.armed} imu#={tm.imu_count} "
-                              f"rc={'up' if tm.rc_link_up else 'DOWN'} "
-                              f"baro={tm.baro_pa:.1f}Pa#{tm.baro_count} "
-                              f"gps={tm.gps_lat:.5f},{tm.gps_lon:.5f}"
-                              f"/{tm.gps_sats}sat#{tm.gps_count}")
+                        print(fc.summary())
             # Everything that was not a frame is FC log text. It shares this
             # wire with the binary above; see gcs.h. Held back until a
             # newline so the bridge's own prints cannot land mid-line.
@@ -2218,9 +2278,9 @@ def main(argv=None):
         # Gps_Task outranks the telemetry task, so Gps_Init has the UART up by
         # then however long boot takes. Holding next_gps at now rather than
         # skipping keeps the backlog from bursting out one frame per tick.
-        if gps_ser is not None and last_tm is None:
+        if gps_ser is not None and fc.first_t is None:
             next_gps = due_t
-        if gps_ser is not None and gps_period and due_t >= next_gps and last_tm is not None:
+        if gps_ser is not None and gps_period and due_t >= next_gps and fc.first_t is not None:
             next_gps += gps_period
             if args.dry_run:
                 # Fixed position; the sweep that makes the baro check meaningful
@@ -2282,6 +2342,9 @@ def main(argv=None):
             print(f"[bridge] FC disarmed at sim t={sim_t:.1f}s, during the plan")
             checks.disarmed_at = sim_t
             return checks.report(armed_ever=True) | gates.report()
+        if not fc_armed and flight_plan is not None and sim_t > ARM_TIMEOUT_S:
+            print(f"[bridge] FC not armed after {ARM_TIMEOUT_S:.0f}s sim")
+            return checks.report(armed_ever=False) | gates.report()
         if not fc_armed:
             # Pre-arm hold. The plan clock has not started - arming is a barrier,
             # not a timestamp, because the FC's attitude-settle gate takes an
@@ -2309,9 +2372,10 @@ def main(argv=None):
                 # value - never against the FC's echo of either. The FC's own
                 # estimate rides along as `est` for the est_* gates, which are
                 # the one place the two are compared head to head.
+                att = fc.attitude
                 est_euler = None
-                if last_tm is not None and (last_tm.nav_valid & NAV_VALID_ATTITUDE):
-                    est_euler = (last_tm.euler[0], last_tm.euler[1], last_tm.euler[2])
+                if att is not None and fc.status is not None and (fc.status.nav_valid & NAV_VALID_ATTITUDE):
+                    est_euler = (att.euler[0], att.euler[1], att.euler[2])
                 if fdm is not None:
                     gates.update(plan_t, channels, {
                         "roll_deg": phi * RAD2DEG,
@@ -2328,10 +2392,8 @@ def main(argv=None):
                         "vdot_mps2": vdot * FT2M,
                         "wdot_mps2": wdot * FT2M,
                     }, est=est_euler,
-                       residual=(None if last_tm is None
-                                 else last_tm.nav_accel_residual_deg),
-                       sp=(None if last_tm is None
-                           else tuple(last_tm.att_sp_euler)))
+                       residual=None if att is None else att.accel_residual_deg,
+                       sp=None if att is None else tuple(att.setpoint_euler))
                     if gates.abort:
                         return checks.report(armed_ever=True) | gates.report()
             else:
@@ -2382,7 +2444,7 @@ def main(argv=None):
             try:
                 gui_sock.sendto(
                     make_gui_packet(sim_t, (phi, theta, psi), truth_alt,
-                                    last_tm, last_servo, last_motor,
+                                    fc, last_servo, last_motor,
                                     (fdm["velocities/v-north-fps"] * FT2M,
                                      fdm["velocities/v-east-fps"] * FT2M)
                                     if fdm is not None else None),

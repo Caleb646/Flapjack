@@ -24,20 +24,19 @@ how to tell which layer is lying to you.
 ## Getting observability: hijack the telemetry fields
 
 This is the highest-value technique here and it is not obvious. Temporarily repurpose the three
-`euler` floats (and `imu_count`, a `uint32`) to carry whatever you need to see, in
-`Firmware/tasks/sim/sim_telemetry.c`:
+`Attitude.euler` floats (and `Health.imu_count`, a `uint32`) to carry whatever you need to see, in
+`Firmware/tasks/gcs/telemetry.c`:
 
 ```c
 /* TEMPORARY DIAGNOSTIC - remove. euler[] carries dt stats instead of attitude. */
 extern volatile float    g_DiagMaxDt;
 extern volatile uint32_t g_DiagDtSpikes;
-tlm.eulerDeg[0] = g_DiagMaxDt;
-tlm.eulerDeg[1] = (float)g_DiagDtSpikes;
-tlm.eulerDeg[2] = 0.0f;
+p->euler[0] = g_DiagMaxDt;
+p->euler[1] = (float)g_DiagDtSpikes;
+p->euler[2] = 0.0f;
 ```
 
-Overwrite the fields on the `SimLinkTelemetry_t` the task already builds, just before
-`SimLink_SendTelemetry (&tlm)` - it takes one struct, not positional args.
+Overwrite them at the end of `Telemetry_UpdateAttitude`, just before it returns true.
 
 The bridge prints them as `[FC] euler(deg)= ...`, so no host-side change is needed. Found this
 way, in one session: a `dt` of **4295 s** (`2^32/1e6`, an unsigned underflow), free-heap bytes,
@@ -45,13 +44,13 @@ and every task's stack high-water mark.
 
 Discipline that matters:
 
-- **Back up the file first** (`cp Firmware/tasks/sim/sim_telemetry.c Build/`) and restore it when
+- **Back up the file first** (`cp Firmware/tasks/gcs/telemetry.c Build/`) and restore it when
   done; confirm with `git diff --stat` that the revert is clean.
 - **Keep instrumentation stack-cheap.** A `TaskStatus_t status[16]` local (640 B) overflowed the
   telemetry task's own stack. Use `static` for anything large.
-- `imu_count` can smuggle four packed chars if you need to label rows:
+- `Health.imu_count` can smuggle four packed chars if you need to label rows:
   `tag |= ((uint32_t)(uint8_t)name[k]) << (8U * k);`
-- Telemetry runs at 50 Hz but the bridge only *prints* every 0.5 s. If you are cycling through
+- `Attitude` goes out at 50 Hz but the bridge only *prints* every 0.5 s. If you are cycling through
   a list of values, hold each one for ~1 s or you will sample it once and miss the rest.
 
 ## Isolation ladder — go down it in order
@@ -129,7 +128,7 @@ Useful plant numbers for this airframe: full differential thrust is ~9900 °/s²
 - **`armed=False` *forever* usually means you forgot `--rc-port`.** RC now arrives only as real
   CRSF on USART3; there is no sim-link fallback. With no RC the FC holds its boot defaults, sees
   no arm switch, and sits disarmed indefinitely while everything else looks healthy — telemetry
-  flows, the estimate converges, `imu#` climbs. Telemetry carries `rc_link_up`, printed by the
+  flows, the estimate converges, `imu#` climbs. `Status` carries `rc_link_up`, printed by the
   bridge as `rc=up` / `rc=DOWN`; check that before suspecting the arming interlock.
 - **A lost RC link is reported, not acted on.** After `RX_LINK_TIMEOUT_US` (1 s) the FC logs
   `Rx: RC link lost` and `rc_link_up` goes false, but the channels keep their last values and the
