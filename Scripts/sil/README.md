@@ -1,7 +1,7 @@
 # Parallel Renode SIL on Linux servers
 
 Runs SIL flights on Linux hosts with Docker, one container per flight. Each container has its
-own network namespace, so every flight uses the normal ports (4000-4002, 4010-4012, 3456, and
+own network namespace, so every flight uses the normal ports (4000-4002, 4010-4012, V4's 4003 and 4013, 3456, and
 3345 for the lock-step clock) with no renumbering, and removing the container takes Renode, the
 bridge and anything they started down together. Inside the container everything still goes
 through `board.py renode` and `board.py sim`.

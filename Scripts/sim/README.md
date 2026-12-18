@@ -163,6 +163,7 @@ the "no receiver" and "no fix" paths stay testable. Useful flags:
 | `--baro-port` | `socket://localhost:4012` | socket carrying Pa/°C to the emulated BMP390. **The only baro path** |
 | `--baro-rate` | 50 | barometer push rate (Hz), matching the ODR `bmp390.c` programs; also the FC's baro interrupt rate. 0 disables baro |
 | `--gps-port` | `socket://localhost:4002` | port carrying UBX NAV-PVT to the FC's GPS UART. **The only GPS path** |
+| `--telem-port` | `socket://localhost:4003` on V4 | the FC's second gcs link (USART6). The run checks it carries the same log lines as `--port` and answers a `crash_report` sent over it |
 | `--gps-baud` | 38400 | matches `UBLOX_BAUD_RATE`; ignored for a `socket://` URL. A 100-byte NAV-PVT at 10 Hz is more than 9600 baud carries |
 | `--gps-rate` | 10 | fix rate (Hz), one NAV-PVT per fix: the rate `drivers/gps/gps.c` configures the BN-880 to. Keep the two equal - KnownIssues §1.24 is what a mismatch hid |
 | `--plan` | (none) | YAML flight plan to fly once armed |

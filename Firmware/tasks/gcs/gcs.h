@@ -2,11 +2,13 @@
 #define TASKS_GCS_GCS_H
 
 /*
- * Sole owner of the GCS UART. Every byte in or out of that peripheral
+ * Sole owner of the board's gcs links: GCS_UART everywhere, and GCS_TELEM_UART
+ * where the board has one (V4's J3). Every byte in or out of those UARTs
  * passes through here. This is the only module that calls UartPort_Init or
- * UartPort_Write on it.
+ * UartPort_Write on them. Every byte goes out on every link, and a command is
+ * accepted from any of them.
  *
- * Three streams share the wire:
+ * Three streams share each wire:
  *
  *   logger   -> Gcs_SendText()   TX, raw ASCII
  *   sim link -> Gcs_SendFrame()  TX, ids 3-5 (main.c hands it the function)
@@ -22,13 +24,14 @@
  * NEVER put a non-ASCII byte through SendText. The payoff is that a plain terminal still
  * shows readable logs and the host needs no unwrapping for them.
  *
- * Neither kind of TX waits for the UART. Frames are copied into the port's
- * 512-byte priority ring and text into its 2 KB bulk ring, and the TC
+ * Neither kind of TX waits for a UART. On each link, frames are copied into the
+ * port's 512-byte priority ring and text into its 2 KB bulk ring, and the TC
  * interrupt sends them, emptying the frame ring first. A frame is copied in
  * whole, so text can never split it, and it waits behind at most the 16 text
  * bytes already in the FIFO. So a log flood can never corrupt or meaningfully
  * delay an actuator command. It loses log lines instead, and
- * Gcs_GetDroppedBytes() counts them.
+ * Gcs_GetDroppedBytes() counts them. A link that cannot keep up (a radio
+ * holding CTS) drops its own copy; the others carry on.
  */
 
 #include "core/core.h"
@@ -65,17 +68,17 @@ eSTATUS_t Gcs_Init (void);
 void Gcs_RxUpdate (void);
 void Gcs_TxUpdate (void);
 
-// Queue a framed message and return at once. All-or-nothing: a frame is never
-// partially queued, so FAILURE means it was dropped whole (the frame ring is
-// full) rather than corrupting the stream.
+// Queue a framed message on every link and return at once. All-or-nothing per
+// link: a frame is never partially queued. FAILURE means every link dropped it
+// whole (their frame rings were full) rather than corrupting the stream.
 eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len);
 
 // Queue raw ASCII (log text). Best effort: a write that does not fit is dropped
 // whole and counted. Task context only, matching the logger's existing contract.
 void Gcs_SendText (uint8_t const* pData, uint32_t len);
 
-// Log bytes dropped for want of TX space. Non-zero means the link is saturated;
-// lower CFG_LOG_LEVEL or raise the baud.
+// Bytes dropped for want of TX space, text and frames, summed over the links.
+// Non-zero means a link is saturated; lower CFG_LOG_LEVEL or raise the baud.
 uint32_t Gcs_GetDroppedBytes (void);
 
 #endif // TASKS_GCS_GCS_H

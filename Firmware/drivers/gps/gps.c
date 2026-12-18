@@ -111,7 +111,8 @@ FJ_DEFINE_SHARED (STATIC uint32_t, s_usLastConfig) = 0;
 /* When the last checksum-valid UBX frame was read. */
 FJ_DEFINE_SHARED (STATIC uint32_t, s_usLastUbx) = 0;
 
-STATIC void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size) {
+STATIC void Gps_DataReceivedHandler (void* ctx, uint8_t const* pData, uint32_t size) {
+    (void)ctx;
     /* The UART ISR currently hands over one byte at a time (uart.c), but the
      * signature promises a run of them. Honour it, or a batching ISR would
      * silently drop all but the first byte. */

@@ -151,7 +151,6 @@
 #define UART_3_RX_GPIO_PIN     GPIO_PIN_11
 #define UART_3_AF              GPIO_AF7_USART3
 
-#define GCS_ENABLED   1U
 #define GCS_UART           UART_1
 #define GCS_BAUD_RATE 460800U
 

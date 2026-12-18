@@ -13,6 +13,7 @@
 #define UART_3_ID 2U
 #define UART_4_ID 3U
 #define UART_5_ID 4U
+#define UART_6_ID 5U
 
 typedef uint8_t uart_id_t;
 
@@ -24,15 +25,23 @@ typedef struct {
     uint32_t txPin;
     uint32_t af;
     uint32_t irqId;
+    /* RTS/CTS, on the same AF as TX and RX. Only for a UART whose board header
+     * names UART_n_CTS_* and UART_n_RTS_*; NULL means no flow control. */
+    GPIO_TypeDef* pCts;
+    GPIO_TypeDef* pRts;
+    uint32_t ctsPin;
+    uint32_t rtsPin;
 } UartHardware_t;
 
-typedef void (*UartRxCallback_t) (uint8_t const* pData, uint32_t len);
+// ctx is the port's cfg.rxCtx, so one callback can serve several ports.
+typedef void (*UartRxCallback_t) (void* ctx, uint8_t const* pData, uint32_t len);
 
 typedef struct {
     uart_id_t id;
     UART_HandleTypeDef handle;
     UartHardware_t hardware;
     UartRxCallback_t rxCallback;
+    void* rxCtx;
     /* Each ring has one writer, task code, and one reader: the TC interrupt, or
      * UartPort_FlushPolled with that interrupt off. The reader empties txPriority
      * before it takes anything from txBulk, so a message written to txPriority in
@@ -47,6 +56,7 @@ typedef struct UartPort_s {
         uart_id_t id;
         uint32_t baudRate;
         UartRxCallback_t rxCallback;
+        void* rxCtx;
         uint8_t irqPriority;
         /* Transmit ring storage, owned by the caller. A ring holds one byte
          * less than its size. A port with no bulk ring cannot UartPort_Write,

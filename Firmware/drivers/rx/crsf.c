@@ -145,7 +145,8 @@ eSTATUS_t Crsf_ProcessFrame (uint32_t outChannels[RC_MAX_CHANNELS]) {
     return eSTATUS_SUCCESS;
 }
 
-void Crsf_DataReceivedHandler_ (uint8_t const* pData, uint32_t len) {
+void Crsf_DataReceivedHandler_ (void* ctx, uint8_t const* pData, uint32_t len) {
+    (void)ctx;
 
     static uint8_t frameByteIdx      = 0;
     static uint32_t usFrameStartTime = 0;

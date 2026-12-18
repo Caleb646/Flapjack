@@ -70,6 +70,10 @@ SIL_MAG_PORT = 4011
 SIL_BARO_PORT = 4012
 # Only on a board with a battery monitor (BOARD_SENSORS): the emulated INA226.
 SIL_POWER_PORT = 4013
+# Only on a board with a second gcs link (GCS_TELEM_UART, USART6 on V4). Mirrors
+# TELEM_LINK_BOARDS in Scripts/board.py, which wires it.
+SIL_TELEM_PORT = 4003
+TELEM_LINK_BOARDS = {"flapjack-v4"}
 
 # Spellings that turn a defaulted wire back OFF, so "run without GPS" and "run
 # without RC" stay reachable - they are real test cases (a receiver that never
@@ -105,6 +109,8 @@ def resolve_ports(args):
     has_power_monitor = BOARD_SENSORS[args.board][2]
     if has_power_monitor:
         wires.append(("power_port", SIL_POWER_PORT))
+    if args.board in TELEM_LINK_BOARDS:
+        wires.append(("telem_port", SIL_TELEM_PORT))
     for attr, port in wires:
         value = getattr(args, attr)
         if value is not None and value.strip().lower() in PORT_OFF:
@@ -992,6 +998,76 @@ def _wrap180(deg: float) -> float:
     return (deg + 180.0) % 360.0 - 180.0
 
 
+# The command the bridge runs over the second gcs link, and the line it logs.
+# crash_report changes nothing, and a SIL boot has no crash record, so this is
+# its answer. Sent once the FC has booted.
+TELEM_CMD_T = 3.0
+TELEM_CMD_REPLY = "No crash recorded since power-on"
+
+
+class _TelemLink:
+    """The FC's second gcs link (--telem-port) against its first.
+
+    The gcs sends every byte on every link, so the log lines here must be the
+    sim link's, in the same order. Frames come too and are skipped. One shell
+    command goes in this way, and its reply has to come out on both links,
+    because the FC decodes a command the same whichever link brought it.
+    """
+
+    def __init__(self, ser):
+        self.ser = ser
+        self.parser = FrameParser()
+        self.text = b""
+        self.lines = []
+        self.link_lines = []
+        self.cmd_sent = False
+
+    def poll(self, sim_t):
+        # Drained every tick: the terminal behind it sends on Renode's thread, and
+        # a socket left full would stall the emulation.
+        data = b""
+        while chunk := self.ser.read(4096):
+            data += chunk
+        if data:
+            for _ in self.parser.feed(data):
+                pass
+            self.text += self.parser.take_text()
+            done, _, self.text = self.text.rpartition(b"\n")
+            self.lines += [l for l in done.decode("ascii", "ignore").splitlines() if l]
+        if not self.cmd_sent and sim_t > TELEM_CMD_T:
+            cmd = flapjack_pb2.Command()
+            cmd.crash_report.SetInParent()
+            self.ser.write(frame(MSG_SHELL_CMD, cmd.SerializeToString()))
+            print("[bridge] sent crash_report over the telemetry link")
+            self.cmd_sent = True
+
+    def link_text(self, text):
+        """Log lines the sim link (--port) carried."""
+        self.link_lines += [l for l in text.splitlines() if l]
+
+    def report(self):
+        fails = []
+        n = min(len(self.lines), len(self.link_lines))
+        first_diff = next((i for i in range(n) if self.lines[i] != self.link_lines[i]), None)
+        if not self.lines:
+            fails.append("telem link: no log lines at all")
+        elif first_diff is not None:
+            fails.append(f"telem link: log line {first_diff} differs from the sim link's: "
+                         f"{self.lines[first_diff]!r} vs {self.link_lines[first_diff]!r}")
+        elif abs(len(self.lines) - len(self.link_lines)) > 1:
+            fails.append(f"telem link: {len(self.lines)} log lines against the sim link's "
+                         f"{len(self.link_lines)}")
+        replies = (sum(TELEM_CMD_REPLY in l for l in self.lines),
+                   sum(TELEM_CMD_REPLY in l for l in self.link_lines))
+        if self.cmd_sent and min(replies) == 0:
+            fails.append(f"telem link: crash_report sent over it, answered {replies[0]}x there "
+                         f"and {replies[1]}x on the sim link")
+        print(f"[checks] telem link   {len(self.lines)} log lines ({len(self.link_lines)} on the "
+              f"sim link); crash_report over it answered {replies[0]}x there, "
+              f"{replies[1]}x on the sim link")
+        return fails
+
+
 class _Checks:
     """Physics-level invariants, gathered as the run goes.
 
@@ -1010,6 +1086,7 @@ class _Checks:
         # in Renode's own time, where the host's speed cannot reach it.
         self.lockstep = lockstep
         self.nan = 0
+        self.telem = None  # a _TelemLink, on a board with a second gcs link
         self.motor_min, self.motor_max = 1e9, -1e9
         self.servo_min, self.servo_max = 1e9, -1e9
         self.alt_min, self.alt_max = 1e9, -1e9
@@ -1601,6 +1678,8 @@ class _Checks:
         if self.power_pushes:
             print(f"[checks] battery      {self.power_pushes} pushes, {len(self.power_events)} "
                   f"change(s), {len(self.fc_power_events)} logged by the FC")
+        if self.telem is not None:
+            fails += self.telem.report()
         print(f"[checks] NaN samples  {self.nan}")
         if self.gps_nonfinite or self.imu_nonfinite:
             print(f"[checks] FDM diverged {self.gps_nonfinite} non-finite GPS ticks, "
@@ -1708,6 +1787,11 @@ def main(argv=None):
                          "--rc-port this is the only GPS path: the sim link carries no "
                          "GPS frame, so the SIL exercises the real frame assembler and "
                          "NAV-PVT decode.")
+    ap.add_argument("--telem-port", default=None,
+                    help=f"the FC's second gcs link (USART6, J3). Defaults to "
+                         f"{sil_url(SIL_TELEM_PORT)} on a SIL run of a board that has one "
+                         "(V4). The run then checks that it carries the sim link's log "
+                         "lines and answers a shell command sent over it.")
     ap.add_argument("--gps-baud", type=int, default=38400,
                     help="GPS baud (matches UBLOX_BAUD_RATE); ignored for a socket:// URL")
     ap.add_argument("--gps-stop", type=float, default=None, metavar="SECONDS",
@@ -1793,6 +1877,7 @@ def main(argv=None):
         )
 
     ser = open_port(args.port, args.baud, timeout=0)
+    telem = _TelemLink(open_port(args.telem_port, args.baud, timeout=0)) if args.telem_port else None
     parser = FrameParser()
     dt = 1.0 / args.rate
 
@@ -1846,6 +1931,7 @@ def main(argv=None):
     sim_t = 0.0
     arm_sim_t = None          # sim time at which the FC armed; plan t=0
     checks = _Checks(nominal_rate_hz=args.rate, lockstep=args.lockstep)
+    checks.telem = telem
     if args.led_log and BOARD_SENSORS[args.board][3]:
         if args.lockstep:
             checks.led_log = args.led_log
@@ -1999,6 +2085,10 @@ def main(argv=None):
                 if line:
                     print(line)
                     checks.fc_log(sim_t, line)
+                    if telem is not None:
+                        telem.link_text(line)
+        if telem is not None:
+            telem.poll(sim_t)
 
         # --- shell command over the same link, once the FC is up ---
         if pending_pid and sim_t > args.pid_delay:

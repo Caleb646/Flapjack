@@ -85,6 +85,8 @@ RENODE_BOARDS = {
     "flapjack-v1":   ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390", None)),
     "flapjack-v4":   ("flapjack_v4.resc", ("BMI323", "IST8310", "BMP581", "INA226")),
 }
+# Boards whose header names GCS_TELEM_UART (USART6, J3): a second gcs link.
+TELEM_LINK_BOARDS = {"flapjack-v4"}
 CONFIGS = ["Debug", "Release"]
 
 # Mirrors CFG_LOG_LEVEL_* in Firmware/target/cfgs/cfg.h.
@@ -733,7 +735,10 @@ def cmd_renode(args: argparse.Namespace) -> None:
     # every tick.
     #
     # usart1 must match GCS_UART in the target header; moving it also
-    # needs that UART's `frequency:` pinned in flapjack_h7_cm7.repl.
+    # needs that UART's `frequency:` pinned in flapjack_h7_cm7.repl. On a
+    # board with a second gcs link, usart6 (GCS_TELEM_UART) gets its own
+    # SyncSocketTerminal: it carries every byte usart1 does, so the stock
+    # terminal's writer thread would never rest.
     monitor_cmds = "; ".join([
         f"$bin=@{elf.resolve().as_posix()}",
         f"$board=@{(RENODE_SCRIPT.parent / board_script).resolve().as_posix()}",
@@ -745,7 +750,10 @@ def cmd_renode(args: argparse.Namespace) -> None:
         "connector Connect sysbus.usart3 rclink",
         f'emulation CreateServerSocketTerminal {args.gps_port} "gpslink" false',
         "connector Connect sysbus.usart2 gpslink",
-    ])
+    ] + ([
+        f'emulation CreateSyncSocketTerminal {args.telem_port} "telemlink"',
+        "connector Connect sysbus.usart6 telemlink",
+    ] if args.board in TELEM_LINK_BOARDS else []))
     if args.lockstep:
         # Without AdvanceImmediately Renode still holds virtual time at or below
         # wall-clock inside each RunFor (measured 0.94x), and time spent in WFI is
@@ -769,6 +777,8 @@ def cmd_renode(args: argparse.Namespace) -> None:
     print(f"  sim link : socket://localhost:{args.port}")
     print(f"  rc link  : socket://localhost:{args.rc_port}")
     print(f"  gps link : socket://localhost:{args.gps_port}")
+    if args.board in TELEM_LINK_BOARDS:
+        print(f"  telem    : socket://localhost:{args.telem_port}  (USART6, the second gcs link)")
     print(f"  monitor  : localhost:{args.monitor_port}")
     if args.lockstep:
         print(f"  clock    : localhost:{args.ec_port}  (lock-step: paused until `board.py sim` steps it)")
@@ -896,6 +906,9 @@ def main() -> None:
                           help="TCP port exposing USART3 as the CRSF RC link")
     p_renode.add_argument("--gps-port", type=int, default=4002,
                           help="TCP port exposing USART2 as the UBX GPS link")
+    p_renode.add_argument("--telem-port", type=int, default=4003,
+                          help="TCP port exposing USART6, the second gcs link, on a board "
+                               "that has one (V4)")
     p_renode.add_argument("--monitor-port", type=int, default=3456,
                           help="TCP port for the Renode monitor")
     p_renode.add_argument("--lockstep", action=argparse.BooleanOptionalAction, default=True,

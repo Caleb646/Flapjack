@@ -162,10 +162,27 @@
 #define UART_3_RX_GPIO_PIN     GPIO_PIN_9
 #define UART_3_AF              GPIO_AF7_USART3
 
+// J3 TELEM, the WiFi bridge. CTS is the FC's input, from the bridge's RTS.
+#define UART_6_ENABLED         1U
+#define UART_6_INSTANCE        USART6
+#define UART_6_TX_GPIO_PORT    GPIOG
+#define UART_6_TX_GPIO_PIN     GPIO_PIN_14
+#define UART_6_RX_GPIO_PORT    GPIOG
+#define UART_6_RX_GPIO_PIN     GPIO_PIN_9
+#define UART_6_CTS_GPIO_PORT   GPIOG
+#define UART_6_CTS_GPIO_PIN    GPIO_PIN_15
+#define UART_6_RTS_GPIO_PORT   GPIOG
+#define UART_6_RTS_GPIO_PIN    GPIO_PIN_8
+#define UART_6_AF              GPIO_AF7_USART6
+
 // USART1, reached through J5's virtual COM port pins.
-#define GCS_ENABLED    1U
 #define GCS_UART       UART_1
 #define GCS_BAUD_RATE  460800U
+
+// A second gcs link on J3. 460800 to match the bridge's DroneBridge setting
+// (wifi_telemetry_plan.md); a 15 kB/s radio gains nothing from more.
+#define GCS_TELEM_UART       UART_6
+#define GCS_TELEM_BAUD_RATE  460800U
 
 #define RX_ENABLED             1U
 #define RX_UART                UART_3

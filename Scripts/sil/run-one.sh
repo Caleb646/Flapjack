@@ -17,8 +17,8 @@ for a in "$@"; do
     [ "$a" = --no-lockstep ] && clock=no-lockstep ports='4000|4001|4002|4010|4011|4012' nports=6
 done
 board=${FLAPJACK_BOARD:-flapjack-v1}
-# V4's INA226 opens a fourth sample socket.
-[ "$board" = flapjack-v4 ] && ports="$ports|4013" nports=$((nports + 1))
+# V4's INA226 opens a fourth sample socket, and USART6 (the second gcs link) is on 4003.
+[ "$board" = flapjack-v4 ] && ports="$ports|4003|4013" nports=$((nports + 2))
 
 python3 Scripts/board.py renode -b "$board" --$clock --led-log "$out/leds.csv" ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
     >"$out/renode.log" 2>&1 &

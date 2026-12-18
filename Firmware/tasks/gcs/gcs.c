@@ -13,10 +13,6 @@
 
 #include <string.h>
 
-/* One baud rate for every build, owned by the board. It used to be overridden under
- * SIM_HIL, which meant the same number lived in two places and could drift. */
-#define GCS_BAUD BRD_GET_BAUD_RATE (GCS)
-
 #define GCS_MAGIC0    0xAAU
 #define GCS_MAGIC1    0x55U
 
@@ -24,18 +20,47 @@
 #define GCS_TX_FRAMES 512U
 #define GCS_TX_TEXT   2048U
 
-#if BRD_IS_ENABLED(GCS)
+typedef struct {
+    uart_id_t uartId;
+    uint32_t baudRate;
+} GcsLinkCfg_t;
 
-static UartPort_t s_port;
-static StreamBufferHandle_t s_rxStream;
+/* The board's links. Every byte goes out on each of them, and a command is
+ * accepted from any. One baud rate per link for every build, owned by the
+ * board: it used to be overridden under SIM_HIL, which meant the same number
+ * lived in two places and could drift. */
+static GcsLinkCfg_t const s_linkCfgs[] = {
+    { BRD_GET_UART_ID (GCS), BRD_GET_BAUD_RATE (GCS) },
+#if defined(GCS_TELEM_UART)
+    { BRD_GET_UART_ID (GCS_TELEM), BRD_GET_BAUD_RATE (GCS_TELEM) },
+#endif
+};
+#define GCS_NUM_LINKS (sizeof (s_linkCfgs) / sizeof (s_linkCfgs[0]))
+
+typedef enum { ST_MAGIC0, ST_MAGIC1, ST_ID, ST_LEN, ST_PAYLOAD, ST_CRC } RxState_t;
+
+typedef struct {
+    RxState_t state;
+    uint8_t id;
+    uint8_t len;
+    uint8_t idx;
+    uint8_t payload[GCS_MAX_PAYLOAD];
+} GcsDeframer_t;
+
+typedef struct {
+    UartPort_t port;
+    StreamBufferHandle_t rxStream;
+    GcsDeframer_t rx;
+    volatile uint32_t droppedBytes;
+    /* Frames ride the port's priority ring, so the ISR sends each one whole and
+     * ahead of any text. See Uart_t in uart.h. */
+    uint8_t frameRing[GCS_TX_FRAMES];
+    uint8_t textRing[GCS_TX_TEXT];
+} GcsLink_t;
+
+static GcsLink_t s_links[GCS_NUM_LINKS];
+static TaskHandle_t s_rxTask;
 static TaskHandle_t s_txTask;
-
-/* Frames ride the port's priority ring, so the ISR sends each one whole and
- * ahead of any text. See Uart_t in uart.h. */
-static uint8_t s_frameRing[GCS_TX_FRAMES];
-static uint8_t s_textRing[GCS_TX_TEXT];
-
-static volatile uint32_t s_droppedBytes;
 
 /* CRC-8 (polynomial 0x07, initial value 0) over msg_id, len and payload. It
  * matches the CRC on the PC side. */
@@ -50,9 +75,16 @@ static uint8_t GcsCrc8 (uint8_t const* pData, uint32_t len) {
     return crc;
 }
 
-static void Gcs_RxIsr (uint8_t const* pData, uint32_t len) {
+/* Each link has its own stream, so a byte keeps its link; the RX task is told
+ * to look at all of them. Before that task has started the notify is skipped,
+ * and its first pass reads what came in meanwhile. */
+static void Gcs_RxIsr (void* ctx, uint8_t const* pData, uint32_t len) {
+    GcsLink_t* pLink = (GcsLink_t*)ctx;
     BaseType_t woken = pdFALSE;
-    (void)xStreamBufferSendFromISR (s_rxStream, pData, len, &woken);
+    (void)xStreamBufferSendFromISR (pLink->rxStream, pData, len, &woken);
+    if (s_rxTask != NULL) {
+        vTaskNotifyGiveFromISR (s_rxTask, &woken);
+    }
     portYIELD_FROM_ISR (woken);
 }
 
@@ -81,9 +113,13 @@ static void Gcs_LogSink (uint8_t const* pData, uint32_t len) {
 
 eSTATUS_t Gcs_Init (void) {
 
-    s_rxStream = xStreamBufferCreate (GCS_RX_STREAM, 1U);
+    bool created = true;
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        s_links[i].rxStream = xStreamBufferCreate (GCS_RX_STREAM, 1U);
+        created             = created && (s_links[i].rxStream != NULL);
+    }
 
-    /* Undo the BASEPRI mask that the create above leaves behind. See the
+    /* Undo the BASEPRI mask that the creates above leave behind. See the
      * comment in Spi_InitSystem() for why a critical section taken before the
      * scheduler starts never unmasks on exit. This function only survived
      * without it by running after the last pre-scheduler HAL_Delay. That is not
@@ -93,56 +129,81 @@ eSTATUS_t Gcs_Init (void) {
      * use the tick. */
     portENABLE_INTERRUPTS ();
 
-    if (!s_rxStream) {
+    if (!created) {
         return eSTATUS_FAILURE;
     }
 
-    s_port.cfg.id             = BRD_GET_UART_ID (GCS);
-    s_port.cfg.baudRate       = GCS_BAUD;
-    s_port.cfg.rxCallback     = Gcs_RxIsr;
-    s_port.cfg.irqPriority    = 6U;
-    s_port.cfg.pTxPriorityBuf = s_frameRing;
-    s_port.cfg.txPrioritySize = sizeof (s_frameRing);
-    s_port.cfg.pTxBuf         = s_textRing;
-    s_port.cfg.txSize         = sizeof (s_textRing);
-    if (STATUS_FAIL (UartPort_Init (&s_port))) {
-        return eSTATUS_FAILURE;
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        GcsLink_t* pLink               = &s_links[i];
+        pLink->port.cfg.id             = s_linkCfgs[i].uartId;
+        pLink->port.cfg.baudRate       = s_linkCfgs[i].baudRate;
+        pLink->port.cfg.rxCallback     = Gcs_RxIsr;
+        pLink->port.cfg.rxCtx          = pLink;
+        pLink->port.cfg.irqPriority    = 6U;
+        pLink->port.cfg.pTxPriorityBuf = pLink->frameRing;
+        pLink->port.cfg.txPrioritySize = sizeof (pLink->frameRing);
+        pLink->port.cfg.pTxBuf         = pLink->textRing;
+        pLink->port.cfg.txSize         = sizeof (pLink->textRing);
+        if (STATUS_FAIL (UartPort_Init (&pLink->port))) {
+            return eSTATUS_FAILURE;
+        }
     }
 
     return LoggerAddSink (Gcs_LogSink);
 }
 
 uint32_t Gcs_GetDroppedBytes (void) {
-    return s_droppedBytes;
+    uint32_t total = 0U;
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        total += s_links[i].droppedBytes;
+    }
+    return total;
 }
 
 /* --- TX -------------------------------------------------------------------- */
+
+/*
+ * Offers one write to every link, all or nothing on each, so a link with no
+ * room (a radio holding CTS) drops it without touching the others. Returns
+ * SUCCESS if any link took it.
+ *
+ * Several tasks write the same rings, so each copy is a critical section. A
+ * write is normally one log line or one frame. It can be a whole 4 KB linear
+ * block from the logger, a few us of copying with interrupts masked, which the
+ * 16-byte RX FIFOs absorb (350 us at 460800).
+ */
+static eSTATUS_t Gcs_Send (bool frame, uint8_t const* pData, uint32_t len) {
+
+    bool const running = Gcs_SchedulerRunning ();
+    eSTATUS_t result   = eSTATUS_FAILURE;
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        GcsLink_t* pLink = &s_links[i];
+        if (running) {
+            taskENTER_CRITICAL ();
+        }
+        eSTATUS_t status = frame ? UartPort_WritePriority (&pLink->port, pData, len) :
+                                   UartPort_Write (&pLink->port, pData, len);
+        if (running) {
+            taskEXIT_CRITICAL ();
+        } else {
+            UartPort_FlushPolled (&pLink->port);
+        }
+
+        if (STATUS_OK (status)) {
+            result = eSTATUS_SUCCESS;
+        } else {
+            pLink->droppedBytes += len;
+        }
+    }
+    return result;
+}
 
 void Gcs_SendText (uint8_t const* pData, uint32_t len) {
 
     if (!pData || !len) {
         return;
     }
-
-    if (!Gcs_SchedulerRunning ()) {
-        (void)UartPort_Write (&s_port, pData, len);
-        UartPort_FlushPolled (&s_port);
-        return;
-    }
-
-    /*
-     * Every logging task writes this ring, so the copy is a critical section.
-     * A write is normally one log line. It can be a whole 4 KB linear block from
-     * the logger, a few us of copying with interrupts masked, which the 16-byte
-     * RX FIFOs absorb (350 us at 460800).
-     */
-    taskENTER_CRITICAL ();
-    eSTATUS_t status = UartPort_Write (&s_port, pData, len);
-    taskEXIT_CRITICAL ();
-
-    if (STATUS_FAIL (status)) {
-        s_droppedBytes += len;
-    }
+    (void)Gcs_Send (false, pData, len);
     Gcs_NotifyTx ();
 }
 
@@ -163,24 +224,13 @@ eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
     frame[4 + len]  = GcsCrc8 (&frame[2], (uint32_t)len + 2U); /* over id,len,payload */
     uint32_t total  = (uint32_t)len + 5U;
 
-    if (!Gcs_SchedulerRunning ()) {
-        eSTATUS_t status = UartPort_WritePriority (&s_port, frame, total);
-        UartPort_FlushPolled (&s_port);
-        return status;
-    }
-
-    /* The control task and the sim telemetry task both send frames, so the
-     * copy is a critical section, as for text. The producer never waits on
-     * the UART: the ISR sends the frame after it returns. */
-    taskENTER_CRITICAL ();
-    eSTATUS_t status = UartPort_WritePriority (&s_port, frame, total);
-    taskEXIT_CRITICAL ();
-    return status;
+    /* The producer never waits on a UART: each ISR sends the frame after this returns. */
+    return Gcs_Send (true, frame, total);
 }
 
 /*
  * Woken by every log line, it drains the other core's log ring through the
- * sinks. A no-op single-core. The UART ISR sends everything else.
+ * sinks. A no-op single-core. The UART ISRs send everything else.
  *
  * MUST NOT LOG: the line would wake this task again, and it would log again.
  * vApplicationStackOverflowHook follows the same rule.
@@ -202,112 +252,79 @@ void Gcs_TxUpdate (void) {
  * free of any dependency on drivers/.
  */
 void CriticalErrorFlushHook (void) {
-    UartPort_FlushPolled (&s_port);
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        UartPort_FlushPolled (&s_links[i].port);
+    }
 }
 
 /* --- RX -------------------------------------------------------------------- */
 
-typedef enum { ST_MAGIC0, ST_MAGIC1, ST_ID, ST_LEN, ST_PAYLOAD, ST_CRC } RxState_t;
+/* Advances one link's deframer by a byte. A complete command whose CRC checks
+ * out is run the same whichever link it came in on. */
+static void Gcs_Deframe (GcsDeframer_t* pRx, uint8_t byte) {
 
-/*
- * Deframer state. It is at file scope rather than local because the loop that
- * drives it lives in tasks/gcs/. There is exactly one consumer of the RX
- * stream, so a single instance is correct.
- */
-static RxState_t s_rxState = ST_MAGIC0;
-static uint8_t s_rxId, s_rxLen, s_rxIdx;
-static uint8_t s_rxPayload[GCS_MAX_PAYLOAD];
-
-/*
- * Blocks for one inbound byte and advances the deframer. On a complete frame
- * whose CRC checks out, calls the handler registered for its msg id.
- */
-void Gcs_RxUpdate (void) {
-
-    uint8_t byte;
-    if (xStreamBufferReceive (s_rxStream, &byte, 1U, portMAX_DELAY) != 1U) {
-        return;
+    switch (pRx->state) {
+    case ST_MAGIC0:
+        pRx->state = (byte == GCS_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0;
+        break;
+    case ST_MAGIC1:
+        pRx->state = (byte == GCS_MAGIC1) ? ST_ID :
+                                            ((byte == GCS_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0);
+        break;
+    case ST_ID:
+        pRx->id    = byte;
+        pRx->state = ST_LEN;
+        break;
+    case ST_LEN:
+        pRx->len = byte;
+        pRx->idx = 0;
+        if (pRx->len > GCS_MAX_PAYLOAD) {
+            pRx->state = ST_MAGIC0; /* bogus length, resync */
+        } else {
+            pRx->state = (pRx->len == 0) ? ST_CRC : ST_PAYLOAD;
+        }
+        break;
+    case ST_PAYLOAD:
+        pRx->payload[pRx->idx++] = byte;
+        if (pRx->idx >= pRx->len) {
+            pRx->state = ST_CRC;
+        }
+        break;
+    case ST_CRC: {
+        /* CRC is over the concatenation (id, len, payload). */
+        uint8_t buf[2 + GCS_MAX_PAYLOAD];
+        buf[0] = pRx->id;
+        buf[1] = pRx->len;
+        memcpy (&buf[2], pRx->payload, pRx->len);
+        if (GcsCrc8 (buf, (uint32_t)pRx->len + 2U) == byte && pRx->id == GCS_MSG_COMMAND) {
+            Command_OnFrame (pRx->payload, pRx->len);
+        }
+        pRx->state = ST_MAGIC0;
+        break;
     }
-
-    {
-        RxState_t state = s_rxState;
-        uint8_t id = s_rxId, len = s_rxLen, idx = s_rxIdx;
-        uint8_t* payload = s_rxPayload;
-
-        switch (state) {
-        case ST_MAGIC0:
-            state = (byte == GCS_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0;
-            break;
-        case ST_MAGIC1:
-            state = (byte == GCS_MAGIC1) ? ST_ID :
-                                           ((byte == GCS_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0);
-            break;
-        case ST_ID:
-            id    = byte;
-            state = ST_LEN;
-            break;
-        case ST_LEN:
-            len = byte;
-            idx = 0;
-            if (len > GCS_MAX_PAYLOAD) {
-                state = ST_MAGIC0; /* bogus length, resync */
-            } else {
-                state = (len == 0) ? ST_CRC : ST_PAYLOAD;
-            }
-            break;
-        case ST_PAYLOAD:
-            payload[idx++] = byte;
-            if (idx >= len) {
-                state = ST_CRC;
-            }
-            break;
-        case ST_CRC: {
-            /* CRC is over the concatenation (id, len, payload). */
-            uint8_t buf[2 + GCS_MAX_PAYLOAD];
-            buf[0] = id;
-            buf[1] = len;
-            memcpy (&buf[2], payload, len);
-            if (GcsCrc8 (buf, (uint32_t)len + 2U) == byte) {
-                if (id == GCS_MSG_COMMAND) {
-                    Command_OnFrame (payload, len);
-                }
-            }
-            state = ST_MAGIC0;
-            break;
-        }
-        default: state = ST_MAGIC0; break;
-        }
-
-        s_rxState = state;
-        s_rxId    = id;
-        s_rxLen   = len;
-        s_rxIdx   = idx;
+    default: pRx->state = ST_MAGIC0; break;
     }
 }
 
-#else /* !BRD_IS_ENABLED(GCS) */
-
-eSTATUS_t Gcs_Init (void) {
-    return eSTATUS_SUCCESS;
-}
-eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
-    FJ_UNUSED (msgId);
-    FJ_UNUSED (pPayload);
-    FJ_UNUSED (len);
-    return eSTATUS_SUCCESS;
-}
-void Gcs_SendText (uint8_t const* pData, uint32_t len) {
-    FJ_UNUSED (pData);
-    FJ_UNUSED (len);
-}
-uint32_t Gcs_GetDroppedBytes (void) {
-    return 0U;
-}
+/*
+ * Blocks until some link has received, then runs every link's bytes through
+ * its own deframer. A notify that lands while this drains makes the next wait
+ * return at once, so no byte is left waiting for the one after it.
+ */
 void Gcs_RxUpdate (void) {
-    vTaskDelay (portMAX_DELAY);
-}
-void Gcs_TxUpdate (void) {
-    vTaskDelay (portMAX_DELAY);
-}
 
-#endif /* BRD_IS_ENABLED(GCS) */
+    if (s_rxTask == NULL) {
+        s_rxTask = xTaskGetCurrentTaskHandle ();
+    }
+    (void)ulTaskNotifyTake (pdTRUE, portMAX_DELAY);
+
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        uint8_t bytes[32];
+        size_t n;
+        while ((n = xStreamBufferReceive (s_links[i].rxStream, bytes, sizeof (bytes), 0U)) > 0U) {
+            for (size_t k = 0; k < n; ++k) {
+                Gcs_Deframe (&s_links[i].rx, bytes[k]);
+            }
+        }
+    }
+}

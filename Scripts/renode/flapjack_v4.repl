@@ -23,6 +23,14 @@ rcc:
 
 spi2: SPI.STM32H7_SPI @ sysbus 0x40003800
 
+// --- USART6 -----------------------------------------------------------------
+// J3 TELEM, the second gcs link (GCS_TELEM_UART). Pinned like usart1-3 in
+// flapjack_h7_common.repl. The model has no RTS/CTS, so the SIL never sees CTS
+// held.
+
+usart6:
+    frequency: 400000000
+
 // --- Baro -------------------------------------------------------------------
 // BMP581 alone on SPI5, chip select PF6, INT PF10 (BMP581_* in the board
 // header) - the BMP390's pins on V1. It still sits behind a one-line

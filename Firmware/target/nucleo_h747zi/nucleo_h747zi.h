@@ -28,7 +28,6 @@
 #define TIMER_13_INSTANCE      TIM13
 #define TIMER_13_AF            GPIO_AF9_TIM13
 
-#define GCS_ENABLED   1U
 #define GCS_UART      UART_1
 #define GCS_BAUD_RATE 460800U
 

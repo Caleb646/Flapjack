@@ -15,19 +15,28 @@
  * so this many bytes always fit then. */
 #define UART_FIFO_DEPTH 16U
 
+#define UART_HARDWARE(TYPE, UART_NUM)           \
+    .pInstance = UART_##UART_NUM##_INSTANCE,     \
+    .pRx       = UART_##UART_NUM##_RX_GPIO_PORT, \
+    .pTx       = UART_##UART_NUM##_TX_GPIO_PORT, \
+    .rxPin     = UART_##UART_NUM##_RX_GPIO_PIN,  \
+    .txPin     = UART_##UART_NUM##_TX_GPIO_PIN,  \
+    .af        = UART_##UART_NUM##_AF,           \
+    .irqId     = TYPE##UART_NUM##_IRQn
+
 #define UART_CREATE(TYPE, UART_NUM) \
-    {                                                    \
-        .id       = UART_##UART_NUM##_ID,                \
-        .hardware = {                                    \
-            .pInstance = UART_##UART_NUM##_INSTANCE,     \
-            .pRx       = UART_##UART_NUM##_RX_GPIO_PORT, \
-            .pTx       = UART_##UART_NUM##_TX_GPIO_PORT, \
-            .rxPin     = UART_##UART_NUM##_RX_GPIO_PIN,  \
-            .txPin     = UART_##UART_NUM##_TX_GPIO_PIN,  \
-            .af        = UART_##UART_NUM##_AF,           \
-            .irqId     = TYPE##UART_NUM##_IRQn,       \
-        },                                               \
-                                                  \
+    { .id = UART_##UART_NUM##_ID, .hardware = { UART_HARDWARE (TYPE, UART_NUM) } }
+
+#define UART_CREATE_FLOW_CONTROL(TYPE, UART_NUM)        \
+    {                                                   \
+        .id       = UART_##UART_NUM##_ID,               \
+        .hardware = {                                   \
+            UART_HARDWARE (TYPE, UART_NUM),             \
+            .pCts   = UART_##UART_NUM##_CTS_GPIO_PORT,  \
+            .pRts   = UART_##UART_NUM##_RTS_GPIO_PORT,  \
+            .ctsPin = UART_##UART_NUM##_CTS_GPIO_PIN,   \
+            .rtsPin = UART_##UART_NUM##_RTS_GPIO_PIN,   \
+        },                                              \
     }
 
 FJ_DEFINE_SHARED (Uart_t, g_Uarts[]) = {
@@ -45,6 +54,11 @@ FJ_DEFINE_SHARED (Uart_t, g_Uarts[]) = {
 #endif
 #if BRD_IS_ENABLED(UART_5)
     UART_CREATE (UART, 5),
+#endif
+#if BRD_IS_ENABLED(UART_6) && defined(UART_6_CTS_GPIO_PORT)
+    UART_CREATE_FLOW_CONTROL (USART, 6),
+#elif BRD_IS_ENABLED(UART_6)
+    UART_CREATE (USART, 6),
 #endif
 };
 FJ_DEFINE_SHARED (uint32_t, g_NumUarts) = sizeof (g_Uarts) / sizeof (g_Uarts[0]);
@@ -124,7 +138,7 @@ void Uart_IrqHandler (uart_id_t id) {
         /* A while, not an if, because the RX FIFO can hold several bytes. */
         while (__HAL_UART_GET_FLAG (&pUart->handle, UART_FLAG_RXNE) != RESET && pUart->rxCallback) {
             uint8_t data = (uint8_t)(pInstance->RDR);
-            pUart->rxCallback (&data, 1U);
+            pUart->rxCallback (pUart->rxCtx, &data, 1U);
         }
         /*
          * HAL treats an overrun as a blocking error: HAL_UART_IRQHandler clears
@@ -161,6 +175,9 @@ UART_DEF_ISR (UART, 4)
 #if BRD_IS_ENABLED(UART_5)
 UART_DEF_ISR (UART, 5)
 #endif
+#if BRD_IS_ENABLED(UART_6)
+UART_DEF_ISR (USART, 6)
+#endif
 
 eSTATUS_t Uart_InitSystem (void) {
 
@@ -170,6 +187,7 @@ eSTATUS_t Uart_InitSystem (void) {
     __HAL_RCC_USART3_CLK_ENABLE ();
     __HAL_RCC_UART4_CLK_ENABLE ();
     __HAL_RCC_UART5_CLK_ENABLE ();
+    __HAL_RCC_USART6_CLK_ENABLE ();
 
 
     // HAL_NVIC_SetPriority (USART1_IRQn, 5, 0);
@@ -201,13 +219,23 @@ eSTATUS_t Uart_InitSystem (void) {
         gpioInit.Pin = pHardware->txPin;
         HAL_GPIO_Init (pHardware->pTx, &gpioInit);
 
+        bool const flowControl = (pHardware->pCts != NULL);
+        if (flowControl) {
+            GPIO_ENABLE_CLOCK (pHardware->pCts);
+            GPIO_ENABLE_CLOCK (pHardware->pRts);
+            gpioInit.Pin = pHardware->ctsPin;
+            HAL_GPIO_Init (pHardware->pCts, &gpioInit);
+            gpioInit.Pin = pHardware->rtsPin;
+            HAL_GPIO_Init (pHardware->pRts, &gpioInit);
+        }
+
         pHandle->Instance                    = pHardware->pInstance;
         pHandle->Init.BaudRate               = 115200U;
         pHandle->Init.WordLength             = UART_WORDLENGTH_8B;
         pHandle->Init.StopBits               = UART_STOPBITS_1;
         pHandle->Init.Parity                 = UART_PARITY_NONE;
         pHandle->Init.Mode                   = UART_MODE_TX_RX;
-        pHandle->Init.HwFlowCtl              = UART_HWCONTROL_NONE;
+        pHandle->Init.HwFlowCtl              = flowControl ? UART_HWCONTROL_RTS_CTS : UART_HWCONTROL_NONE;
         pHandle->Init.OverSampling           = UART_OVERSAMPLING_16;
         pHandle->Init.OneBitSampling         = UART_ONE_BIT_SAMPLE_DISABLE;
         pHandle->Init.ClockPrescaler         = UART_PRESCALER_DIV1;
@@ -279,6 +307,7 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort) {
     HAL_NVIC_SetPriority (pUart->hardware.irqId, pOutPort->cfg.irqPriority, 0);
     HAL_NVIC_EnableIRQ (pUart->hardware.irqId);
     if (pOutPort->cfg.rxCallback) {
+        pUart->rxCtx      = pOutPort->cfg.rxCtx;
         pUart->rxCallback = pOutPort->cfg.rxCallback;
         __HAL_UART_ENABLE_IT (&pUart->handle, UART_IT_RXNE);
     }

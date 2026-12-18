@@ -121,7 +121,7 @@ static uint32_t BuildFrame (uint8_t type, uint8_t const* pPayload, uint8_t paylo
 /* Feed a frame to the deframer one byte at a time, exactly as the UART ISR does. */
 static void FeedBytes (uint8_t const* pBytes, uint32_t len) {
     for (uint32_t i = 0; i < len; ++i) {
-        Crsf_DataReceivedHandler_ (&pBytes[i], 1U);
+        Crsf_DataReceivedHandler_ (NULL, &pBytes[i], 1U);
     }
 }
 

@@ -62,7 +62,7 @@ eSTATUS_t UartPort_Write (UartPort_t* pPort, uint8_t const* pData, uint32_t size
     return eSTATUS_SUCCESS;
 }
 
-void Gps_DataReceivedHandler (uint8_t const* pData, uint32_t size);
+void Gps_DataReceivedHandler (void* ctx, uint8_t const* pData, uint32_t size);
 eSTATUS_t Gps_Read (void* ctx, bool forcePolling, GpsData_t* pOutData);
 bool Gps_IsDataReady (void* ctx);
 
@@ -131,11 +131,11 @@ void tearDown (void) {
 }
 
 static void Feed (uint8_t const* pData, uint32_t len) {
-    Gps_DataReceivedHandler (pData, len);
+    Gps_DataReceivedHandler (NULL, pData, len);
 }
 
 static void FeedText (char const* pText) {
-    Gps_DataReceivedHandler ((uint8_t const*)pText, (uint32_t)strlen (pText));
+    Gps_DataReceivedHandler (NULL, (uint8_t const*)pText, (uint32_t)strlen (pText));
 }
 
 static void AssertClose (double expected, double actual, double eps, char const* pWhat) {

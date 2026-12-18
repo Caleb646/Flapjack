@@ -101,7 +101,7 @@ eSTATUS_t Crsf_Init (UartPort_t* pPort);
  * would also need hardware barriers in place of the compiler-only fence.
  */
 eSTATUS_t Crsf_ProcessFrame (uint32_t outChannels[RC_MAX_CHANNELS]);
-void Crsf_DataReceivedHandler_ (uint8_t const* pData, uint32_t len);
+void Crsf_DataReceivedHandler_ (void* ctx, uint8_t const* pData, uint32_t len);
 // Converts a channel value in 11-bit CRSF ticks to a pulse width in us, clamped
 // to RC_CHANNEL_MIN/MAX. Exposed for unit testing.
 uint32_t Crsf_MapChannel (uint32_t crsfChannelVal);

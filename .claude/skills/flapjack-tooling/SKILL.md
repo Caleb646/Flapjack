@@ -134,7 +134,7 @@ python Scripts/board.py renode -b flapjack-v1                      # background
 python Scripts/board.py sim --plan Scripts/sim/plans/hover.yaml    # foreground
 ```
 
-Before a local run, check that 3345/3456/4000-4002/4010-4012 are free and that no `renode` or
+Before a local run, check that 3345/3456/4000-4003/4010-4013 are free and that no `renode` or
 `board.py` process survives. Afterwards, kill Renode by PID (PowerShell `Get-Process renode |
 Stop-Process -Force`). Any other non-zero exit from `remote.sh` is a real result (1 = a flight
 failed, the build failed, or the call ended early), so report it and do not fall back.
