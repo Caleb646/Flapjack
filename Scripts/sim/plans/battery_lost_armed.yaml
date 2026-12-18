@@ -1,0 +1,30 @@
+# V4: the battery reads gone mid-hover, then comes back.
+# (Boards with a battery monitor only; elsewhere the power channels are ignored.)
+#
+# A battery lost while armed must change nothing until disarm: that is a sagging
+# or failing pack in flight, and cutting the outputs is worse than the back-feed
+# the interlock exists for (Firmware/CLAUDE.md, the USB-only interlock). So the
+# FC logs "Battery gone" and keeps flying: the hold is gated on altitude and
+# attitude while the pushed bus reads 0 V, and a disarm fails the run.
+name: battery_lost_armed
+phases:
+  - name: climb
+    set:    {throttle: 2000}
+    settle: 8.0
+    hold:   1.0
+  - name: hover
+    set:    {throttle: 1500}
+    settle: 3.0
+    hold:   3.0
+  - name: battery_lost
+    set:    {battery_v: 0.0}
+    settle: 1.0
+    hold:   6.0
+    gates:
+      alt_drift_m: {tol: 0.3}
+      roll_deg:    {target: 0.0, tol: 2.0}
+      pitch_deg:   {target: 0.0, tol: 2.0}
+  - name: battery_back
+    set:    {battery_v: 12.6}
+    settle: 1.0
+    hold:   3.0

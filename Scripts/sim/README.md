@@ -304,6 +304,19 @@ the worst error each gate actually reaches, set the limit near 3× that, and
 record the spread in a comment — the treatment `ATTITUDE_SETTLE_PKPK_DEG` in
 `bridge.py` already documents. A flaky gate is worse than no gate.
 
+**Battery and +5V_EXT (V4).** On a board with a battery monitor (`--board flapjack-v4`) the
+bridge pushes the power board's state into the emulated INA226, which also drives `EXT_FAULT`.
+Plans can set `battery_v` and `ext5v_fault` beside the sticks. Because the FC will not arm
+without a battery, a `pre_arm:` list sets them on sim time before arming (`plan.py` has the
+format). Every such run is also checked against the FC's own log:
+- each pushed change must be logged ("Battery connected", "Battery gone", "+5V_EXT
+  overloaded" / "recovered") within its deadline, and nothing unpushed may be logged;
+- arming before the FC could have seen a battery fails the run;
+- a disarm during the plan fails the run.
+
+`usb_then_battery`, `battery_lost_armed` and `ext5v_fault` exercise these; fly them with
+`remote.sh run -b flapjack-v4 ...`. Elsewhere the power channels are ignored.
+
 ## Wire protocol
 
 `[0xAA][0x55][msg_id][len][payload][crc8]` — `crc8` poly 0x07, init 0x00, over

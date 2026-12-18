@@ -56,6 +56,24 @@ does not start until the FC reports armed. Everything before that is the
 pre-arm hold: throttle low, arm switch up, which is the gesture the FC's
 interlock is waiting for.
 
+POWER CHANNELS
+--------------
+`battery_v` (volts) and `ext5v_fault` (0 or 1) go in `set`/`ramp` beside the
+sticks, but they are not RC: the bridge pushes them into the emulated INA226 on a
+board with a battery monitor (V4), which is how a plan unplugs the battery or
+overloads +5V_EXT mid-flight. Until a plan sets them they hold the bridge's
+defaults (`--battery-v`, no fault).
+
+Arming needs a battery on V4, so a plan that starts without one cannot wait for
+the arming barrier. `pre_arm:` is a list of power-only segments on simulation
+time since the bridge started, replayed until the FC arms:
+
+    pre_arm:
+      - {t: 0.0,  set: {battery_v: 0.0}}     # USB only
+      - {t: 10.0, set: {battery_v: 12.6}}    # plug in the battery
+
+The plan proper then carries on from the state pre_arm left.
+
 **t is simulation time, not wall clock.** The bridge steps JSBSim exactly once
 per tick with dt = 1/rate, so tick_count * dt is an exact, drift-free clock.
 Pacing off time.perf_counter() would make the plan land differently under host
@@ -78,6 +96,9 @@ for _i in range(3, 13):
     CHANNELS[f"aux{_i}"] = _i + 3
 
 RC_MIN, RC_MID, RC_MAX = 1000, 1500, 2000
+
+# Not RC channels: pushed into the emulated INA226 (see POWER CHANNELS above).
+POWER_CHANNELS = ("battery_v", "ext5v_fault")
 
 # Sticks centred, throttle down, arm switch low - what the plan starts from.
 NEUTRAL = [RC_MID] * 16
@@ -234,20 +255,36 @@ def _resolve(name):
 
 
 class Segment:
-    __slots__ = ("t", "dur", "set", "ramp")
+    __slots__ = ("t", "dur", "set", "ramp", "power_set", "power_ramp")
 
     def __init__(self, t, dur, set_=None, ramp=None):
         self.t = float(t)
         self.dur = float(dur)
-        self.set = {_resolve(k): int(v) for k, v in (set_ or {}).items()}
-        self.ramp = {_resolve(k): int(v) for k, v in (ramp or {}).items()}
+        set_, ramp = set_ or {}, ramp or {}
+        self.set = {_resolve(k): int(v) for k, v in set_.items() if k not in POWER_CHANNELS}
+        self.ramp = {_resolve(k): int(v) for k, v in ramp.items() if k not in POWER_CHANNELS}
+        self.power_set = {k: float(v) for k, v in set_.items() if k in POWER_CHANNELS}
+        self.power_ramp = {k: float(v) for k, v in ramp.items() if k in POWER_CHANNELS}
+
+
+def _replay_power(segments, t, state):
+    """Apply the power half of `segments` up to time `t` onto `state`."""
+    for seg in segments:
+        if t < seg.t:
+            break
+        state.update(seg.power_set)
+        frac = 1.0 if seg.dur <= 0 else min(1.0, (t - seg.t) / seg.dur)
+        for name, target in seg.power_ramp.items():
+            state[name] = state[name] + (target - state[name]) * frac
+    return state
 
 
 class Plan:
     """Timed RC stick sequence, evaluated at a point in plan time."""
 
-    def __init__(self, segments, name="plan", phases=()):
+    def __init__(self, segments, name="plan", phases=(), pre_arm=()):
         self.name = name
+        self.pre_arm = sorted(pre_arm, key=lambda s: s.t)
         self.segments = sorted(segments, key=lambda s: s.t)
         for a, b in zip(self.segments, self.segments[1:]):
             if a.t + a.dur > b.t + 1e-9:
@@ -295,6 +332,15 @@ class Plan:
 
         return [max(RC_MIN, min(RC_MAX, v)) for v in ch]
 
+    def power_at(self, defaults, pre_arm_t, plan_t=None) -> dict:
+        """The power channels: `defaults` with pre_arm replayed up to sim time
+        `pre_arm_t`, then the plan up to plan time `plan_t` (None while the FC
+        has not armed). Replayed from scratch, like channels_at."""
+        state = _replay_power(self.pre_arm, pre_arm_t, dict(defaults))
+        if plan_t is not None:
+            _replay_power(self.segments, plan_t, state)
+        return state
+
 
 def load(path) -> Plan:
     """Read a plan from YAML (or JSON, which is a subset of it)."""
@@ -313,12 +359,20 @@ def load(path) -> Plan:
         raise ValueError(f"{path}: use 'plan:' or 'phases:', not both")
 
     name = doc.get("name", path.stem)
+    pre_arm = []
+    for entry in doc.get("pre_arm") or []:
+        seg = Segment(entry.get("t", 0.0), entry.get("dur", 0.0), entry.get("set"), entry.get("ramp"))
+        if seg.set or seg.ramp:
+            raise ValueError(f"{path}: pre_arm sets power channels only "
+                             f"({', '.join(POWER_CHANNELS)}); the bridge owns the sticks until arming")
+        pre_arm.append(seg)
+
     if "plan" in doc:
         segments = [
             Segment(entry.get("t", 0.0), entry.get("dur", 0.0), entry.get("set"), entry.get("ramp"))
             for entry in doc["plan"]
         ]
-        return Plan(segments, name=name)
+        return Plan(segments, name=name, pre_arm=pre_arm)
 
     segments, phases, t = [], [], 0.0
     for i, entry in enumerate(doc["phases"]):
@@ -338,4 +392,4 @@ def load(path) -> Plan:
         segments.append(Segment(t + settle, hold))
         t += settle + hold
 
-    return Plan(segments, name=name, phases=phases)
+    return Plan(segments, name=name, phases=phases, pre_arm=pre_arm)

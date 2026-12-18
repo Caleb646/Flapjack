@@ -405,6 +405,31 @@ CONTROL_RATE_FLOOR = 0.85
 # below what any real decode fault would cost.
 BARO_PA_EPS = 0.5
 
+# --- battery monitor checks (boards with an INA226) ---------------------------
+# The FC's "battery connected" threshold, POWER_BATTERY_MIN_V in
+# Firmware/devices/power.c. Duplicated on purpose, like the alignments: a check
+# that read the firmware's own number would agree with any value it held.
+BATTERY_PRESENT_V = 5.5
+# The FC counts a battery present after 3 good reads 50 ms apart, which span two
+# intervals, so an arm edge sooner than this after the battery appeared means the
+# gate was skipped.
+BATTERY_SEEN_S = 0.1
+# How long after a pushed change the FC's log line must arrive: its debounce
+# (3 reads to appear, 10 to go, one poll for a fault) plus log latency.
+POWER_LOG_DEADLINE_S = {
+    "battery connected": 1.0,
+    "battery gone": 1.5,
+    "ext5v overloaded": 0.5,
+    "ext5v recovered": 0.5,
+}
+# The FC's log text for each, from Firmware/tasks/power/power_task.c.
+POWER_LOG_TEXT = {
+    "Battery connected": "battery connected",
+    "Battery gone": "battery gone",
+    "+5V_EXT overloaded": "ext5v overloaded",
+    "+5V_EXT recovered": "ext5v recovered",
+}
+
 # Reference Earth field in NED, ~60 deg inclination, 0 declination, in GAUSS.
 # A magnitude rather than a unit vector because the field now goes into an
 # emulated MMC5983 with a real +/-8 G full scale: a unit vector would assert
@@ -973,6 +998,16 @@ class _Checks:
         self.servo_min, self.servo_max = 1e9, -1e9
         self.alt_min, self.alt_max = 1e9, -1e9
         self.motor_pinned = 0
+        # Battery monitor: pushed changes and the FC's log of them, as (sim_t, kind).
+        self.power_pushes = 0
+        self.battery_pushed = False
+        self.battery_up_t = None
+        self.fault_pushed = False
+        self.power_events = []
+        self.fc_power_events = []
+        self.armed_prev = False
+        self.armed_without_battery = []
+        self.disarmed_at = None
         # Mean |change| per actuator frame while airborne: how hard the loop
         # works the actuators, which is what gyro noise costs. Report-only.
         self.motor_prev = self.servo_prev = None
@@ -1100,6 +1135,42 @@ class _Checks:
             total += sum(abs(a - b) for a, b in zip(values, prev)) / len(values)
             n += 1
         return (values if airborne else None), total, n
+
+    def power_tx(self, sim_t, bus_v, fault):
+        self.power_pushes += 1
+        present = bus_v > BATTERY_PRESENT_V
+        if present != self.battery_pushed:
+            self.power_events.append((sim_t, "battery connected" if present else "battery gone"))
+            self.battery_pushed = present
+            self.battery_up_t = sim_t if present else None
+        if fault != self.fault_pushed:
+            self.power_events.append((sim_t, "ext5v overloaded" if fault else "ext5v recovered"))
+            self.fault_pushed = fault
+
+    def fc_log(self, sim_t, text):
+        for line in text.splitlines():
+            for needle, kind in POWER_LOG_TEXT.items():
+                if needle in line:
+                    self.fc_power_events.append((sim_t, kind))
+
+    def _power_fails(self):
+        """Each pushed change must be logged by the FC in time, and the FC must
+        log nothing that was not pushed."""
+        fails = []
+        unmatched = list(self.fc_power_events)
+        for t, kind in self.power_events:
+            hit = next((e for e in unmatched if e[1] == kind and t <= e[0] <= t + POWER_LOG_DEADLINE_S[kind]), None)
+            if hit is None:
+                fails.append(f"battery monitor: pushed '{kind}' at t={t:.2f}s, FC did not log it "
+                             f"within {POWER_LOG_DEADLINE_S[kind]:.1f} s")
+            else:
+                unmatched.remove(hit)
+        for t, kind in unmatched:
+            fails.append(f"battery monitor: FC logged '{kind}' at t={t:.2f}s, which was never pushed")
+        for t in self.armed_without_battery:
+            fails.append(f"FC armed at t={t:.2f}s without a battery it could have seen "
+                         f"(Mission_ArmBlocker 'no battery')")
+        return fails
 
     def baro_tx(self, pressure_pa):
         """Record a pushed pressure as float32, the way the push carries it."""
@@ -1243,6 +1314,10 @@ class _Checks:
                                telemetry.nav_vel_ned[1] - ve_true))
 
     def state(self, alt, euler, armed=False, sim_t=0.0):
+        if armed and not self.armed_prev and self.power_pushes:
+            if self.battery_up_t is None or sim_t - self.battery_up_t < BATTERY_SEEN_S:
+                self.armed_without_battery.append(sim_t)
+        self.armed_prev = armed
         self.samples += 1
         self.alt_agl_ft = alt
         # Control only writes outputs while armed (Control_Task), so the rate
@@ -1317,6 +1392,10 @@ class _Checks:
             if self.gps_stopped and self.gps_lost_reports == 0:
                 fails.append("gps: NAV-PVT was cut but the FC never reported the fix lost "
                              "(check GPS_FIX_TIMEOUT_US / Gps_HasFix)")
+
+        if self.disarmed_at is not None:
+            fails.append(f"FC disarmed at t={self.disarmed_at:.2f}s, during the plan")
+        fails += self._power_fails()
 
         # Attitude gates - see ATTITUDE_MAX_DEG / ATTITUDE_SETTLE_PKPK_DEG.
         if self.att_peak[0] > ATTITUDE_MAX_DEG or self.att_peak[1] > ATTITUDE_MAX_DEG:
@@ -1419,6 +1498,9 @@ class _Checks:
             print(f"[checks] attitude     peak roll {self.att_peak[0]:.1f} / pitch "
                   f"{self.att_peak[1]:.1f} deg; last {ATTITUDE_SETTLE_S:.0f}s pk-pk "
                   f"{pkpk[0]:.2f} / {pkpk[1]:.2f} deg")
+        if self.power_pushes:
+            print(f"[checks] battery      {self.power_pushes} pushes, {len(self.power_events)} "
+                  f"change(s), {len(self.fc_power_events)} logged by the FC")
         print(f"[checks] NaN samples  {self.nan}")
         if self.gps_nonfinite or self.imu_nonfinite:
             print(f"[checks] FDM diverged {self.gps_nonfinite} non-finite GPS ticks, "
@@ -1804,6 +1886,7 @@ def main(argv=None):
                 line = done.decode("ascii", "ignore").strip("\r\n")
                 if line:
                     print(line)
+                    checks.fc_log(sim_t, line)
 
         # --- shell command over the same link, once the FC is up ---
         if pending_pid and sim_t > args.pid_delay:
@@ -1896,8 +1979,15 @@ def main(argv=None):
         # --- battery monitor, at its own rate ---
         if power_ser is not None and power_period and due_t >= next_power:
             next_power += power_period
-            power_ser.write(make_power_push(args.battery_v, 0.0, False))
+            power = {"battery_v": args.battery_v, "ext5v_fault": 0.0}
+            if flight_plan is not None:
+                armed_at = sim_t if arm_sim_t is None else arm_sim_t
+                plan_t = None if arm_sim_t is None else sim_t - arm_sim_t
+                power = flight_plan.power_at(power, armed_at, plan_t)
+            fault = power["ext5v_fault"] != 0.0
+            power_ser.write(make_power_push(power["battery_v"], 0.0, fault))
             acks_due[power_ser] += 1
+            checks.power_tx(sim_t, power["battery_v"], fault)
 
         # --- barometer, at its own rate ---
         # Under --dry-run the pressure is swept rather than held: a constant
@@ -1984,6 +2074,12 @@ def main(argv=None):
         # ARM_THROTTLE_MAX (1100us), and it holds a raised switch as a standing
         # request until its own gate opens (tasks/mission/mission.c). So the
         # bridge just behaves like a pilot - throttle down, switch up, wait.
+        if not fc_armed and arm_sim_t is not None:
+            # No plan disarms, and the pre-arm branch below would only re-arm or
+            # wait forever, so a disarm ends the run as a failure.
+            print(f"[bridge] FC disarmed at sim t={sim_t:.1f}s, during the plan")
+            checks.disarmed_at = sim_t
+            return checks.report(armed_ever=True) | gates.report()
         if not fc_armed:
             # Pre-arm hold. The plan clock has not started - arming is a barrier,
             # not a timestamp, because the FC's attitude-settle gate takes an

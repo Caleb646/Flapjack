@@ -1,0 +1,15 @@
+# V4: a 30 ms overload on +5V_EXT (GPS, receiver, telemetry) mid-hover.
+# (Boards with a battery monitor only; elsewhere the power channels are ignored.)
+#
+# Shorter than Power_Task's 50 ms poll, so only the EXTI latch on EXT_FAULT
+# (PH15) can catch it. The run fails unless the FC logs "+5V_EXT overloaded" and
+# then "+5V_EXT recovered", each within 0.5 s. 30 ms rather than less because the
+# bridge pushes the power board's state at 50 Hz, so a pulse shorter than 20 ms
+# could fall between two pushes.
+name: ext5v_fault
+plan:
+  - {t: 0.0,   dur: 3.0}                          # settle at idle after arming
+  - {t: 3.0,   dur: 8.0,  set: {throttle: 2000}}  # climb at 1 m/s
+  - {t: 11.0,  dur: 3.0,  set: {throttle: 1500}}  # hold
+  - {t: 14.0,  dur: 0.03, set: {ext5v_fault: 1}}  # overload
+  - {t: 14.03, dur: 4.0,  set: {ext5v_fault: 0}}  # clear, keep holding

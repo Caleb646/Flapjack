@@ -1,0 +1,17 @@
+# V4: the FC boots on USB alone and the battery is plugged in later.
+# (Boards with a battery monitor only; elsewhere the power channels are ignored.)
+#
+# With no battery the FC must refuse the bridge's arm gesture ("no battery") and
+# keep the motor and servo lines undriven. The run fails if it arms before it
+# could have seen the battery, or if it does not log "Battery connected" within
+# a second of the plug-in. The FC treats the raised arm switch as a standing
+# request, so it arms on its own once the battery is seen, and then flies the
+# hover from there.
+name: usb_then_battery
+pre_arm:
+  - {t: 0.0,  set: {battery_v: 0.0}}   # USB only
+  - {t: 10.0, set: {battery_v: 12.6}}  # plug in a full 3S
+plan:
+  - {t: 0.0,  dur: 3.0}                          # settle at idle after arming
+  - {t: 3.0,  dur: 8.0,  set: {throttle: 2000}}  # climb at 1 m/s
+  - {t: 11.0, dur: 6.0,  set: {throttle: 1500}}  # hold
