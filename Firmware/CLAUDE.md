@@ -38,8 +38,11 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
 | **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
+| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`) | `Gcs_Init()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` | `gcsrx`: the next inbound byte; `gcstx`: log text to send | - | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
 
-Tasks are created and registered in `Firmware/main.c`.
+Tasks are created and registered in `Firmware/main.c`. The gcs owns the debug UART: log text
+out, shell commands in, and in the SIL the sim link's frames out. `main.c` hands the sim link
+`Gcs_SendFrame`, so `drivers/sim_link/` never includes a task header.
 
 ### Which parts a board has
 
@@ -263,8 +266,9 @@ bridge cannot work it out from what it sent, and without it truth cannot be put 
 prints it as `sp=` and writes it to the `--gate-trace` CSV as `sp_roll,sp_pitch,sp_yaw`, so
 attitude tracking (estimate against setpoint) can be plotted apart from the stick shaping.
 
-`Telemetry_size` is 157 bytes. `SERIAL_LINK_MAX_PAYLOAD` is 160, and `sim_link.c` static-asserts
-that Telemetry fits, so the next field needs a bigger payload. That is why the setpoint travels as
+`Telemetry_size` is 157 bytes. `SIM_MAX_PAYLOAD` and `GCS_MAX_PAYLOAD` are 160; `sim_link.c`
+static-asserts that Telemetry fits and `main.c` that the gcs carries it, so the next field needs a
+bigger payload. That is why the setpoint travels as
 three Euler angles rather than the quaternion.
 
 ### Reading the heartbeat

@@ -732,7 +732,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
     # bind frame), so their writer threads spin for 60 ms now and then, not
     # every tick.
     #
-    # usart1 must match SERIAL_LINK_UART in the target header; moving it also
+    # usart1 must match GCS_UART in the target header; moving it also
     # needs that UART's `frequency:` pinned in flapjack_h7_cm7.repl.
     monitor_cmds = "; ".join([
         f"$bin=@{elf.resolve().as_posix()}",

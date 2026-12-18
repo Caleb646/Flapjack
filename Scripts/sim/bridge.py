@@ -16,7 +16,7 @@ slow host makes a run take longer, never different.
 Against a real board, or with --no-lockstep, it free-runs instead: inputs are
 streamed against wall-clock and the FC replies asynchronously.
 
-Wire format (matches Firmware/drivers/serial/serial_link.c):
+Wire format (matches Firmware/tasks/gcs/gcs.c):
     [0xAA][0x55][msg_id][len][payload(protobuf)][crc8]
     crc8: poly 0x07, init 0x00, over (msg_id, len, payload).
 
@@ -47,7 +47,7 @@ from sim import crsf
 from sim import ubx
 from sim import plan as planlib
 
-# --- frame ids (keep in sync with sim_link.h / serial_link.h) ----------------
+# --- frame ids (keep in sync with sim_link.h / gcs.h) ----------------
 # 1 (SensorData), 2 (RcInput) and 7 (BaroData) are retired and must not be
 # reused: every sensor now reaches the FC on a wire it has to parse or a part it
 # has to read. The sim link carries only what the FC sends back, plus the shell.
@@ -1985,7 +1985,7 @@ def main(argv=None):
                               f"gps={tm.gps_lat:.5f},{tm.gps_lon:.5f}"
                               f"/{tm.gps_sats}sat#{tm.gps_count}")
             # Everything that was not a frame is FC log text. It shares this
-            # wire with the binary above; see serial_link.h. Held back until a
+            # wire with the binary above; see gcs.h. Held back until a
             # newline so the bridge's own prints cannot land mid-line.
             log_buf += parser.take_text()
             if b"\n" in log_buf:

@@ -1,12 +1,12 @@
-#include "tasks/serial_link/serial_link.h"
+#include "tasks/gcs/gcs_task.h"
 
-#include "drivers/serial/serial_link.h"
+#include "tasks/gcs/gcs.h"
 
-void SerialLink_RxTask (void* args) {
+void Gcs_RxTask (void* args) {
 
     (void)args;
     for (;;) {
-        SerialLink_RxUpdate ();   // blocks on the next inbound byte
+        Gcs_RxUpdate ();   // blocks on the next inbound byte
     }
 }
 
@@ -17,10 +17,10 @@ void SerialLink_RxTask (void* args) {
  * instead (configUSE_TIME_SLICING defaults to 1), so they keep running and the
  * link degrades by dropping text.
  */
-void SerialLink_TxTask (void* args) {
+void Gcs_TxTask (void* args) {
 
     (void)args;
     for (;;) {
-        SerialLink_TxUpdate ();   // blocks until there is text to write
+        Gcs_TxUpdate ();   // blocks until there is text to write
     }
 }

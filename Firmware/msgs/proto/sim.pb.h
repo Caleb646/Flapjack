@@ -94,7 +94,7 @@ typedef struct _Telemetry {
     /* attitude.setpoint as ZYX Euler, degrees [roll, pitch, yaw], the same
  form as `euler` so attitude tracking error is a subtraction. Euler
  rather than the quaternion because the four floats and thrust do not
- fit SERIAL_LINK_MAX_PAYLOAD; the setpoint is built from Euler angles
+ fit GCS_MAX_PAYLOAD; the setpoint is built from Euler angles
  (stick roll/pitch, held heading), so nothing is lost. */
     float att_sp_euler[3];
 } Telemetry;

@@ -105,11 +105,11 @@ for imu/mag/baro/servo/motor and defines `SIM_HIL`):
 python Scripts/board.py build -b flapjack-v1 -D sim
 ```
 
-In this build the shared UART (UART_1, `SERIAL_LINK_BAUD_RATE` = 460800) carries binary sim
+In this build the shared UART (UART_1, `GCS_BAUD_RATE` = 460800) carries binary sim
 frames **and** ASCII debug logs, interleaved; the shell shares it too, as frame id
 6. `bridge.py` separates them and prints the log text to stdout. Log output is
 7-bit ASCII and the frame magic is `0xAA`, which is what makes the two
-unambiguous — see `Firmware/drivers/serial/serial_link.h`.
+unambiguous — see `Firmware/tasks/gcs/gcs.h`.
 
 Wire the board's UART_1 TX/RX to a USB-serial adapter on the PC. On real hardware
 the receiver drives UART_3 (`RX_UART`, 416666 baud 8N1) as usual — the bridge's
@@ -118,7 +118,7 @@ the receiver drives UART_3 (`RX_UART`, 416666 baud 8N1) as usual — the bridge'
 ## 3. Bring up the link FIRST (no FDM needed)
 
 `--dry-run` skips JSBSim and emits a fixed **20° roll** attitude. This validates
-the serial link, the FC's sensor decode/frames, and the telemetry echo without
+the serial connection, the FC's sensor decode/frames, and the telemetry echo without
 any flight model:
 
 ```
@@ -150,7 +150,7 @@ the "no receiver" and "no fix" paths stay testable. Useful flags:
 | flag | default | meaning |
 |---|---|---|
 | `--port` | `socket://localhost:4000` | the FC's sim link. The default is a SIL run; give a real device (`COM7`, `/dev/ttyUSB0`) to drive a board |
-| `--baud` | 460800 | must match the board's `SERIAL_LINK_BAUD_RATE` |
+| `--baud` | 460800 | must match the board's `GCS_BAUD_RATE` |
 | `--rate` | 400 | sensor stream rate (Hz) |
 | `--model` | tiltrotor | JSBSim aircraft name under `--root/aircraft/` |
 | `--hover-throttle` | 0.5 | throttle held once armed, when no `--plan` is given |

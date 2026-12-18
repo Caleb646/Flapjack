@@ -104,7 +104,7 @@ Build artifacts land in `Build/<board>/<config>/` as `cm7.elf` and `cm4.elf`. CM
   guess. Pass `none` to any one of them — `--gps-port none` — to leave that wire off, which is
   how the "no fix" and "no receiver" paths stay testable.
 - **`gui/`** — the PyQt flight GUI (`app.py`, `conf.py`, `data/`). Two independent
-  input interfaces: the serial link to a real FC (`<json>` telemetry over
+  input interfaces: the serial connection to a real FC (`<json>` telemetry over
   `QSerialPort`), and the sim link (`SimLink`, a UDP feed from the bridge's
   `--gui-port`) which supplies the "Sim Graphs" tab and the 3D viewer during a
   SIL run. They are never live at once - the bridge holds the FC's wire. The

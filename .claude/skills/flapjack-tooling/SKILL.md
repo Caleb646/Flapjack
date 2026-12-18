@@ -163,7 +163,7 @@ beside a single-core image.
 ### `sim` (host side of the sim link)
 
 Everything after `sim` is forwarded verbatim to the JSBSim bridge. Key flags: `--port`
-(required), `--baud` (default **460800**, must equal the board's `SERIAL_LINK_BAUD_RATE`), `--rate`
+(required), `--baud` (default **460800**, must equal the board's `GCS_BAUD_RATE`), `--rate`
 (Hz, default 400), `--model` (default `tiltrotor`), `--dry-run`.
 
 RC and flight plans:
@@ -198,7 +198,7 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
   with the `run` / `verify` skills to confirm behavior).
 - **Testing the GNC loop without hardware, or working on `SIM_HIL` / `drivers/sim_link` /
   `Scripts/sim/bridge.py`** → `build -D sim`, `flash`, then `sim --dry-run` FIRST (validates
-  serial link, framing, and telemetry echo) before the full `sim`.
+  serial connection, framing, and telemetry echo) before the full `sim`.
 - **Edited a `.proto` or umsg def** → `python Scripts/board.py gen` (no toolchain/build needed);
   it regenerates BOTH the firmware nanopb (`Firmware/msgs/proto/*.pb.{c,h}`) and the Python
   stubs in `Scripts/proto/` (the single home — every tool does `from proto import …`).
@@ -207,14 +207,14 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
 ## Gotchas
 
 - **Baud must match on both ends.** `bridge.py --baud`, the GUI and the board's
-  `SERIAL_LINK_BAUD_RATE` (`Firmware/target/<board>/<board>.h`) are all **460800**. One
+  `GCS_BAUD_RATE` (`Firmware/target/<board>/<board>.h`) are all **460800**. One
   number now, for every build — `SIM_LINK_BAUD` is gone.
 - **Never hand-edit `*_pb2.py`.** They live only in `Scripts/proto/` and are produced by
   `board.py gen` (or `build -f g`), which generates them with the venv's `grpc_tools` so the
   gencode matches the installed `protobuf` runtime. If you ever hit a protobuf `VersionError`,
   just re-run `board.py gen`.
 - **A `-D sim` build shares the debug UART.** Binary sim frames, ASCII debug logs and shell
-  commands all ride it together (`Firmware/drivers/serial/serial_link.c`), so logging and the
+  commands all ride it together (`Firmware/tasks/gcs/gcs.c`), so logging and the
   shell both work in HIL. `bridge.py` prints the log text to stdout.
 - **`--log-level {none,error,warn,info,debug}` compiles logs out**, it does not filter at
   runtime — the strings leave the image entirely (~9.5 kB at `none`). Default is `debug`.

@@ -3,9 +3,10 @@
 
 /*
  * Protobuf codec for the JSBSim HIL link (CM7 only). It encodes the messages
- * defined in msgs/proto/defs/sim.proto. The wire itself belongs to
- * drivers/serial/serial_link.c, which owns the UART and the framing and writes
- * each frame synchronously. The sim actuator backends (servo/motor) talk to the PC only through
+ * defined in msgs/proto/defs/sim.proto. The wire itself belongs to the gcs
+ * (tasks/gcs/gcs.c), which owns the UART and the framing. main.c hands this
+ * module the gcs's send function, so a driver never includes a task header.
+ * The sim actuator backends (servo/motor) talk to the PC only through
  * this module:
  *
  *   FC -> PC : ServoCmd, MotorCmd, Telemetry (sent by TX helpers)
@@ -18,7 +19,7 @@
  *     mapping. It is real CRSF on the RX UART now.
  *   - IMU, mag and baro used to be SensorData and BaroData, decoded past the
  *     drivers into sim backends. All three parts are emulated in Renode now
- *     (Scripts/renode/*.cs) and read through their real drivers over emulated
+ *     (the .cs models in Scripts/renode/) and read through their real drivers over emulated
  *     SPI, so the register maps, the chip selects and the barometer's
  *     compensation polynomial are all exercised rather than stepped over.
  *   - GPS never had a frame here, for the same reason.
@@ -33,8 +34,8 @@
 #include <stdint.h>
 
 // Frame message ids (must match the PC bridge and sim.proto comment). These
-// share one namespace with every other SerialLink client. See
-// SERIAL_MSG_SHELL_CMD in drivers/serial/serial_link.h.
+// share one namespace with every other gcs frame. See
+// GCS_MSG_COMMAND in tasks/gcs/gcs.h.
 /* 1 is retired (was SensorData: accel, gyro, mag). 2 is retired (was RcInput).
  * 7 is retired (was BaroData). Do not reuse any of them: an older bridge on the
  * other end of the wire would still be sending them, and they would decode as
@@ -42,16 +43,20 @@
 #define SIM_MSG_SERVO     3U
 #define SIM_MSG_MOTOR     4U
 #define SIM_MSG_TELEMETRY 5U
-/* 6 is SERIAL_MSG_SHELL_CMD (drivers/serial/serial_link.h), in the same namespace. */
-/* 7 was the LAST usable id: SerialLink_RegisterHandler rejects msgId >=
- * SERIAL_LINK_MAX_MSG_ID (8). Retiring 1, 2 and 7 does not free them, so a new
- * frame still has to raise the ceiling and grow the handler table. */
+/* 6 is GCS_MSG_COMMAND (tasks/gcs/gcs.h), in the same namespace. */
+
+/* The largest payload this module encodes: Telemetry_size (157), checked in
+ * sim_link.c. main.c checks that the gcs carries it. */
+#define SIM_MAX_PAYLOAD 160U
+
+typedef eSTATUS_t (*SimLink_Send_t) (uint8_t msgId, uint8_t const* pPayload, uint8_t len);
 
 /* GPS has no id here on purpose. It arrives as real UBX on the GPS UART, for
  * the same reason RC moved onto real CRSF. See tasks/gps/. */
 
-// One-time init. Call once from main.c before the scheduler starts.
-eSTATUS_t SimLink_Init (void);
+// One-time init. Call once from main.c before the scheduler starts, with the
+// function that frames and sends a payload (Gcs_SendFrame).
+eSTATUS_t SimLink_Init (SimLink_Send_t send);
 
 // --- Actuator / telemetry TX (FC -> PC) -------------------------------------
 eSTATUS_t SimLink_SendServos (float const* anglesRad, uint32_t count);

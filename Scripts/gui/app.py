@@ -213,7 +213,7 @@ class FlightViewer(QtWidgets.QWidget):
             # baudRate=QtSerialPort.QSerialPort.Baud115200,
             readyRead=self.receive
         )
-        if not self.serial.setBaudRate(460800, QSerialPort.AllDirections):  # SERIAL_LINK_BAUD_RATE
+        if not self.serial.setBaudRate(460800, QSerialPort.AllDirections):  # GCS_BAUD_RATE
         # if not self.serial.setBaudRate(9600, QSerialPort.AllDirections):
             raise RuntimeError("Could not set baud rate for serial port")
         self.buffer = b""
@@ -1834,7 +1834,7 @@ class AttitudePlotter(QtWidgets.QWidget):
 class SimLink(QtCore.QObject):
     """Receiver for the sim bridge's state feed (``board.py sim --gui-port``).
 
-    A second interface alongside the serial link, not another producer on it:
+    A second interface alongside the gcs, not another producer on it:
     during a SIL run bridge.py owns the FC's wire, so the GUI cannot read the
     board at all and takes the FDM's truth, the FC's estimate and the FC's
     actuator commands from the bridge instead.

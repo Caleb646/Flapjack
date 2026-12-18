@@ -88,7 +88,7 @@ bool CriticalErrorRecorded (void);
 /*
  * Called by CriticalErrorHandler before it resets, so buffered diagnostics are
  * not swallowed by the very fault they explain. Weakly defined as a no-op here;
- * drivers/serial/serial_link.c overrides it to drain the UART synchronously.
+ * tasks/gcs/gcs.c overrides it to drain the UART synchronously.
  * The weak symbol is what keeps core/ free of any dependency on drivers/.
  */
 void CriticalErrorFlushHook (void);

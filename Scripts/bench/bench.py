@@ -309,7 +309,7 @@ def cmd_arm(a):
                 u.send(arm_cmd(True))
                 next_send = time.time() + ARM_RETRY_S
             for fn, msg in u.events(0.1):
-                if fn in ("Mission_Update", "Motors_Arm", "Shell_HandleArm") or "ERROR" in msg:
+                if fn in ("Mission_Update", "Motors_Arm", "Command_HandleArm") or "ERROR" in msg:
                     print(f"{fn}: {msg}", flush=True)
                 armed = armed or (fn == "Motors_Arm" and "Motors armed" in msg)
         if not armed:

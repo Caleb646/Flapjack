@@ -1,11 +1,9 @@
-#include "tasks/shell/shell.h"
+#include "tasks/gcs/command.h"
 
 #include "target.h"
 
 #include "common/pid.h"
 #include "core/core.h"
-
-#include "drivers/serial/serial_link.h"
 
 #include "umsg_tune.h"
 #include "umsg_arming.h"
@@ -21,7 +19,7 @@
 // Command handlers
 // ---------------------------------------------------------------------------
 
-static void Shell_HandleSetPid (SetPidCmd const* pCmd) {
+static void Command_HandleSetPid (SetPidCmd const* pCmd) {
 
     uint32_t axisIdx = 0U;
     switch (pCmd->axis) {
@@ -58,7 +56,7 @@ static void Shell_HandleSetPid (SetPidCmd const* pCmd) {
     );
 }
 
-static void Shell_HandleArm (ArmCmd const* pCmd) {
+static void Command_HandleArm (ArmCmd const* pCmd) {
 
     umsg_arming_request_t msg = { .arm = pCmd->arm ? 1U : 0U };
     umsg_arming_request_publish (&msg);
@@ -69,11 +67,7 @@ static void Shell_HandleArm (ArmCmd const* pCmd) {
 // Public API
 // ---------------------------------------------------------------------------
 
-/*
- * Runs in the SerialLink RX task once a framed SERIAL_MSG_SHELL_CMD passes CRC,
- * so the payload is already a whole, verified Command.
- */
-static void Shell_OnCommand (uint8_t const* pPayload, uint8_t len) {
+void Command_OnFrame (uint8_t const* pPayload, uint8_t len) {
 
     Command cmd     = Command_init_zero;
     pb_istream_t in = pb_istream_from_buffer (pPayload, len);
@@ -83,8 +77,8 @@ static void Shell_OnCommand (uint8_t const* pPayload, uint8_t len) {
     }
 
     switch (cmd.which_cmd) {
-    case Command_set_pid_tag: Shell_HandleSetPid (&cmd.cmd.set_pid); break;
-    case Command_arm_disarm_tag: Shell_HandleArm (&cmd.cmd.arm_disarm); break;
+    case Command_set_pid_tag: Command_HandleSetPid (&cmd.cmd.set_pid); break;
+    case Command_arm_disarm_tag: Command_HandleArm (&cmd.cmd.arm_disarm); break;
     case Command_crash_report_tag: CriticalErrorReport (false); break;
     case Command_status_tag: {
         umsg_status_request_t req = { 0 };   /* carries nothing; umsg wants one field */
@@ -93,9 +87,4 @@ static void Shell_OnCommand (uint8_t const* pPayload, uint8_t len) {
     }
     default: LOG_WARN ("Shell: unknown command tag %d", (int)cmd.which_cmd); break;
     }
-}
-
-eSTATUS_t Shell_Init (void) {
-
-    return SerialLink_RegisterHandler (SERIAL_MSG_SHELL_CMD, Shell_OnCommand);
 }

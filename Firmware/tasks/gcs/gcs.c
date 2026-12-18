@@ -5,7 +5,8 @@
 
 #include "common/ring_buff.h"
 
-#include "drivers/serial/serial_link.h"
+#include "tasks/gcs/gcs.h"
+#include "tasks/gcs/command.h"
 #include "drivers/serial/uart.h"
 
 #include "FreeRTOS.h"
@@ -17,13 +18,13 @@
 
 /* One baud rate for every build, owned by the board. It used to be overridden under
  * SIM_HIL, which meant the same number lived in two places and could drift. */
-#define SERIAL_LINK_BAUD BRD_GET_BAUD_RATE (SERIAL_LINK)
+#define GCS_BAUD BRD_GET_BAUD_RATE (GCS)
 
-#define SERIAL_MAGIC0    0xAAU
-#define SERIAL_MAGIC1    0x55U
+#define GCS_MAGIC0    0xAAU
+#define GCS_MAGIC1    0x55U
 
-#define SERIAL_RX_STREAM 512U
-#define SERIAL_TX_TEXT   2048U
+#define GCS_RX_STREAM 512U
+#define GCS_TX_TEXT   2048U
 
 /*
  * Text is written in small chunks, releasing the TX mutex between each one.
@@ -32,9 +33,9 @@
  * ~44 ms at 460800. 32 bytes is ~0.7 ms, inside the 1.25 ms control
  * period at 800 Hz.
  */
-#define SERIAL_TX_TEXT_CHUNK 32U
+#define GCS_TX_TEXT_CHUNK 32U
 
-#if BRD_IS_ENABLED(SERIAL_LINK)
+#if BRD_IS_ENABLED(GCS)
 
 static UartPort_t s_port;
 static StreamBufferHandle_t s_rxStream;
@@ -42,15 +43,14 @@ static SemaphoreHandle_t s_txMutex;   // owns the UART: frames and text chunks
 static SemaphoreHandle_t s_textMutex; // owns the text ring's write side
 static TaskHandle_t s_txTask;
 
-static uint8_t s_textStorage[SERIAL_TX_TEXT];
+static uint8_t s_textStorage[GCS_TX_TEXT];
 static RingBuff s_textRing;
 
-static SerialLink_Handler_t s_handlers[SERIAL_LINK_MAX_MSG_ID];
 static volatile uint32_t s_droppedBytes;
 
 /* CRC-8 (polynomial 0x07, initial value 0) over msg_id, len and payload. It
  * matches the CRC on the PC side. */
-static uint8_t SerialCrc8 (uint8_t const* pData, uint32_t len) {
+static uint8_t GcsCrc8 (uint8_t const* pData, uint32_t len) {
     uint8_t crc = 0U;
     for (uint32_t i = 0; i < len; ++i) {
         crc ^= pData[i];
@@ -61,7 +61,7 @@ static uint8_t SerialCrc8 (uint8_t const* pData, uint32_t len) {
     return crc;
 }
 
-static void SerialLink_RxIsr (uint8_t const* pData, uint32_t len) {
+static void Gcs_RxIsr (uint8_t const* pData, uint32_t len) {
     BaseType_t woken = pdFALSE;
     (void)xStreamBufferSendFromISR (s_rxStream, pData, len, &woken);
     portYIELD_FROM_ISR (woken);
@@ -72,27 +72,27 @@ static void SerialLink_RxIsr (uint8_t const* pData, uint32_t len) {
  * send paths fall through to a direct blocking write. That covers every LOG_*
  * in main()'s init sequence with no special casing at the call sites.
  */
-static bool SerialLink_SchedulerRunning (void) {
+static bool Gcs_SchedulerRunning (void) {
     return xTaskGetSchedulerState () == taskSCHEDULER_RUNNING;
 }
 
-static void SerialLink_NotifyTx (void) {
+static void Gcs_NotifyTx (void) {
     if (s_txTask != NULL) {
         (void)xTaskNotifyGive (s_txTask);
     }
 }
 
-static void SerialLink_LogSink (uint8_t const* pData, uint32_t len) {
-    SerialLink_SendText (pData, len);
+static void Gcs_LogSink (uint8_t const* pData, uint32_t len) {
+    Gcs_SendText (pData, len);
     // TODO: at some point this should be addressed on whether to keep this or not
     // for (uint32_t i = 0; i < len; ++i) {
     //     ITM_SendChar (pData[i]);
     // }
 }
 
-eSTATUS_t SerialLink_Init (void) {
+eSTATUS_t Gcs_Init (void) {
 
-    s_rxStream  = xStreamBufferCreate (SERIAL_RX_STREAM, 1U);
+    s_rxStream  = xStreamBufferCreate (GCS_RX_STREAM, 1U);
     s_textMutex = xSemaphoreCreateMutex ();
     s_txMutex   = xSemaphoreCreateMutex ();
 
@@ -114,39 +114,30 @@ eSTATUS_t SerialLink_Init (void) {
         return eSTATUS_FAILURE;
     }
 
-    s_port.cfg.id          = BRD_GET_UART_ID (SERIAL_LINK);
-    s_port.cfg.baudRate    = SERIAL_LINK_BAUD;
-    s_port.cfg.rxCallback  = SerialLink_RxIsr;
+    s_port.cfg.id          = BRD_GET_UART_ID (GCS);
+    s_port.cfg.baudRate    = GCS_BAUD;
+    s_port.cfg.rxCallback  = Gcs_RxIsr;
     s_port.cfg.irqPriority = 6U;
     if (STATUS_FAIL (UartPort_Init (&s_port))) {
         return eSTATUS_FAILURE;
     }
 
-    return LoggerAddSink (SerialLink_LogSink);
+    return LoggerAddSink (Gcs_LogSink);
 }
 
-eSTATUS_t SerialLink_RegisterHandler (uint8_t msgId, SerialLink_Handler_t handler) {
-
-    if (msgId >= SERIAL_LINK_MAX_MSG_ID || handler == NULL) {
-        return eSTATUS_FAILURE;
-    }
-    s_handlers[msgId] = handler;
-    return eSTATUS_SUCCESS;
-}
-
-uint32_t SerialLink_GetDroppedBytes (void) {
+uint32_t Gcs_GetDroppedBytes (void) {
     return s_droppedBytes;
 }
 
 /* --- TX -------------------------------------------------------------------- */
 
-void SerialLink_SendText (uint8_t const* pData, uint32_t len) {
+void Gcs_SendText (uint8_t const* pData, uint32_t len) {
 
     if (!pData || !len) {
         return;
     }
 
-    if (!SerialLink_SchedulerRunning ()) {
+    if (!Gcs_SchedulerRunning ()) {
         (void)UartPort_Write (&s_port, pData, len);
         return;
     }
@@ -167,27 +158,27 @@ void SerialLink_SendText (uint8_t const* pData, uint32_t len) {
     if (written < len) {
         s_droppedBytes += (len - written);
     }
-    SerialLink_NotifyTx ();
+    Gcs_NotifyTx ();
 }
 
-eSTATUS_t SerialLink_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
+eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
 
-    if (len > SERIAL_LINK_MAX_PAYLOAD || (!pPayload && len)) {
+    if (len > GCS_MAX_PAYLOAD || (!pPayload && len)) {
         return eSTATUS_FAILURE;
     }
 
-    uint8_t frame[SERIAL_LINK_MAX_FRAME];
-    frame[0] = SERIAL_MAGIC0;
-    frame[1] = SERIAL_MAGIC1;
+    uint8_t frame[GCS_MAX_FRAME];
+    frame[0] = GCS_MAGIC0;
+    frame[1] = GCS_MAGIC1;
     frame[2] = msgId;
     frame[3] = len;
     if (len) {
         memcpy (&frame[4], pPayload, len);
     }
-    frame[4 + len]  = SerialCrc8 (&frame[2], (uint32_t)len + 2U); /* over id,len,payload */
+    frame[4 + len]  = GcsCrc8 (&frame[2], (uint32_t)len + 2U); /* over id,len,payload */
     uint32_t total  = (uint32_t)len + 5U;
 
-    if (!SerialLink_SchedulerRunning ()) {
+    if (!Gcs_SchedulerRunning ()) {
         return UartPort_Write (&s_port, frame, total);
     }
 
@@ -218,14 +209,14 @@ eSTATUS_t SerialLink_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t 
  * empty. `lock` is false only on the panic path, where the scheduler may be
  * gone and taking a mutex would hang.
  */
-static bool SerialLink_DrainTextChunk (bool lock) {
+static bool Gcs_DrainTextChunk (bool lock) {
 
     uint32_t len = (uint32_t)RingBuffGetLinearBlockReadLength (&s_textRing);
     if (len == 0U) {
         return false;
     }
-    if (len > SERIAL_TX_TEXT_CHUNK) {
-        len = SERIAL_TX_TEXT_CHUNK;
+    if (len > GCS_TX_TEXT_CHUNK) {
+        len = GCS_TX_TEXT_CHUNK;
     }
     uint8_t const* pData = (uint8_t const*)RingBuffGetLinearBlockReadAddress (&s_textRing);
 
@@ -245,13 +236,13 @@ static bool SerialLink_DrainTextChunk (bool lock) {
 /*
  * Blocks until there is buffered log text, then writes it out. Frames do NOT
  * come through here. Their producer writes them synchronously (see
- * SerialLink_SendFrame), so this path only ever carries traffic that can
+ * Gcs_SendFrame), so this path only ever carries traffic that can
  * afford to wait.
  *
  * MUST NOT LOG. The logger feeds the ring this drains, so a LOG_* from here
  * deadlocks on itself. vApplicationStackOverflowHook follows the same rule.
  */
-void SerialLink_TxUpdate (void) {
+void Gcs_TxUpdate (void) {
 
     /* The caller is the TX task; record it so producers can wake us. */
     if (s_txTask == NULL) {
@@ -266,7 +257,7 @@ void SerialLink_TxUpdate (void) {
      */
     (void)SyncProcessTasks ();
 
-    while (SerialLink_DrainTextChunk (true)) {
+    while (Gcs_DrainTextChunk (true)) {
     }
 }
 
@@ -278,7 +269,7 @@ void SerialLink_TxUpdate (void) {
  */
 void CriticalErrorFlushHook (void) {
 
-    while (SerialLink_DrainTextChunk (false)) {
+    while (Gcs_DrainTextChunk (false)) {
     }
 }
 
@@ -288,18 +279,18 @@ typedef enum { ST_MAGIC0, ST_MAGIC1, ST_ID, ST_LEN, ST_PAYLOAD, ST_CRC } RxState
 
 /*
  * Deframer state. It is at file scope rather than local because the loop that
- * drives it lives in tasks/serial_link/. There is exactly one consumer of the RX
+ * drives it lives in tasks/gcs/. There is exactly one consumer of the RX
  * stream, so a single instance is correct.
  */
 static RxState_t s_rxState = ST_MAGIC0;
 static uint8_t s_rxId, s_rxLen, s_rxIdx;
-static uint8_t s_rxPayload[SERIAL_LINK_MAX_PAYLOAD];
+static uint8_t s_rxPayload[GCS_MAX_PAYLOAD];
 
 /*
  * Blocks for one inbound byte and advances the deframer. On a complete frame
  * whose CRC checks out, calls the handler registered for its msg id.
  */
-void SerialLink_RxUpdate (void) {
+void Gcs_RxUpdate (void) {
 
     uint8_t byte;
     if (xStreamBufferReceive (s_rxStream, &byte, 1U, portMAX_DELAY) != 1U) {
@@ -313,11 +304,11 @@ void SerialLink_RxUpdate (void) {
 
         switch (state) {
         case ST_MAGIC0:
-            state = (byte == SERIAL_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0;
+            state = (byte == GCS_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0;
             break;
         case ST_MAGIC1:
-            state = (byte == SERIAL_MAGIC1) ? ST_ID :
-                                              ((byte == SERIAL_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0);
+            state = (byte == GCS_MAGIC1) ? ST_ID :
+                                           ((byte == GCS_MAGIC0) ? ST_MAGIC1 : ST_MAGIC0);
             break;
         case ST_ID:
             id    = byte;
@@ -326,7 +317,7 @@ void SerialLink_RxUpdate (void) {
         case ST_LEN:
             len = byte;
             idx = 0;
-            if (len > SERIAL_LINK_MAX_PAYLOAD) {
+            if (len > GCS_MAX_PAYLOAD) {
                 state = ST_MAGIC0; /* bogus length, resync */
             } else {
                 state = (len == 0) ? ST_CRC : ST_PAYLOAD;
@@ -340,13 +331,13 @@ void SerialLink_RxUpdate (void) {
             break;
         case ST_CRC: {
             /* CRC is over the concatenation (id, len, payload). */
-            uint8_t buf[2 + SERIAL_LINK_MAX_PAYLOAD];
+            uint8_t buf[2 + GCS_MAX_PAYLOAD];
             buf[0] = id;
             buf[1] = len;
             memcpy (&buf[2], payload, len);
-            if (SerialCrc8 (buf, (uint32_t)len + 2U) == byte) {
-                if (id < SERIAL_LINK_MAX_MSG_ID && s_handlers[id] != NULL) {
-                    s_handlers[id](payload, len);
+            if (GcsCrc8 (buf, (uint32_t)len + 2U) == byte) {
+                if (id == GCS_MSG_COMMAND) {
+                    Command_OnFrame (payload, len);
                 }
             }
             state = ST_MAGIC0;
@@ -362,34 +353,29 @@ void SerialLink_RxUpdate (void) {
     }
 }
 
-#else /* !BRD_IS_ENABLED(SERIAL_LINK) */
+#else /* !BRD_IS_ENABLED(GCS) */
 
-eSTATUS_t SerialLink_Init (void) {
+eSTATUS_t Gcs_Init (void) {
     return eSTATUS_SUCCESS;
 }
-eSTATUS_t SerialLink_RegisterHandler (uint8_t msgId, SerialLink_Handler_t handler) {
-    FJ_UNUSED (msgId);
-    FJ_UNUSED (handler);
-    return eSTATUS_SUCCESS;
-}
-eSTATUS_t SerialLink_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
+eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
     FJ_UNUSED (msgId);
     FJ_UNUSED (pPayload);
     FJ_UNUSED (len);
     return eSTATUS_SUCCESS;
 }
-void SerialLink_SendText (uint8_t const* pData, uint32_t len) {
+void Gcs_SendText (uint8_t const* pData, uint32_t len) {
     FJ_UNUSED (pData);
     FJ_UNUSED (len);
 }
-uint32_t SerialLink_GetDroppedBytes (void) {
+uint32_t Gcs_GetDroppedBytes (void) {
     return 0U;
 }
-void SerialLink_RxUpdate (void) {
+void Gcs_RxUpdate (void) {
     vTaskDelay (portMAX_DELAY);
 }
-void SerialLink_TxUpdate (void) {
+void Gcs_TxUpdate (void) {
     vTaskDelay (portMAX_DELAY);
 }
 
-#endif /* BRD_IS_ENABLED(SERIAL_LINK) */
+#endif /* BRD_IS_ENABLED(GCS) */

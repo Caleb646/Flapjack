@@ -30,10 +30,6 @@
  * outputs, and the saturation they carry is what this task reports. */
 #define SIMTLM_ACTUATOR_QUEUE_DEPTH 16U
 
-eSTATUS_t SimTelemetry_Init (void) {
-    return SimLink_Init();
-}
-
 void SimTelemetry_Task (void* args) {
 
     (void)args;

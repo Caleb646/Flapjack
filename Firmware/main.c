@@ -14,8 +14,8 @@
 
 #include "drivers/bus/i2c.h"
 #include "drivers/bus/spi.h"
-#include "drivers/serial/serial_link.h"
 #include "drivers/serial/uart.h"
+#include "drivers/sim_link/sim_link.h"
 
 #include "devices/led.h"
 
@@ -29,10 +29,12 @@
 #include "tasks/guidance/guidance.h"
 #include "tasks/control/control.h"
 #include "tasks/mission/mission.h"
-#include "tasks/shell/shell.h"
-#include "tasks/serial_link/serial_link.h"
+#include "tasks/gcs/gcs.h"
+#include "tasks/gcs/gcs_task.h"
 #include "tasks/sim/sim_telemetry.h"
 #include "tasks/heartbeat/heartbeat.h"
+
+STATIC_ASSERT (SIM_MAX_PAYLOAD <= GCS_MAX_PAYLOAD, "the gcs cannot carry the sim link's largest frame");
 
 /*
  * Stack-overflow trap (configCHECK_FOR_STACK_OVERFLOW == 2).
@@ -91,7 +93,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define TASK_PRIORITY_CONTROL    8U
 #define TASK_PRIORITY_MISSION    3U
 
-#define TASK_PRIORITY_SERIAL_RX 6U
+#define TASK_PRIORITY_GCS_RX    6U
 #define TASK_PRIORITY_SIMTLM    1U
 /*
  * The serial TX task sits at the lowest application priority deliberately. A
@@ -99,7 +101,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  * would starve mag and simtlm. At 1 it time-slices with them instead, and the
  * link degrades by dropping text.
  */
-#define TASK_PRIORITY_SERIAL_TX 1U
+#define TASK_PRIORITY_GCS_TX    1U
 /* Lowest too: a late beat costs nothing, and it must never preempt real work. */
 #define TASK_PRIORITY_HEARTBEAT 1U
 
@@ -132,15 +134,15 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define STACK_MISSION  384U
 /*
  * Measured over a SIL run with uxTaskGetStackHighWaterMark(), same method as
- * the table above: slrx peaked at 285 words, sltx at 51.
+ * the table above: gcsrx peaked at 285 words, gcstx at 51.
  *
- * sltx keeps 256 rather than being trimmed to its 51-word peak because that
+ * gcstx keeps 256 rather than being trimmed to its 51-word peak because that
  * measurement only covers the single-core path, where SyncProcessTasks() finds
  * an empty queue and returns immediately. In a dual-core build it runs the
  * logger's sink handler, and that path is deeper and unmeasured.
  */
-#define STACK_SERIAL_RX       512U   /* 285 used; the shell decode and its logs run on this task */
-#define STACK_SERIAL_TX       256U   /* 51 used single-core; must never log (see serial_link.c) */
+#define STACK_GCS_RX          512U   /* 285 used; the shell decode and its logs run on this task */
+#define STACK_GCS_TX          256U   /* 51 used single-core; must never log (see gcs.c) */
 /*
  * simtlm peaked at 247 words over a settle run, yet 256 overflowed mid-flight in
  * another. The deepest frame is a preemption landing inside the telemetry encode
@@ -156,7 +158,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  * say, the control loop. xTaskCreate only fails by returning
  * errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY, i.e. the heap ran out.
  *
- * LOG_ERROR is safe here: the scheduler is not running yet, so SerialLink
+ * LOG_ERROR is safe here: the scheduler is not running yet, so the gcs
  * bypasses its buffering and writes straight to the UART. At CFG_LOG_LEVEL
  * none the message compiles out, but the reset still happens.
  */
@@ -198,7 +200,7 @@ int main (void) {
 
     /* Sole owner of the debug UART. Log text and binary frames share it, so
      * logging and the shell stay available in a sim build. */
-    if (STATUS_FAIL (SerialLink_Init ())) {
+    if (STATUS_FAIL (Gcs_Init ())) {
         CRITICAL_ERROR (eCRIT_INIT);
     }
     LOG_INFO ("Firmware %s %s", FW_GIT_HASH, FW_BUILD_TYPE);
@@ -212,16 +214,11 @@ int main (void) {
 #endif /* !SINGLE_CORE */
 
 #ifdef SIM_HIL
-    if (STATUS_FAIL (SimTelemetry_Init ())) {
-        LOG_ERROR ("Failed to init sim telemetry");
+    if (STATUS_FAIL (SimLink_Init (Gcs_SendFrame))) {
+        LOG_ERROR ("Failed to init sim link");
         CRITICAL_ERROR (eCRIT_INIT);
     }
 #endif
-
-    if (STATUS_FAIL (Shell_Init ())) {
-        LOG_ERROR ("Failed to init shell");
-        CRITICAL_ERROR (eCRIT_INIT);
-    }
 
     LOG_INFO ("Starting scheduler");
     CREATE_TASK (Imu_Task,          "imu",      STACK_SENSOR,    TASK_PRIORITY_SENSOR_IMU);
@@ -234,8 +231,8 @@ int main (void) {
     CREATE_TASK (Guidance_Task,     "guidance", STACK_GUIDANCE,  TASK_PRIORITY_GUIDANCE);
     CREATE_TASK (Control_Task,      "control",  STACK_CONTROL,   TASK_PRIORITY_CONTROL);
     CREATE_TASK (Mission_Task,      "mission",  STACK_MISSION,   TASK_PRIORITY_MISSION);
-    CREATE_TASK (SerialLink_RxTask, "slrx",     STACK_SERIAL_RX, TASK_PRIORITY_SERIAL_RX);
-    CREATE_TASK (SerialLink_TxTask, "sltx",     STACK_SERIAL_TX, TASK_PRIORITY_SERIAL_TX);
+    CREATE_TASK (Gcs_RxTask,        "gcsrx",    STACK_GCS_RX,    TASK_PRIORITY_GCS_RX);
+    CREATE_TASK (Gcs_TxTask,        "gcstx",    STACK_GCS_TX,    TASK_PRIORITY_GCS_TX);
     CREATE_TASK (Heartbeat_Task,    "hb",       STACK_HEARTBEAT, TASK_PRIORITY_HEARTBEAT);
 #ifdef SIM_HIL
     CREATE_TASK (SimTelemetry_Task, "simtlm",   STACK_SIMTLM,    TASK_PRIORITY_SIMTLM);

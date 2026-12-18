@@ -3,8 +3,6 @@
 
 #include "core/core.h"
 
-eSTATUS_t SimTelemetry_Init (void);
-
 /* Downlinks a Telemetry frame over the sim link at 50 Hz: nav attitude and the
  * attitude setpoint (as Euler degrees), armed, RC link state, the IMU pacing
  * count, nav position, velocity and validity, the accel residual, the NED

@@ -5,7 +5,7 @@
 #pragma GCC system_header
 
 /*
- * CM7 owns the debug UART: it inits the peripheral and runs the SerialLink TX
+ * CM7 owns the debug UART: it inits the peripheral and runs the gcs TX
  * task, and the FreeRTOS objects guarding that link are CM7's. CM4 therefore
  * cannot drive the log sinks itself. It hands its output to CM7 through
  * SyncNotifyTaskUartOut, and the TX task drains that queue with
