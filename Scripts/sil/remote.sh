@@ -6,7 +6,7 @@
 # checkout) can share the servers at once. Works from Git Bash on Windows or
 # from any Linux box.
 #
-#   bash Scripts/sil/remote.sh run [-j N] [--elf PATH] PLAN... [-- sim args]
+#   bash Scripts/sil/remote.sh run [-j N] [-b BOARD] [--elf PATH] PLAN... [-- sim args]
 #   bash Scripts/sil/remote.sh build [board.py build args]
 #   bash Scripts/sil/remote.sh stop HOST [ID]     stop a call, or list HOST's calls
 #

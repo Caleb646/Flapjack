@@ -1,0 +1,18 @@
+# Flapjack V1 for flapjack_sil.resc, which includes it by $board.
+
+machine LoadPlatformDescription $ORIGIN/flapjack_h7_cm7.repl
+
+# The two OnGPIO lines park the SPI5 chip selects DEASSERTED. Renode drives an
+# unconfigured GPIO output low, so without them the mux starts with both parts
+# selected and refuses every transfer with "multiple devices are currently
+# selected" - and it never recovers, because each driver only ever raises its
+# OWN NSS: the mag comes up first and is blocked by the baro's line, which
+# nothing has driven yet. On the board those pins are high-Z at reset with the
+# parts idle, which is what this reproduces. In the reset macro so it re-applies on
+# `machine Reset` - SPIMultiplexer.Reset() clears its input state but not its
+# selected set.
+macro board_reset
+"""
+    spi5.spi5Mux OnGPIO 0 true
+    spi5.spi5Mux OnGPIO 1 true
+"""

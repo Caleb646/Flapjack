@@ -1,0 +1,24 @@
+// Flapjack V4 overlay on Renode's shipped STM32H743 platform.
+//
+// The H743 is the H747's CM7 alone, and the firmware runs the H747 CM7's
+// linker script and platform.c on it (Firmware/platform/stm32h743/mcu.cmake),
+// so the clocks, SPI instances and IMU are the ones V1 uses, from
+// flapjack_h7_common.repl. Pins are from target/flapjack_v4/flapjack_v4.h.
+
+using "platforms/cpus/stm32h743.repl"
+using "./flapjack_h7_common.repl"
+
+// --- Clock source -----------------------------------------------------------
+// V4 runs the PLL from a 25 MHz crystal (HSE_VALUE in board.cmake). Renode's
+// RCC derives the core, SysTick and timer clocks from the PLL registers and its
+// own idea of the HSE, which defaults to 8 MHz: left at that, the firmware's
+// 400 MHz configuration comes out at 128 MHz, and every timer and the RTOS tick
+// run at 0.32x virtual time. V1 runs from the 64 MHz HSI and never needed this.
+rcc:
+    hseFrequency: 25000000
+
+// --- SPI2 -------------------------------------------------------------------
+// The W25Q128 flash. Nothing calls its driver yet, so the bus needs only to
+// exist for Spi_InitSystem.
+
+spi2: SPI.STM32H7_SPI @ sysbus 0x40003800

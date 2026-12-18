@@ -1,0 +1,14 @@
+# Flapjack V4 for flapjack_sil.resc, which includes it by $board.
+
+machine LoadPlatformDescription $ORIGIN/flapjack_v4.repl
+
+# The W25Q128's bus; see the SPI note in flapjack_sil.resc.
+logLevel 3 sysbus.spi2
+
+# PH15 is EXT_FAULT, the TPS2553 /FAULT for +5V_EXT: active low, held high by
+# R143. An undriven Renode input reads low, which the firmware would take as a
+# standing overload, so park it at the pull-up's level, on every reset.
+macro board_reset
+"""
+    gpioPortH OnGPIO 15 true
+"""

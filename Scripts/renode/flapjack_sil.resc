@@ -55,7 +55,11 @@ include $ORIGIN/BMP390.cs
 # ServerSocketTerminal is not used for that UART.
 include $ORIGIN/SyncSocketTerminal.cs
 
-machine LoadPlatformDescription $ORIGIN/flapjack_h7_cm7.repl
+# The board: its platform description and the steps its reset needs
+# (`board_reset`). V1's by default; `board.py renode -b flapjack-v4` sets $board
+# to flapjack_v4.resc.
+$board?=$ORIGIN/flapjack_v1.resc
+i $board
 
 # Renode's STM32H7_SPI leaves COMM and TXTFC as unimplemented tags, and
 # drivers/bus/spi.c writes both on EVERY transaction - so a one-minute run buries
@@ -76,20 +80,10 @@ logLevel 3 sysbus.spi3
 logLevel 3 sysbus.spi5
 logLevel 3 sysbus.rcc
 
-# The two OnGPIO lines park the SPI5 chip selects DEASSERTED. Renode drives an
-# unconfigured GPIO output low, so without them the mux starts with both parts
-# selected and refuses every transfer with "multiple devices are currently
-# selected" - and it never recovers, because each driver only ever raises its
-# OWN NSS: the mag comes up first and is blocked by the baro's line, which
-# nothing has driven yet. On the board those pins are high-Z at reset with the
-# parts idle, which is what this reproduces. In the macro so it re-applies on
-# `machine Reset` - SPIMultiplexer.Reset() clears its input state but not its
-# selected set.
 macro reset
 """
     cpu VectorTableOffset 0x08000000
     sysbus LoadELF $bin
-    spi5.spi5Mux OnGPIO 0 true
-    spi5.spi5Mux OnGPIO 1 true
+    runMacro $board_reset
 """
 runMacro $reset

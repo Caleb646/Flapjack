@@ -27,7 +27,7 @@ bash Scripts/sil/remote.sh stop flapjack-sil-primary <id>  # stop one of them
 A call snapshots tracked plus untracked, non-ignored files (uncommitted edits included,
 `Design/` excluded), about 7 MB compressed. On the server it builds the firmware from clean with
 the default flags (`-b flapjack-v1 -f r -D sim --single-core`), which takes seconds there, so it
-never flies a stale ELF;
+never flies a stale ELF; `run -b flapjack-v4` builds and flies V4 instead;
 `--elf` skips the build and adds that file to the snapshot. A plan is a name from
 `Scripts/sim/plans/` or a path inside the repo. Arguments after `--` go to every bridge.
 

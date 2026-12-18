@@ -7,7 +7,7 @@
 # flight containers is all they share. See README.md here.
 #
 #   sil.sh free                                           free flight slots here
-#   sil.sh run [-j N] [--elf PATH] PLAN... [-- sim args]  build, then fly
+#   sil.sh run [-j N] [-b BOARD] [--elf PATH] PLAN... [-- sim args]  build, then fly
 #   sil.sh build [board.py build args]                    build only
 #   sil.sh stop [ID]                                      stop a call, or list them
 #
@@ -22,7 +22,8 @@ CALLS=$STATE/calls
 # than a guarantee: --cpus caps each flight at it, and the slot count (cores /
 # this, unless $STATE/slots says otherwise) is how many flights run at once.
 CPUS_PER_FLIGHT=2
-DEFAULT_BUILD=(-b flapjack-v1 -f r -D sim --single-core)
+DEFAULT_BOARD=flapjack-v1
+DEFAULT_BUILD=(-b $DEFAULT_BOARD -f r -D sim --single-core)
 # The caller sends a keepalive every 5 s (remote.sh feed).
 CALLER_TIMEOUT_S=30
 
@@ -147,7 +148,8 @@ admit() {
         (( $(running) < $(capacity) )) || exit 1
         (( max_jobs == 0 || $(running --filter "label=flapjack-sil.call=$call_id") < max_jobs )) || exit 1
         container -d --name "$1" --label flapjack-sil.flight=1 --cpus "$CPUS_PER_FLIGHT" \
-            --network none -v "$src:$src:ro" ${elf:+-e FLAPJACK_ELF="$src/$elf"} "$img" \
+            --network none -v "$src:$src:ro" -e FLAPJACK_BOARD="$board" \
+            ${elf:+-e FLAPJACK_ELF="$src/$elf"} "$img" \
             bash -c 'mkdir -p "$0" && bash Scripts/sil/run-one.sh "$0" "$@" >"$0/run.log" 2>&1
                      rc=$?; echo "$rc" >"$0/exit_code"; exit "$rc"' \
             "/tmp/$2" --plan "$3" "${extra[@]}" >/dev/null || exit 2
@@ -173,16 +175,17 @@ fly() {
 
 cmd_run() {
     local plans=() pids=() i p failed=0
-    max_jobs=0 elf="" extra=()
+    max_jobs=0 elf="" extra=() board=$DEFAULT_BOARD
     while (( $# )); do
         case $1 in
             -j)    max_jobs=$2; shift 2 ;;
+            -b)    board=$2; shift 2 ;;
             --elf) elf=$2; shift 2 ;;
             --)    shift; extra=("$@"); break ;;
             *)     plans+=("$1"); shift ;;
         esac
     done
-    (( ${#plans[@]} )) || die "usage: run [-j N] [--elf PATH] PLAN... [-- sim args]"
+    (( ${#plans[@]} )) || die "usage: run [-j N] [-b BOARD] [--elf PATH] PLAN... [-- sim args]"
     if (( $(cmd_free) == 0 )); then
         echo "sil: $(hostname) has no free flight slot" >&2
         exit 3
@@ -198,7 +201,7 @@ cmd_run() {
     if [[ -n $elf ]]; then
         [[ -f $src/$elf ]] || die "no such ELF in the snapshot: $elf"
     else
-        build_fw "${DEFAULT_BUILD[@]}"
+        build_fw -b "$board" "${DEFAULT_BUILD[@]:2}"
     fi
 
     echo "sil: ${#plans[@]} flight(s), at most $(capacity) at once on this server" >&2
@@ -218,5 +221,5 @@ cmd_build() {
 
 case ${1:-} in
     free|run|build|stop) cmd=$1; shift; "cmd_$cmd" "$@" ;;
-    *) die "usage: free | run [-j N] [--elf PATH] PLAN... [-- sim args] | build [args] | stop [ID]" ;;
+    *) die "usage: free | run [-j N] [-b BOARD] [--elf PATH] PLAN... [-- sim args] | build [args] | stop [ID]" ;;
 esac

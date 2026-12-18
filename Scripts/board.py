@@ -77,8 +77,13 @@ TOOLS_ROOT    = PROJECT_ROOT / "Tools"
 BOARDS  = ["nucleo-h747zi", "flapjack-v1", "flapjack-v4"]
 # MCUs with no CM4: always built and flashed as a single-core image.
 SINGLE_CORE_BOARDS = {"flapjack-v4"}
-# Renode models the H747's CM7 only.
-RENODE_BOARDS = ["nucleo-h747zi", "flapjack-v1"]
+# Renode runs the CM7 alone. Each board names the machine script that loads its
+# platform description and the parts on its sensor sockets (imu, mag, baro).
+RENODE_BOARDS = {
+    "nucleo-h747zi": ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390")),
+    "flapjack-v1":   ("flapjack_v1.resc", ("BMI323", "MMC5983", "BMP390")),
+    "flapjack-v4":   ("flapjack_v4.resc", ("BMI323", None, None)),
+}
 CONFIGS = ["Debug", "Release"]
 
 # Mirrors CFG_LOG_LEVEL_* in Firmware/target/cfgs/cfg.h.
@@ -686,6 +691,7 @@ def _renode_binary() -> str:
 
 def cmd_renode(args: argparse.Namespace) -> None:
     config = "Release" if "r" in args.flags else "Debug"
+    board_script, parts = RENODE_BOARDS[args.board]
     # Renode models the CM7 only, so it always wants the single-core tree; a
     # dual-core image spins forever in main() waiting on s_IsCM4Ready.
     out_dir = output_dir(args.board, config, single_core=True)
@@ -723,6 +729,7 @@ def cmd_renode(args: argparse.Namespace) -> None:
     # needs that UART's `frequency:` pinned in flapjack_h7_cm7.repl.
     monitor_cmds = "; ".join([
         f"$bin=@{elf.resolve().as_posix()}",
+        f"$board=@{(RENODE_SCRIPT.parent / board_script).resolve().as_posix()}",
         f"i @{RENODE_SCRIPT.resolve().as_posix()}",
         f'emulation CreateSyncSocketTerminal {args.port} "simlink"',
         "connector Connect sysbus.usart1 simlink",
@@ -759,9 +766,9 @@ def cmd_renode(args: argparse.Namespace) -> None:
         print(f"  clock    : localhost:{args.ec_port}  (lock-step: paused until `board.py sim` steps it)")
     else:
         print("  clock    : free-running against wall-clock (bridge needs --no-lockstep)")
-    print(f"  imu      : socket://localhost:{IMU_SAMPLE_PORT}  (emulated BMI323,  Scripts/renode/BMI323.cs)")
-    print(f"  mag      : socket://localhost:{MAG_SAMPLE_PORT}  (emulated MMC5983, Scripts/renode/MMC5983.cs)")
-    print(f"  baro     : socket://localhost:{BARO_SAMPLE_PORT}  (emulated BMP390,  Scripts/renode/BMP390.cs)")
+    for role, port, part in zip(("imu", "mag", "baro"), (IMU_SAMPLE_PORT, MAG_SAMPLE_PORT, BARO_SAMPLE_PORT), parts):
+        model = f"emulated {part}, Scripts/renode/{part}.cs" if part else "no model yet"
+        print(f"  {role:<9}: socket://localhost:{port}  ({model})")
     # bridge.py defaults every one of these six wires, so the usual invocation
     # names none of them. Spell them out only when this run is NOT on the
     # defaults, or the printed command would target the wrong ports.

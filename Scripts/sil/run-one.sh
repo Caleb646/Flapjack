@@ -4,7 +4,8 @@
 # container's own network namespace is what keeps parallel runs apart, and its
 # exit (docker run --init) is what reaps Renode.
 #
-#   run-one.sh OUT_DIR [board.py sim args...]     (FLAPJACK_ELF overrides the image)
+#   run-one.sh OUT_DIR [board.py sim args...]     (FLAPJACK_ELF overrides the image,
+#                                                  FLAPJACK_BOARD the board: flapjack-v1)
 set -u
 out=$1; shift
 cd "$(dirname "$0")/../.."
@@ -16,7 +17,7 @@ for a in "$@"; do
     [ "$a" = --no-lockstep ] && clock=no-lockstep ports='4000|4001|4002|4010|4011|4012' nports=6
 done
 
-python3 Scripts/board.py renode -b flapjack-v1 --$clock ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
+python3 Scripts/board.py renode -b "${FLAPJACK_BOARD:-flapjack-v1}" --$clock ${FLAPJACK_ELF:+--elf "$FLAPJACK_ELF"} \
     >"$out/renode.log" 2>&1 &
 renode=$!
 

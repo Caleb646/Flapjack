@@ -1,80 +1,12 @@
-// Flapjack single-core CM7 overlay on Renode's shipped STM32H7 platform.
+// Flapjack V1 single-core CM7 overlay on Renode's shipped STM32H7 platform.
 //
 // Extends platforms/cpus/stm32h747.repl (resolved against Renode's install dir)
 // rather than redefining it: the upstream memory map already matches
-// Firmware/platform/stm32h747/cm7/cm7_flash.ld exactly.
+// Firmware/platform/stm32h747/cm7/cm7_flash.ld exactly. The clocks, SPI
+// instances and IMU are shared with V4 and live in flapjack_h7_common.repl.
 
 using "platforms/cpus/stm32h747.repl"
-
-// --- Clock tree -------------------------------------------------------------
-// The firmware runs SYSCLK from PLL1P at 400 MHz (platform.c). Renode's
-// STM32H7_RCC does not model the D1/D2/D3 prescaler registers, so the HAL reads
-// them back as 0 (div1) and computes 400 MHz for HCLK/PCLK1/PCLK2 too, where
-// the board has 200/100/100. Every clock below is pinned to what the HAL
-// believes, not to the board, so the rates it programs come out right.
-
-nvic:
-    systickFrequency: 400000000
-
-// The board's CPU clock, so load problems show here as they would there.
-cpu:
-    PerformanceInMips: 400
-
-timer16:                        // HAL timebase (stm32h7xx_hal_timebase_tim.c)
-    frequency: 400000000
-
-timer2:                         // Platform_GetMicroseconds() (platform.c), prescaled to 1 MHz
-    frequency: 400000000
-
-usart1:                         // debug log / sim link
-    frequency: 400000000
-
-usart2:                         // UBX GPS receiver (BRD_GET_UART_ID(GPS))
-    frequency: 400000000
-
-usart3:                         // CRSF RC receiver (BRD_GET_UART_ID(RX))
-    frequency: 400000000
-
-// --- DWT --------------------------------------------------------------------
-// platform.c enables DWT->CYCCNT at boot (Platform_Init). stm32h7.repl declares
-// the DWT itself now (Renode 1.17.1 nightlies onward, which is what `board.py
-// install` fetches), so this only re-clocks it to match the clock tree above:
-// redeclaring it fails LoadPlatformDescription with "Variable 'dwt' was already
-// declared", and that error goes to the monitor socket only - on the console
-// Renode just looks hung after "Including script(s)".
-
-dwt:
-    frequency: 400000000
-
-// --- SPI --------------------------------------------------------------------
-// Spi_InitSystem() runs unconditionally from main() and touches SPI1/3/5, which
-// stm32h7.repl leaves as bare Tags. The STM32H7_SPI model already exists, so
-// give them real instances rather than letting HAL_SPI_Init poke at tags.
-
-spi1: SPI.STM32H7_SPI @ sysbus 0x40013000
-spi3: SPI.STM32H7_SPI @ sysbus 0x40003C00
-spi5: SPI.STM32H7_SPI @ sysbus 0x40015000
-
-// --- IMU --------------------------------------------------------------------
-// BMI323 on SPI1, chip select on PC4 (IMU_SPI_NSS_GPIO_* in
-// target/flapjack_v1/flapjack_v1.h). The model is compiled at load time from
-// Scripts/renode/BMI323.cs, which flapjack_sil.resc includes before this file.
-//
-// STM32H7_SPI is a NullRegistrationPointPeripheralContainer, so it takes
-// exactly one child - fine here, SPI1 has only the IMU. SPI5 carries two, and
-// hangs them off an SPI.SPIMultiplexer below.
-
-bmi323: Sensors.BMI323 @ spi1
-    port: 4010
-    IRQ -> gpioPortC@5
-    // INT1 -> PC5 (BMI323_INT_GPIO_* in target/flapjack_v1/flapjack_v1.h). The
-    // port forwards pin 5 to syscfg#2@5 upstream, so this reaches EXTI line 5
-    // and EXTI9_5_IRQn without anything further here.
-
-// Keep the syscfg/EXTI path for PC4 and fan the same pin out to the IMU's chip
-// select; the driver drives it with HAL_GPIO_WritePin (SPI_NSS_SOFT).
-gpioPortC:
-    4 -> syscfg#2@4 | bmi323@0
+using "./flapjack_h7_common.repl"
 
 // --- Mag + baro -------------------------------------------------------------
 // MMC5983MA and BMP390 share SPI5 on separate chip selects (mag PF4, baro PF6 -
