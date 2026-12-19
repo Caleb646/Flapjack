@@ -262,7 +262,6 @@ static eSTATUS_t IMUCalibrate (vIMU_t* pIMU, uint8_t calibSelection, uint8_t app
 static eSTATUS_t IMUSetupInterrupts (vIMU_t* pIMU);
 static eSTATUS_t IMUSetupFifo (vIMU_t* pIMU);
 // static eSTATUS_t IMUEnableInterrupts (vIMU_t* pIMU);
-static eSTATUS_t IMUDisableInterrupts (vIMU_t* pIMU);
 static eSTATUS_t
 IMUConvertRaw (eImuAccRange_t aRange, Vec3i ra, eImuGyroRange_t gRange, Vec3i rg, Vec3f* pAccelOut, Vec3f* pGyroOut);
 
@@ -871,19 +870,6 @@ STATIC eSTATUS_t IMUEnableInterrupts (vIMU_t* pIMU) {
     return IMUWriteReg (pIMU, BMI3_REG_IO_INT_CTRL, pEnableInterrupts, 2);
 }
 
-STATIC eSTATUS_t IMUDisableInterrupts (vIMU_t* pIMU) {
-
-    if (pIMU == NULL) {
-        return (eSTATUS_t)eIMU_NULL_PTR;
-    }
-
-    // Disable the INT1 and INT2 outputs.
-    uint8_t pDisableInterrupts[2] = { 0, 0 };
-    eSTATUS_t status              = IMUWriteReg (pIMU, BMI3_REG_IO_INT_CTRL, pDisableInterrupts, 2);
-
-    return status;
-}
-
 STATIC eSTATUS_t IMUConvertRaw (eImuAccRange_t aRange, Vec3i ra, eImuGyroRange_t gRange, Vec3i rg, Vec3f* pAccelOut, Vec3f* pGyroOut) {
 
     if (pAccelOut == NULL || pGyroOut == NULL) {
@@ -1278,6 +1264,7 @@ eSTATUS_t IMUCompareConfs (IMUAccConf aconf, IMUGyroConf gconf, IMUAccConf aconf
 }
 
 STATIC bool Bmi323_IsDataReady (void* ctx) {
+    FJ_UNUSED (ctx);
     // TODO
     return true;
 }

@@ -33,7 +33,6 @@ set(CMAKE_C_FLAGS_DEBUG "-Og -g")
 # -g changes no code, only the ELF; without it gdb and bench reads have no struct layouts.
 set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG -g")
 
-set(TESTS_ROOT "${FLAPJACK_ROOT}/Tests")
 set(FIRMWARE_ROOT "${FLAPJACK_ROOT}/Firmware")
 set(PLATFORM_ROOT "${FIRMWARE_ROOT}/platform")
 set(TARGET_ROOT "${FIRMWARE_ROOT}/target")
@@ -140,7 +139,6 @@ set(CFLAGS
     -Wcast-qual
     -Wfloat-equal
     -Wformat=2
-    -Winline
     -Wnested-externs
     -Wpointer-arith
     -Wredundant-decls
@@ -153,53 +151,22 @@ set(CFLAGS
     -Wwrite-strings
     -Wstrict-aliasing
     #
-    # Promoted to errors, deliberately, while the rest stay warnings.
-    #
-    # These are the only ones in the set that mean "this call does not match
-    # the thing being called", and all are silent at runtime until they corrupt
-    # something. A BaroData_t vtable change left drivers/baro/sim.c on the old
-    # two-float signature; the build still said "Build complete", and the FC then
+    # Every warning is an error. Warnings that only warn pile up until the one
+    # that matters is buried: a BaroData_t vtable change left drivers/baro/sim.c
+    # on the old signature, the build still said "Build complete", and the FC
     # wrote a float through an uninitialised pointer on every sample - the SIL
-    # went dark with no fault, no log, and nothing to grep for. main.c called
-    # Spi_InitSystem() with no declaration in scope for the same reason: the
-    # warning was there, buried in ~150 others. LOG_4_FLOATS passed its values
-    # as surplus format arguments and printed a literal "%d" in their place; a
-    # short argument list makes tfp_format read whatever is next on the stack.
-    #
-    # -Werror as a whole is not on: there are too many pre-existing warnings for
-    # that to be a small change. These are free today and catch the failure
-    # mode that costs the most time.
-    -Werror=incompatible-pointer-types
-    -Werror=implicit-function-declaration
-    -Werror=format
-    # -Werror=format also resets -Wformat=2 back to level 1, silently dropping
-    # these two, so they are named explicitly.
-    -Werror=format-nonliteral
-    -Werror=format-security
+    # went dark with no fault and nothing to grep for. Its warning was one of
+    # ~150. Fix a new warning, or turn that one check off here with a reason.
+    -Werror
 )
+# -Og never inlines a plain `inline` function, so in Debug every one of them
+# warns. The warning is only news when an optimised build refuses one.
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    list(APPEND CFLAGS -Winline)
+endif()
 list(JOIN CFLAGS " " CFLAGS_STRING)
 
-if(HIL_TEST STREQUAL "True")
-
-    file(GLOB_RECURSE HIL_SRCS
-        "${TESTS_ROOT}/HIL/*.c"
-        "${TESTS_ROOT}/HIL/*.s"
-        "${TESTS_ROOT}/unity/*.c"
-        "${TESTS_ROOT}/unity/*.s"
-    )
-    set(HIL_INCS
-        "${TESTS_ROOT}/HIL"
-        "${TESTS_ROOT}/unity"
-    )
-    list(APPEND APP_INCS "${HIL_INCS}")
-    list(APPEND APP_SRCS "${HIL_SRCS}")
-    list(APPEND APP_DEFS "UNITY_INCLUDE_CONFIG_H")
-
-else()
-
-    list(APPEND APP_SRCS "${FIRMWARE_ROOT}/main.c")
-
-endif()
+list(APPEND APP_SRCS "${FIRMWARE_ROOT}/main.c")
 
 include("${TARGET_ROOT}/target.cmake")
 

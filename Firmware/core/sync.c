@@ -12,8 +12,8 @@
 #define TASK_TYPE_IS_VALID(taskID) ((taskID) < eSYNC_TASKID_MAX)
 #define TASK_IS_VALID(pTASK)                                              \
     (                                                                     \
-    (pTASK) != NULL && ((SyncTaskHeader*)(pTASK))->magic == TASK_MAGIC && \
-    TASK_TYPE_IS_VALID (((SyncTaskHeader*)(pTASK))->taskID)               \
+    (pTASK) != NULL && (pTASK)->header.magic == TASK_MAGIC &&             \
+    TASK_TYPE_IS_VALID ((pTASK)->header.taskID)                           \
     )
 
 static SHARED_MEM_BSS_SECTION MailBox_t ga_MailBoxes[MAILBOX_COUNT] = { 0 };
@@ -78,6 +78,9 @@ STATIC eSTATUS_t SyncMailBoxWrite (uint32_t mbID, uint8_t const* pBuffer, uint32
 STATIC eSTATUS_t SyncMailBoxWriteNotify (uint32_t mbID, uint8_t const* pBuffer, uint32_t len) {
 
     eSTATUS_t status = SyncMailBoxWrite (mbID, pBuffer, len);
+    if (STATUS_FAIL (status)) {
+        return status;
+    }
     Platform_NotifyOtherCore ();
     return eSTATUS_SUCCESS;
 }
@@ -155,8 +158,7 @@ eSTATUS_t SyncProcessTasks (void) {
         if (!TASK_IS_VALID (&task)) {
             continue;
         }
-        SyncTaskHeader const* pHeader = (SyncTaskHeader const*)&task;
-        task_handler_fn_t fn          = SyncGetTaskHandler (pHeader->taskID);
+        task_handler_fn_t fn = SyncGetTaskHandler (task.header.taskID);
         if (fn != NULL) {
             fn (&task);
         }

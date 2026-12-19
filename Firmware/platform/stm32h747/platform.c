@@ -9,11 +9,11 @@
 #define HSEM_ID_0    (0U) /* CM4 boot release */
 #define HSEM_ID_LOCK (1U) /* Platform_LockTake */
 
-extern void __SHARED_MEM_BSS_START__;
-extern void __SHARED_MEM_BSS_END__;
-extern void __SHARED_MEM_DATA_START__;
-extern void __SHARED_MEM_DATA_END__;
-extern void __SHARED_MEM_DATA_FLASH_START__;
+extern uint8_t __SHARED_MEM_BSS_START__[];
+extern uint8_t __SHARED_MEM_BSS_END__[];
+extern uint8_t __SHARED_MEM_DATA_START__[];
+extern uint8_t __SHARED_MEM_DATA_END__[];
+extern uint8_t __SHARED_MEM_DATA_FLASH_START__[];
 
 static int SystemClock_Config(void);
 static int PeriphClock_Config(void);
@@ -50,13 +50,13 @@ int Platform_Init(void) {
     }
 #endif
 
-    uint32_t const bssStart = (uint32_t)&__SHARED_MEM_BSS_START__;
-    uint32_t const bssEnd   = (uint32_t)&__SHARED_MEM_BSS_END__;
+    uint32_t const bssStart = (uint32_t)__SHARED_MEM_BSS_START__;
+    uint32_t const bssEnd   = (uint32_t)__SHARED_MEM_BSS_END__;
     memset ((void*)bssStart, 0, bssEnd - bssStart);
 
-    uint32_t const dataStart      = (uint32_t)&__SHARED_MEM_DATA_START__;
-    uint32_t const dataEnd        = (uint32_t)&__SHARED_MEM_DATA_END__;
-    uint32_t const dataFlashStart = (uint32_t)&__SHARED_MEM_DATA_FLASH_START__;
+    uint32_t const dataStart      = (uint32_t)__SHARED_MEM_DATA_START__;
+    uint32_t const dataEnd        = (uint32_t)__SHARED_MEM_DATA_END__;
+    uint32_t const dataFlashStart = (uint32_t)__SHARED_MEM_DATA_FLASH_START__;
     memcpy ((void*)dataStart, (void*)dataFlashStart, dataEnd - dataStart);
 
     HAL_Init();
@@ -191,13 +191,13 @@ int SystemClock_Config (void) {
     RCC_OscInitTypeDef RCC_OscInitStruct = { 0 };
     RCC_ClkInitTypeDef RCC_ClkInitStruct = { 0 };
 
+    /* The supply must match how the board wires VCAP and VDDLDO: the wrong one
+     * can leave the core unpowered until a power cycle. */
 #if defined(USE_PWR_DIRECT_SMPS_SUPPLY)
-#warning "Using SMPS power supply. Ensure that the board is configured for SMPS and not LDO!"
     HAL_PWREx_ConfigSupply (PWR_DIRECT_SMPS_SUPPLY);
 #endif /* USE_PWR_DIRECT_SMPS_SUPPLY && SMPS */
 
 #if defined(USE_PWR_LDO_SUPPLY)
-#warning "Using LDO power supply. Ensure that the board is configured for LDO and not SMPS!"
     HAL_PWREx_ConfigSupply (PWR_LDO_SUPPLY);
 #endif /* USE_PWR_LDO_SUPPLY */
 
@@ -224,9 +224,6 @@ int SystemClock_Config (void) {
     RCC_OscInitStruct.PLL.PLLRGE          = RCC_PLL1VCIRANGE_2;
     RCC_OscInitStruct.PLL.PLLVCOSEL       = RCC_PLL1VCOWIDE;
     RCC_OscInitStruct.PLL.PLLFRACN        = 0;
-#if HSE_VALUE == 0U
-#warning "HSE_VALUE is not defined or set to 0. HSE oscillator will be disabled. Ensure that HSE_VALUE is set correctly if using an external crystal."
-#endif
     if (HSE_VALUE == 0U) {
         RCC_OscInitStruct.HSEState = RCC_HSE_OFF;
         RCC_OscInitStruct.OscillatorType &= ~RCC_OSCILLATORTYPE_HSE;

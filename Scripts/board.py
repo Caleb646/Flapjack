@@ -6,7 +6,7 @@ Commands
 --------
   install           Install SDK tools (ARM GCC, LLVM, OpenOCD; Renode on Windows)
   build             Configure and build firmware
-  flash             Flash firmware; optionally run HIL tests
+  flash             Flash firmware
   gen               Regenerate protobuf + umsg sources (no toolchain/build)
   renode            Boot the firmware under the Renode CM7 emulator (SIL)
   sim               Run the JSBSim HIL bridge (host side of the sim link)
@@ -23,8 +23,6 @@ Examples
   python3 Scripts/board.py build --board flapjack-v1 -D sim
   python3 Scripts/board.py flash --board nucleo-h747zi
   python3 Scripts/board.py flash --board nucleo-h747zi -f r
-  python3 Scripts/board.py flash --board nucleo-h747zi -f t
-  python3 Scripts/board.py flash --board nucleo-h747zi -f dt --port /dev/ttyUSB0 --baud 115200
   python3 Scripts/board.py gen
   python3 Scripts/board.py sim --port COM7 --dry-run
   python3 Scripts/board.py gui
@@ -44,7 +42,6 @@ Examples
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -445,17 +442,15 @@ def cmd_build(args: argparse.Namespace) -> None:
     # ── Parse flags string character-by-character ──────────────────────────────
     config      = 'Debug'
     clean       = False
-    build_tests = False
     regen       = False
 
     for ch in args.flags.lower():
         if   ch == 'd': config      = 'Debug'
         elif ch == 'r': config      = 'Release'
         elif ch == 'c': clean       = True
-        elif ch == 't': build_tests = True
         elif ch == 'g': regen       = True
         else:
-            print(f"ERROR: Unknown flag '{ch}'. Valid: d=Debug, r=Release, c=clean, t=tests, g=generate")
+            print(f"ERROR: Unknown flag '{ch}'. Valid: d=Debug, r=Release, c=clean, g=generate")
             sys.exit(1)
 
     if args.board in SINGLE_CORE_BOARDS:
@@ -500,7 +495,6 @@ def cmd_build(args: argparse.Namespace) -> None:
         f"-DCMAKE_BUILD_TYPE={config}",
         f"-DBOARD_NAME={args.board}",
         f"-DDRIVER_PROFILE={args.drivers}",
-        f"-DHIL_TEST={build_tests}",
         f"-DSINGLE_CORE={'ON' if args.single_core else 'OFF'}",
     ]
     cmake_args.append(f"-DCFG_LOG_LEVEL={LOG_LEVELS[getattr(args, 'log_level', 'debug')]}")
@@ -529,7 +523,7 @@ def cmd_build(args: argparse.Namespace) -> None:
 #  flash
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _flash(board: str, config: str, run_tests: bool, openocd: str) -> None:
+def _flash(board: str, config: str, openocd: str) -> None:
     # A dual-core board flashes both cores, so it wants the dual-core tree.
     single = board in SINGLE_CORE_BOARDS
     out    = output_dir(board, config, single_core=single)
@@ -560,8 +554,7 @@ def _flash(board: str, config: str, run_tests: bool, openocd: str) -> None:
     for c in cmds:
         cmd += ["-c", c]
 
-    label = "hw-test firmware" if run_tests else f"{config} firmware"
-    print(f"Flashing {label} to {board} …")
+    print(f"Flashing {config} firmware to {board} …")
     result = subprocess.run(cmd)
     if result.returncode != 0:
         print(f"ERROR: openocd exited with code {result.returncode}")
@@ -573,85 +566,17 @@ def _flash(board: str, config: str, run_tests: bool, openocd: str) -> None:
     print("Flash complete.\n")
 
 
-def _run_tests(port: str, baud: int, timeout: float) -> None:
-    try:
-        import serial
-        import serial.tools.list_ports
-    except ImportError:
-        print("ERROR: pyserial not installed.  Run: pip install pyserial")
-        sys.exit(2)
-
-    print(f"Opening {port} at {baud} baud …")
-    # print([(port.device, port.description) for port in serial.tools.list_ports.comports()])
-    try:
-        ser = serial.Serial(port, baud, timeout=20)
-    except serial.SerialException as e:
-        print(f"ERROR: {e}")
-        sys.exit(2)
-
-    # Unity output format:
-    #   file.c:42:test_name:PASS
-    #   file.c:42:test_name:FAIL:Expected X Was Y
-    #   -----------------------
-    #   N Tests N Failures N Ignored
-    #   OK  (or FAIL)
-    _result_re  = re.compile(r'^.+:\d+:.+:(PASS|FAIL.*)$')
-    _summary_re = re.compile(r'^(\d+) Tests (\d+) Failures \d+ Ignored$')
-
-    failures = 0
-    total = 0
-    found_summary = False
-    deadline = time.monotonic() + timeout
-
-    while time.monotonic() < deadline:
-        raw = ser.readline()
-        if not raw:
-            continue
-        try:
-            line = raw.decode("ascii", errors="replace").strip()
-        except Exception:
-            continue
-        if not line:
-            continue
-
-        print(line)
-
-        if _result_re.match(line):
-            total += 1
-            if ":FAIL" in line:
-                failures += 1
-        elif m := _summary_re.match(line):
-            total    = int(m.group(1))
-            failures = int(m.group(2))
-            found_summary = True
-            break
-
-    ser.close()
-
-    if not found_summary:
-        print(f"\nERROR: Timed out after {timeout}s waiting for Unity summary line.")
-        sys.exit(2)
-
-    passed = total - failures
-    print(f"\n{'='*40}\nResult: {passed}/{total} tests passed\n{'='*40}")
-    sys.exit(0 if failures == 0 else 1)
-
-
 def cmd_flash(args: argparse.Namespace) -> None:
-    config     = 'Debug'
-    run_tests  = False
+    config = 'Debug'
 
     for ch in args.flags.lower():
-        if   ch == 'd': config    = 'Debug'
-        elif ch == 'r': config    = 'Release'
-        elif ch == 't': run_tests = True
+        if   ch == 'd': config = 'Debug'
+        elif ch == 'r': config = 'Release'
         else:
-            print(f"ERROR: Unknown flag '{ch}'. Valid: d=Debug, r=Release, t=run tests")
+            print(f"ERROR: Unknown flag '{ch}'. Valid: d=Debug, r=Release")
             sys.exit(1)
 
-    _flash(args.board, config, run_tests, _OPENOCD_PATH)
-    if run_tests:
-        _run_tests(args.port, args.baud, args.timeout)
+    _flash(args.board, config, _OPENOCD_PATH)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -859,7 +784,7 @@ def main() -> None:
                          help="Target board")
     p_build.add_argument("--flags", "-f", default="d", metavar="FLAGS",
                          help="Build flags (combine freely): d=Debug, r=Release, "
-                              "c=clean, t=HIL tests, g=regen proto+umsg")
+                              "c=clean, g=regen proto+umsg")
     p_build.add_argument("--drivers", "-D", default="default", metavar="PROFILE",
                          help="Driver profile in Firmware/drivers/profiles/ "
                               "(e.g. default=real hardware, sim=no hardware)")
@@ -873,18 +798,12 @@ def main() -> None:
                               "also gates LOG_DATA, which is what the GUI plots.")
 
     # ── flash ──────────────────────────────────────────────────────────────────
-    p_flash = sub.add_parser("flash", help="Flash firmware and optionally run HIL tests",
+    p_flash = sub.add_parser("flash", help="Flash firmware",
                               formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p_flash.add_argument("--board", "-b", required=True, choices=BOARDS,
                          help="Target board")
     p_flash.add_argument("--flags", "-f", default="d", metavar="FLAGS",
-                         help="Flash flags (combine freely): d=Debug, r=Release, t=run tests")
-    p_flash.add_argument("--port", default="/dev/ttyACM0",
-                         help="Serial port for test output")
-    p_flash.add_argument("--baud", type=int, default=230400,
-                         help="Baud rate")
-    p_flash.add_argument("--timeout", type=float, default=30,
-                         help="Seconds to wait for RESULTS line")
+                         help="Flash flags: d=Debug, r=Release")
     p_flash.add_argument("--openocd", default=None,
                          help="Path to openocd binary (auto-detected if omitted)")
 

@@ -4,7 +4,6 @@
 /*
  * Bit-banged DShot wire protocol, private to the DShot motor backend. The
  * device layer never sees this; it goes through MotorDriver_t (motordrv.h).
- * This is a header only so that the HIL test can drive the bitstream directly.
  */
 
 #include "hal.h"

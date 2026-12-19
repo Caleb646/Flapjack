@@ -1,12 +1,9 @@
 # Flapjack tests
 
-Two independent suites that share nothing but the vendored Unity in `Tests/unity/`.
-
-| | `Tests/UnitTest/` | `Tests/HIL/` |
-|---|---|---|
-| Runs on | the host (x86) | the board |
-| Built by | `Tests/CMakeLists.txt` (standalone CMake project) | the firmware build, `board.py build -f t` |
-| Purpose | pure logic against controlled inputs | drivers against real peripherals |
+The host unit tests in `Tests/UnitTest/`, built by `Tests/CMakeLists.txt` (a standalone CMake
+project) against the vendored Unity in `Tests/unity/`. The on-board HIL suite (`Tests/HIL/`, built
+with `board.py build -f t`) was removed on 2026-12-18: it covered only DShot timing on the nucleo,
+had stopped linking, and the SIL and the bench tools cover the board now.
 
 ---
 
@@ -83,29 +80,9 @@ above; the sources are in git history.
 
 ---
 
-## HIL tests
+## The SIL
 
-Firmware compiled with `HIL_TEST=True` runs Unity on the board at boot and streams results over
-UART:
-
-```bash
-python Scripts/board.py build -b flapjack-v1 -f t
-python Scripts/board.py flash -b flapjack-v1 -f t --port <PORT> --baud 230400
-```
-
-`flash -f t` parses the stream and exits 0 (all pass) or 1 (failures). Output format:
-
-```
-file.c:42:test_name:PASS
-file.c:43:test_name:FAIL:Expected X Was Y
-N Tests M Failures 0 Ignored
-```
-
----
-
-## The third kind: the SIL
-
-Neither suite covers the GNC loop end to end. That is the SIL's job — Renode plus JSBSim, driven
+The unit tests do not cover the GNC loop end to end. That is the SIL's job — Renode plus JSBSim, driven
 by `board.py renode` and `board.py sim`. A flight plan run (`sim --plan …`) exits 0 or 1 on a set
 of physics invariants, which makes it usable as a coarse regression gate. See the
 `flapjack-sil-debugging` skill.

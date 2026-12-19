@@ -17,10 +17,6 @@ python3 Scripts/board.py build --board nucleo-h747zi --config Release
 # Flash to hardware via ST-Link
 python3 Scripts/board.py flash --board nucleo-h747zi
 
-# Build and run HIL tests
-python3 Scripts/board.py build --board nucleo-h747zi --build-tests
-python3 Scripts/board.py flash --board nucleo-h747zi --run-tests --port /dev/ttyACM0 --baud 230400
-
 # Install the Python tooling deps (base + optional extras)
 pip install -e ".[sim,gui,gen]"
 
@@ -124,18 +120,6 @@ Build artifacts land in `Build/<board>/<config>/` as `cm7.elf` and `cm4.elf`. CM
 - **`utils.py`** — two helpers used by other scripts: `is_installed(binary)` (shutil.which) and `run_command(cmd, ...)` (subprocess, exits on failure).
 - **`stm32h747_dual_core.cfg`** — OpenOCD config for the dual-core STM32H747, used by `flash -b flapjack-v1`. Enables `DUAL_BANK` and `DUAL_CORE`, resets with the stock SYSRESETREQ (no NRST: `srst_only` times out on the H7 with the HLA ST-Link driver), flashes both CM7 and CM4 banks.
 - **`nucleo_h747zi.cfg`** — used by `flash -b nucleo-h747zi`. Sources `stm32h747_dual_core.cfg` and adds `reset_config srst_only srst_nogate connect_assert_srst` (connect under reset).
-
-### HIL test flow
-
-HIL tests live in `Tests/HIL/`. The firmware is compiled with `HIL_TEST=True` (CMake flag set by `--build-tests`). On boot, the board runs Unity test cases and streams results over UART in the format:
-
-```
-file.c:42:test_name:PASS
-file.c:43:test_name:FAIL:Expected X Was Y
-N Tests M Failures 0 Ignored
-```
-
-`flash --run-tests` opens the serial port, streams output to stdout, and exits 0 (all pass) or 1 (failures). Requires `pip install pyserial`.
 
 ### Toolchain layout (after install)
 

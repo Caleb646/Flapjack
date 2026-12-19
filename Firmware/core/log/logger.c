@@ -54,8 +54,7 @@ static void LoggerWriteChar (void* p, char ch);
 static eSTATUS_t LoggerSyncUARTTaskHandler (DefaultTask const* pTask) {
     // Write the other core's ring buffer out to the UART
     if (PRIMARY_LOGGER_IS_ME () == true) {
-        SyncTaskUartOut const* pSyncTaskUartOut = (SyncTaskUartOut const*)pTask;
-        return LoggerWriteToSinks (LoggerGetOtherRingBuf (), pSyncTaskUartOut->len);
+        return LoggerWriteToSinks (LoggerGetOtherRingBuf (), pTask->uartOut.len);
     }
     return eSTATUS_SUCCESS;
 }
@@ -130,9 +129,6 @@ static void LoggerWriteChar_Blocking (char ch) {
 }
 
 static void LoggerWriteChar_NonBlocking (char ch) {
-
-    static int tempCount = 0;
-    ++tempCount;
 
     vRingBuff_t* pMyRingBuf = LoggerGetMyRingBuf ();
     RingBuffWrite (pMyRingBuf, (void*)&ch, 1U);

@@ -48,7 +48,7 @@ eSTATUS_t Rx_Init (void) {
     return eSTATUS_SUCCESS;
 }
 
-eSTATUS_t Rx_Update (uint32_t usCurrentTime, uint32_t usDeltaTime) {
+eSTATUS_t Rx_Update (uint32_t usCurrentTime) {
 
     Rx_t* pRx = &g_Rx;
 

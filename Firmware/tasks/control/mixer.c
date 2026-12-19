@@ -302,7 +302,8 @@ uint32_t Mixer_MixServos (Mixer_t* pMixer, float const pidData[AXIS_IDX_COUNT], 
 
         float us = (float)SERVO_CENTER_US_DC +
                    (travel * (float)(SERVO_RIGHT_US_DC - SERVO_CENTER_US_DC));
-        servoOutputs[i] = (uint16_t)clipf32 (us, (float)SERVO_LEFT_US_DC, (float)SERVO_RIGHT_US_DC);
+        float const clipped = clipf32 (us, (float)SERVO_LEFT_US_DC, (float)SERVO_RIGHT_US_DC);
+        servoOutputs[i]     = (uint16_t)clipped;
     }
 
     return (scale < 1.0F) ? Mixer_SatDirections (servoAxes, pidData) : 0U;

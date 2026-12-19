@@ -50,7 +50,7 @@ typedef struct {
 FJ_DECLARE_SHARED (Rx_t, g_Rx);
 
 eSTATUS_t Rx_Init (void);
-eSTATUS_t Rx_Update (uint32_t usCurrentTime, uint32_t usDeltaTime);
+eSTATUS_t Rx_Update (uint32_t usCurrentTime);
 
 // Latest decoded channel positions in microseconds, RC_CHANNEL_MIN..MAX. Held
 // from the last good frame, so pair it with Rx_IsLinkUp() to know whether they

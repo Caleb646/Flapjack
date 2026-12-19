@@ -24,10 +24,6 @@ typedef struct MailBox_t {
 typedef MailBox_t vMailBox_t;
 
 typedef struct {
-    uint64_t padding;
-} DefaultTask;
-
-typedef struct {
     uint8_t unused;
     uint8_t taskID;
     uint16_t magic;
@@ -37,6 +33,15 @@ typedef struct {
     SyncTaskHeader header;
     uint16_t len;
 } SyncTaskUartOut;
+
+/* What a mailbox carries. A union, so reading the header or a task's own
+ * fields from it is defined; casting the bytes to another struct was not
+ * (-Wstrict-aliasing). */
+typedef union {
+    uint64_t padding;
+    SyncTaskHeader header;
+    SyncTaskUartOut uartOut;
+} DefaultTask;
 
 STATIC_ASSERT (sizeof (SyncTaskHeader) == 4U, "");
 

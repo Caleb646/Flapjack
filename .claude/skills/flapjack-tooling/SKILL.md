@@ -32,7 +32,6 @@ the tool modules directly** (e.g. `python Scripts/sim/bridge.py`); go through `b
 | Release, clean, + regenerate code | `python Scripts/board.py build -b flapjack-v1 -f rcg` |
 | Regenerate proto + umsg only (no build) | `python Scripts/board.py gen` |
 | Flash to the board (ST-Link) | `python Scripts/board.py flash -b flapjack-v1` |
-| Build then run HIL unit tests | `build -b flapjack-v1 -f t` then `flash -b flapjack-v1 -f t --port <PORT> --baud 230400` |
 | Run the host unit tests | `cmake -S Tests -B Build/UnitTest -G "MinGW Makefiles"` then `cmake --build Build/UnitTest && ctest --test-dir Build/UnitTest` |
 | Bring up the sim link (no FDM) | `python Scripts/board.py sim --port <PORT> --dry-run` |
 | Run the full JSBSim sim | `python Scripts/board.py sim --port <PORT>` |
@@ -154,7 +153,7 @@ from flight-model faults, and sweeping gains without a Renode round trip.
 
 ### `build` / `flash` flags (`-f`, combine freely)
 
-`d`=Debug (default), `r`=Release, `c`=clean, `t`=HIL tests, `g`=regenerate proto+umsg.
+`d`=Debug (default), `r`=Release, `c`=clean, `g`=regenerate proto+umsg.
 Driver profile via `-D` on `build` (`default`=real hardware, `sim`=HIL). Artifacts land
 in `Build/<board>/<config>/` as `cm7.elf` / `cm4.elf`; a `--single-core` build goes to
 `Build/<board>/<config>-single-core/` (`cm7.elf` only) so a stale `cm4.elf` can never sit

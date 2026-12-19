@@ -15,7 +15,7 @@
             "args": [
                 "Scripts/board.py", "build",
                 "--board", "${input:boardName}",
-                "-f", "dgt"  
+                "-f", "dg"
             ],
             "group": "build",
             "presentation": {
@@ -41,27 +41,6 @@
                 "echo": true,
                 "reveal": "always",
                 "focus": false,
-                "panel": "shared"
-            }
-        },
-        {
-            "label": "flash firmware + run HIL tests",
-            "type": "shell",
-            "command": "python3",
-            "args": [
-                "Scripts/board.py", "flash",
-                "--board", "${input:boardName}",
-                "--config", "${input:buildConfig}",
-                "--run-tests",
-                "--port", "${input:serialPort}",
-                "--baud", "${input:baudRate}"
-            ],
-            "dependsOn": "build firmware",
-            "problemMatcher": [],
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": true,
                 "panel": "shared"
             }
         },
@@ -92,19 +71,6 @@
             "type": "pickString",
             "options": ["Debug", "Release"],
             "default": "Debug"
-        },
-        {
-            "id": "serialPort",
-            "description": "Serial port for UART output",
-            "type": "promptString",
-            "default": "/dev/ttyACM0"
-        },
-        {
-            "id": "baudRate",
-            "description": "Baud rate",
-            "type": "pickString",
-            "options": ["230400", "115200", "921600"],
-            "default": "230400"
         }
     ]
 }

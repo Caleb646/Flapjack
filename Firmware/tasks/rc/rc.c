@@ -42,14 +42,12 @@
 #define RC_ARM_SWITCH_OFF_US 1250U
 
 typedef struct {
-    uint32_t usLastUpdate;
     bool     armSwitch;
 } Rc_t;
 
 static Rc_t s_Rc;
 
 eSTATUS_t Rc_Init(void) {
-    s_Rc.usLastUpdate = GetMicroseconds();
     return Rx_Init();
 }
 
@@ -61,8 +59,7 @@ eSTATUS_t Rc_Update(void) {
      * regardless. Holding the last sticks and reporting the link state is what
      * lets a lost link be seen downstream, instead of the chain simply going
      * quiet. */
-    (void)Rx_Update(usNow, usNow - s_Rc.usLastUpdate);
-    s_Rc.usLastUpdate = usNow;
+    (void)Rx_Update(usNow);
 
     uint32_t const* ch = Rx_GetChannels();
 

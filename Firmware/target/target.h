@@ -41,6 +41,23 @@
 #define SERVO_2_ENABLED              0U
 #define BRD_SERVO_COUNT              (SERVO_1_ENABLED + SERVO_2_ENABLED)
 
+// Off unless the board header turns them on, so BRD_IS_ENABLED never tests an
+// undefined macro (-Wundef).
+#define UART_1_ENABLED               0U
+#define UART_2_ENABLED               0U
+#define UART_3_ENABLED               0U
+#define UART_4_ENABLED               0U
+#define UART_5_ENABLED               0U
+#define UART_6_ENABLED               0U
+#define SPI_1_ENABLED                0U
+#define SPI_2_ENABLED                0U
+#define SPI_3_ENABLED                0U
+#define SPI_4_ENABLED                0U
+#define SPI_5_ENABLED                0U
+#define I2C_1_ENABLED                0U
+#define I2C_2_ENABLED                0U
+#define USB_ENABLED                  0U
+
 #if defined(BOARD_NUCLEO_H747ZI)
 #include "nucleo_h747zi/nucleo_h747zi.h"
 #elif defined(BOARD_FLAPJACK_V1)
