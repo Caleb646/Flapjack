@@ -86,7 +86,10 @@ INA226 that never answers leaves `present` at 0, the safe side.
   neutral pulse only when a battery appears while disarmed, and parks the servos at 0 us (pin
   held low) when it goes. Until then the motor lines idle low and the servos sit at 0 us. The
   settings pass used to run in `main.c` before the scheduler; it now stalls everything below
-  Control for its few seconds, always disarmed.
+  Control for up to 5 s (`ENTRY_WINDOW_US`), always disarmed. A BLHeli_S ESC answers only while
+  it powers up, about 3 s in, so the pass reaches it only when the ESC powers up with it, never
+  after an FC-only reset or a reflash: those log `no bootloader response`, and the ESC keeps
+  its settings.
 - **Mission** refuses to arm without one ("no battery"), so `arm_ready` and the green LED follow.
 - **A battery lost while armed changes nothing** until disarm: that is a sagging pack in flight,
   and cutting the outputs is worse than the back-feed.

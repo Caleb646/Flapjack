@@ -42,19 +42,25 @@
 #define RUN_SETTLE_US        2000U
 
 /*
- * A running BLHeli_S jumps to its bootloader once it sees the signal line held
- * high for ~15 ms with no throttle signal, and an ESC that is still playing its
- * power-up tune gets there later. Each attempt is ~11 ms of traffic followed by
- * idle-high, so the period must leave well over 15 ms of steady high or the
- * attempts themselves keep the ESC out of its bootloader. For the same reason
- * the first attempt waits out ENTRY_IDLE_US: sent any sooner, it is the low
- * edge that restarts the ESC's count.
+ * BLHeli_S looks for a held-high line only while it starts up: an ESC that has
+ * started and sits with no signal ignores the line, even 10 s of steady high
+ * (bench, 2026-12-19). So this reaches an ESC only when it powers up with the
+ * FC, never after an FC-only reset or reflash.
  *
- * The window is a bench estimate, not a spec figure. It is also the boot-time
- * cost when the ESCs are unpowered (USB-only bench work).
+ * Measured on the left J_H_30 ESC (BLHeli_S 16.7) the same day, its bootloader
+ * first answered 2.6-3.1 s after a power cycle, after its power-up tune. A 2 s
+ * window gave up first, then drove the line low, so the ESC started normally.
+ * The window is that plus margin. It is also the boot-time cost whenever no ESC
+ * answers: USB-only bench work, or any FC-only reset.
+ *
+ * Each attempt is ~11 ms of traffic followed by idle-high, so the period must
+ * leave well over 15 ms of steady high or the attempts themselves keep the ESC
+ * out of its bootloader. For the same reason the first attempt waits out
+ * ENTRY_IDLE_US: sent any sooner, it is the low edge that restarts the ESC's
+ * count.
  */
 #define ENTRY_IDLE_US        20000U
-#define ENTRY_WINDOW_US      2000000U
+#define ENTRY_WINDOW_US      5000000U
 #define ENTRY_RETRY_US       100000U
 #define ENTRY_MIN_ATTEMPTS   3U
 
@@ -327,7 +333,7 @@ static eSTATUS_t ApplyOne (Line_t const* p, BLHeliSettings_t const* pWanted, uin
         }
         ++attempts;
         if (attempts >= ENTRY_MIN_ATTEMPTS && (int32_t)(GetMicroseconds () - usDeadline) >= 0) {
-            LOG_WARN ("ESC %u: no bootloader response (ESC unpowered?)", (unsigned)escNum);
+            LOG_WARN ("ESC %u: no bootloader response (unpowered, or already started: it listens only at power-up)", (unsigned)escNum);
             return eSTATUS_TIMEOUT;
         }
         WaitUntil (usAttempt + ENTRY_RETRY_US);
