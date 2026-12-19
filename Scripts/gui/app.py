@@ -15,14 +15,15 @@ import struct
 from gui import conf
 from link.framing import FrameParser
 from link import telemetry as tlm
+from proto import flapjack_pb2
 import serial.tools.list_ports
 
 _GUI_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CONF = conf.conf_init()
 
-START_DELIM = b"<"
-END_DELIM = b">"
+# A Log record's level as the console's level filter names it.
+CONSOLE_LEVELS = {1: "[ERROR]", 2: "[WARNING]", 3: "[INFO]", 4: "[DEBUG]"}
 
 # Sim link: the UDP feed from `board.py sim --gui-port`. A second interface
 # alongside the serial one, because during a SIL run the bridge owns the FC's
@@ -240,7 +241,6 @@ class FlightViewer(QtWidgets.QWidget):
         if not self.serial.setBaudRate(460800, QSerialPort.AllDirections):  # GCS_BAUD_RATE
         # if not self.serial.setBaudRate(9600, QSerialPort.AllDirections):
             raise RuntimeError("Could not set baud rate for serial port")
-        self.buffer = b""
         self.parser = FrameParser()
         self.fc = {}   # the newest of each telemetry message, by frame id
 
@@ -367,13 +367,44 @@ class FlightViewer(QtWidgets.QWidget):
                 cursor.removeSelectedText()
                 cursor.deleteChar()  # Remove the newline
 
+    def on_fc_log(self, rec):
+        """A log record from a real FC (Firmware/core/log/logger.c)."""
+        if rec.level == flapjack_pb2.LEVEL_DATA:
+            # A LOG_DATA stream: the record's function is its type, its text the JSON.
+            data = json.loads(rec.text)
+            if self.flight_data_log:
+                self.flight_data_log.write(json.dumps({"type": rec.function, "data": data}) + "\n")
+                self.flight_data_log.flush()
+            if rec.function == CONF.LOG_DATA_TYPE_ATTITUDE:
+                self.update_orientation(data)
+                self.plotter_tab.add_attitude_data(data)
+            elif rec.function == CONF.LOG_DATA_TYPE_PID_ATTITUDE:
+                self.plotter_tab.add_pid_attitude_data(data)
+            elif rec.function == CONF.LOG_DATA_TYPE_IMU_DATA:
+                self.plotter_tab.add_imu_data(data)
+            elif rec.function == CONF.LOG_DATA_TYPE_ACTUATORS:
+                self.actuator_tab.add_actuator_data(data)
+            return
+        self.log_console_line(tlm.format_log(rec), CONSOLE_LEVELS.get(rec.level, "[INFO]"))
+
+    def log_console_line(self, line, level):
+        if self.debug_log:
+            self.debug_log.write(line + "\n")
+            self.debug_log.flush()
+        self.append_debug_console(line, level)
+
     def on_fc_frame(self, msg_id, payload):
-        """A telemetry frame from a real FC (Firmware/tasks/gcs/telemetry.c)."""
+        """A frame from a real FC: a log record, or telemetry (Firmware/tasks/gcs/telemetry.c)."""
+        if msg_id == tlm.MSG_LOG:
+            self.on_fc_log(tlm.decode_log(payload))
+            return
         msg = tlm.decode(msg_id, payload)
         if msg is None:
             return
         self.fc[msg_id] = msg
-        if msg_id == tlm.MSG_STATUS:
+        if msg_id == tlm.MSG_HEARTBEAT:
+            self.log_console_line(tlm.format_heartbeat(msg), "[INFO]")
+        elif msg_id == tlm.MSG_STATUS:
             self.fc_status_label.setText(
                 f"FC: {'ARMED' if msg.armed else 'disarmed'} | "
                 f"RC {'up' if msg.rc_link_up else 'DOWN'} | nav_valid 0x{msg.nav_valid:x}")
@@ -386,48 +417,8 @@ class FlightViewer(QtWidgets.QWidget):
 
     @QtCore.pyqtSlot()
     def receive(self):
-        # Frames and log text share the wire; only the text carries <json>.
         for msg_id, payload in self.parser.feed(self.serial.readAll().data()):
             self.on_fc_frame(msg_id, payload)
-        self.buffer += self.parser.take_text()
-        while START_DELIM in self.buffer and END_DELIM in self.buffer:
-            start = self.buffer.find(START_DELIM)
-            end = self.buffer.find(END_DELIM, start)
-            if end == -1:
-                break
-            message = self.buffer[start + 1:end]
-            self.buffer = self.buffer[end + 1:]
-            try:
-                data = json.loads(message)
-                if data.get("type") == "debug":
-                    msg = json.dumps(data)
-                    if self.debug_log:
-                        self.debug_log.write(msg + "\n")
-                        self.debug_log.flush()
-                    self.append_debug_console(
-                        msg, level=data.get("lvl", "[INFO]")
-                        )
-                else:
-                    if self.flight_data_log: 
-                        self.flight_data_log.write(json.dumps(data) + "\n")
-                        self.flight_data_log.flush()
-                    if data.get("type") == CONF.LOG_DATA_TYPE_ATTITUDE:
-                        attitude_data = data.get("data", {})
-                        self.update_orientation(attitude_data)
-                        self.plotter_tab.add_attitude_data(attitude_data)
-                    elif data.get("type") == CONF.LOG_DATA_TYPE_PID_ATTITUDE:
-                        pid_attitude_data = data.get("data", {})
-                        self.plotter_tab.add_pid_attitude_data(pid_attitude_data)
-                    elif data.get("type") == CONF.LOG_DATA_TYPE_IMU_DATA:
-                        imu_data = data.get("data", {})
-                        self.plotter_tab.add_imu_data(imu_data)
-                    elif data.get("type") == CONF.LOG_DATA_TYPE_ACTUATORS:
-                        actuator_data = data.get("data", {})
-                        self.actuator_tab.add_actuator_data(actuator_data)
-            except json.JSONDecodeError:
-                self.append_debug_console(str(message), "[ERROR]")
-                print(f"Failed to decode JSON: {message}")
-                continue
 
     @QtCore.pyqtSlot()
     def send(self):

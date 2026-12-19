@@ -4,3 +4,6 @@ Attitude.euler          max_count:3  fixed_count:true
 Attitude.setpoint_euler max_count:3  fixed_count:true
 Position.pos_ned        max_count:3  fixed_count:true
 Position.vel_ned        max_count:3  fixed_count:true
+Log.function            max_size:40
+Log.text                max_size:181
+Heartbeat.hz            max_count:10 fixed_count:true

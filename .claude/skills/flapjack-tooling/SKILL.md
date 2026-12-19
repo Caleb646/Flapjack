@@ -212,9 +212,9 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
   `board.py gen` (or `build -f g`), which generates them with the venv's `grpc_tools` so the
   gencode matches the installed `protobuf` runtime. If you ever hit a protobuf `VersionError`,
   just re-run `board.py gen`.
-- **A `-D sim` build shares the debug UART.** Binary sim frames, ASCII debug logs and shell
+- **A `-D sim` build shares the debug UART.** Sim frames, log records (frame id 7) and shell
   commands all ride it together (`Firmware/tasks/gcs/gcs.c`), so logging and the
-  shell both work in HIL. `bridge.py` prints the log text to stdout.
+  shell both work in HIL. `bridge.py` prints each log record to stdout as one line.
 - **`--log-level {none,error,warn,info,debug}` compiles logs out**, it does not filter at
   runtime — the strings leave the image entirely (~9.5 kB at `none`). Default is `debug`.
   Careful: `debug` also gates `LOG_DATA`, which is what the GUI plots, so a build at `info` or

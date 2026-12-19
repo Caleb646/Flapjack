@@ -11,8 +11,8 @@ how to tell which layer is lying to you.
 ## Two facts that shape every investigation
 
 1. **A `-D sim` build logs normally.** `LOG_*` and the shell both work — the debug UART carries
-   ASCII log text interleaved with binary sim frames, and `bridge.py` prints the text to stdout
-   as it arrives. So reach for a log line first; the telemetry-hijack trick below is now only
+   each log line as a frame (a `Log` record, id 7) alongside the sim frames, and `bridge.py`
+   prints each one to stdout as it arrives. So reach for a log line first; the telemetry-hijack trick below is now only
    for values you need at full loop rate, not for basic visibility. Note `%f` prints nothing
    (`tfp_printf` ignores it) — scale to an integer. If logs are missing, check `--log-level`, which
    compiles them out.

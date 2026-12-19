@@ -12,7 +12,6 @@
  * SyncProcessTasks().
  */
 #define CFG_PRIMARY_LOGGER                   CM7_CPUID
-#define CFG_LOGGER_SHOULD_BLOCK_ON_OVERWRITE 1U
 
 /*
  * Compile-time log verbosity. The preprocessor removes every log call above

@@ -28,7 +28,7 @@ message ArmCmd {
 message CrashReportCmd {
 }
 
-// Logs one status line each from mission (arm gate) and heartbeat (CPU, motors).
+// Mission logs its arm gate, and telemetry sends a Heartbeat at once.
 message StatusCmd {
 }
 
@@ -42,9 +42,32 @@ message Command {
 }
 
 /*
+ * FC -> PC: one log line, frame id 7 (GCS_MSG_LOG). Every LOG_* call sends one
+ * (core/log/logger.c). text is cut at 180 bytes, ending in '~', which keeps a
+ * whole record inside a frame's 255-byte payload.
+ */
+enum LogLevel {
+    LEVEL_NONE  = 0;
+    LEVEL_ERROR = 1;
+    LEVEL_WARN  = 2;
+    LEVEL_INFO  = 3;
+    LEVEL_DEBUG = 4;
+    LEVEL_DATA  = 5;   // a LOG_DATA stream: function is its type, text its JSON
+}
+
+message Log {
+    uint32   uptime_ms = 1;   // GetMilliseconds() when it was logged
+    LogLevel level     = 2;
+    uint32   core      = 3;   // 7 = CM7, 4 = CM4
+    string   function  = 4;   // __func__
+    uint32   line      = 5;   // __LINE__
+    string   text      = 6;
+}
+
+/*
  * FC -> PC telemetry: small messages, each sent when it has news (see
- * tasks/gcs/telemetry.c for the rates). Frame ids 16-23, in this order, from
- * Attitude to Health (GCS_MSG_* in tasks/gcs/gcs.h).
+ * tasks/gcs/telemetry.c for the rates). Frame ids 16-24, in this order, from
+ * Attitude to Heartbeat (GCS_MSG_* in tasks/gcs/gcs.h).
  */
 
 // Nav's attitude and what Guidance asked for, in the same form so tracking
@@ -102,4 +125,23 @@ message Health {
     uint32 imu_count  = 1;   // sensors.imu_status.sample_count
     uint32 baro_count = 2;   // sensors.baro publishes
     uint32 gps_count  = 3;   // sensors.gps publishes
+}
+
+// What the board is doing, every 5 s and on the status command. It carries
+// copies of the latest Status and Power so that one beat reads alone, even to a
+// host that connected a moment ago.
+message Heartbeat {
+    uint32 uptime_s    = 1;
+    uint32 heap_free   = 2;   // bytes; heap_1 never frees, so also the low-water mark
+    uint32 idle_pct    = 3;   // the idle task's share since the last Heartbeat
+    repeated uint32 hz = 4;   // publish rates: imu mag baro gps rc nav pos guid mis ctl
+    uint32 mode        = 5;   // mission.state.mode
+    uint32 ctl_init    = 6;   // CONTROL_INIT_* bits
+    uint32 motor_state = 7;   // CONTROL_MOTORS_*
+    uint32 motor_wr_hz = 8;   // successful motor writes per second
+    uint32 servo_wr_hz = 9;
+    Status status      = 10;
+    Power  power       = 11;
+    uint32 gps_sats    = 12;   // the last GpsFix's; 0 is a fix-loss report
+    uint32 mixer_sat   = 13;   // MIXER_SAT_* bits ORed since the last Heartbeat
 }

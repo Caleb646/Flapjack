@@ -23,27 +23,22 @@
 
 // clang-format off
 
-#ifdef CORE_CM4
-#define __CORE_NAME__ "CM4"
-#elif defined CORE_CM7
-#define __CORE_NAME__ "CM7"
-#else
-#define __CORE_NAME__ "Unknown"
-#endif
+/* The Log record's level field (LogLevel in flapjack.proto; logger.c checks they match). */
+#define LOGGER_LEVEL_ERROR 1U
+#define LOGGER_LEVEL_WARN  2U
+#define LOGGER_LEVEL_INFO  3U
+#define LOGGER_LEVEL_DEBUG 4U
+#define LOGGER_LEVEL_DATA  5U
 
-#ifndef UNIT_TEST
-#define PRINT tfp_printf
-#else
-#define PRINT printf
-#endif
+/*
+ * One call per log line: formats it and sends it as a Log record, frame id 7.
+ * Text past 180 bytes is cut, ending in '~'. Task context, or before the
+ * scheduler starts; a call from an interrupt is dropped.
+ */
+void Logger_Log (uint32_t level, char const* pFunction, uint32_t line, char const* fmt, ...)
+__attribute__ ((format (printf, 4, 5)));
 
-/* '<' and '>' delimit each message */
-#define LOG_(lvl, ...)                                                                                                  \
-    do {                                                                                                                \
-        PRINT ("<{\"type\":\"debug\",\"lvl\":\"%s\",\"core\":\"%s\",\"function\":\"%s\",\"line\":%u,\"msg\":\"", lvl, __CORE_NAME__, __func__, __LINE__); \
-        PRINT (__VA_ARGS__);                                                                                           \
-        PRINT ("\"}>\r\n");                                                                                            \
-    } while (0)
+#define LOG_(lvl, ...) Logger_Log ((lvl), __func__, __LINE__, __VA_ARGS__)
 
 /*
  * The compiled-out stand-in for a log call, selected by CFG_LOG_LEVEL
@@ -57,33 +52,33 @@
  * Only the log statement is replaced. The `return` in RETURN_IF and the `goto`
  * in GOTO_IF sit outside it and still fire at every level, including NONE.
  */
-#define LOG_NOOP(...)                       \
-    do {                                    \
-        if (0) {                            \
-            PRINT (__VA_ARGS__);            \
-        }                                   \
+#define LOG_NOOP(...)                                         \
+    do {                                                      \
+        if (0) {                                              \
+            Logger_Log (0U, __func__, __LINE__, __VA_ARGS__); \
+        }                                                     \
     } while (0)
 
 #if CFG_LOG_LEVEL >= CFG_LOG_LEVEL_ERROR
-#define LOG_ERROR(...)          LOG_ ("[ERROR]", __VA_ARGS__)
+#define LOG_ERROR(...)          LOG_ (LOGGER_LEVEL_ERROR, __VA_ARGS__)
 #else
 #define LOG_ERROR(...)          LOG_NOOP (__VA_ARGS__)
 #endif
 
 #if CFG_LOG_LEVEL >= CFG_LOG_LEVEL_WARN
-#define LOG_WARN(...)           LOG_ ("[WARN]", __VA_ARGS__)
+#define LOG_WARN(...)           LOG_ (LOGGER_LEVEL_WARN, __VA_ARGS__)
 #else
 #define LOG_WARN(...)           LOG_NOOP (__VA_ARGS__)
 #endif
 
 #if CFG_LOG_LEVEL >= CFG_LOG_LEVEL_INFO
-#define LOG_INFO(...)           LOG_ ("[INFO]", __VA_ARGS__)
+#define LOG_INFO(...)           LOG_ (LOGGER_LEVEL_INFO, __VA_ARGS__)
 #else
 #define LOG_INFO(...)           LOG_NOOP (__VA_ARGS__)
 #endif
 
 #if CFG_LOG_LEVEL >= CFG_LOG_LEVEL_DEBUG
-#define LOG_DEBUG(...)          LOG_ ("[DEBUG]", __VA_ARGS__)
+#define LOG_DEBUG(...)          LOG_ (LOGGER_LEVEL_DEBUG, __VA_ARGS__)
 #else
 #define LOG_DEBUG(...)          LOG_NOOP (__VA_ARGS__)
 #endif
@@ -126,20 +121,15 @@
  * plots, so a build below DEBUG stops those plots updating.
  */
 // Example usage: LOG_DATA("imu", "{\"roll\":%d,\"pitch\":%d,\"yaw\":%d}", roll, pitch, yaw);
+// The record carries the type as its function and the JSON object as its text.
 #if CFG_LOG_LEVEL >= CFG_LOG_LEVEL_DEBUG
-#define LOG_DATA(type, fmt, ...)                      \
-    do {                                              \
-        PRINT ("<{\"type\":\"%s\",\"core\":\"%s\",\"data\":", type, __CORE_NAME__); \
-        PRINT (fmt, __VA_ARGS__);                      \
-        PRINT ("}>\r\n");                            \
-    } while (0)
+#define LOG_DATA(type, fmt, ...) Logger_Log (LOGGER_LEVEL_DATA, (type), 0U, fmt, __VA_ARGS__)
 #else
-#define LOG_DATA(type, fmt, ...)                      \
-    do {                                              \
-        if (0) {                                      \
-            PRINT ("%s", type);                       \
-            PRINT (fmt, __VA_ARGS__);                 \
-        }                                             \
+#define LOG_DATA(type, fmt, ...)                                          \
+    do {                                                                  \
+        if (0) {                                                          \
+            Logger_Log (LOGGER_LEVEL_DATA, (type), 0U, fmt, __VA_ARGS__); \
+        }                                                                 \
     } while (0)
 #endif
 

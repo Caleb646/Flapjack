@@ -3,7 +3,7 @@
 
 #include "core/core.h"
 
-/* The telemetry messages in flapjack.proto (Attitude ... Health), sent on every
+/* The telemetry messages in flapjack.proto (Attitude ... Heartbeat), sent on every
  * gcs link, each when its source has news or its keepalive is due. Every build,
  * from gcstx (gcs_task.c). */
 

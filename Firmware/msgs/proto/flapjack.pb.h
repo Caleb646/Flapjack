@@ -24,6 +24,18 @@ typedef enum _PidGainType {
     PidGainType_INTEGRAL_LIMIT = 3
 } PidGainType;
 
+/* FC -> PC: one log line, frame id 7 (GCS_MSG_LOG). Every LOG_* call sends one
+ (core/log/logger.c). text is cut at 180 bytes, ending in '~', which keeps a
+ whole record inside a frame's 255-byte payload. */
+typedef enum _LogLevel {
+    LogLevel_LEVEL_NONE = 0,
+    LogLevel_LEVEL_ERROR = 1,
+    LogLevel_LEVEL_WARN = 2,
+    LogLevel_LEVEL_INFO = 3,
+    LogLevel_LEVEL_DEBUG = 4,
+    LogLevel_LEVEL_DATA = 5 /* a LOG_DATA stream: function is its type, text its JSON */
+} LogLevel;
+
 /* Struct definitions */
 typedef struct _SetPidCmd {
     Axis axis;
@@ -40,7 +52,7 @@ typedef struct _CrashReportCmd {
     char dummy_field;
 } CrashReportCmd;
 
-/* Logs one status line each from mission (arm gate) and heartbeat (CPU, motors). */
+/* Mission logs its arm gate, and telemetry sends a Heartbeat at once. */
 typedef struct _StatusCmd {
     char dummy_field;
 } StatusCmd;
@@ -54,6 +66,15 @@ typedef struct _Command {
         StatusCmd status;
     } cmd;
 } Command;
+
+typedef struct _Log {
+    uint32_t uptime_ms; /* GetMilliseconds() when it was logged */
+    LogLevel level;
+    uint32_t core; /* 7 = CM7, 4 = CM4 */
+    char function[40]; /* __func__ */
+    uint32_t line; /* __LINE__ */
+    char text[181];
+} Log;
 
 /* Nav's attitude and what Guidance asked for, in the same form so tracking
  error is a subtraction. Euler rather than quaternions: half the bytes, and
@@ -112,6 +133,27 @@ typedef struct _Health {
     uint32_t gps_count; /* sensors.gps publishes */
 } Health;
 
+/* What the board is doing, every 5 s and on the status command. It carries
+ copies of the latest Status and Power so that one beat reads alone, even to a
+ host that connected a moment ago. */
+typedef struct _Heartbeat {
+    uint32_t uptime_s;
+    uint32_t heap_free; /* bytes; heap_1 never frees, so also the low-water mark */
+    uint32_t idle_pct; /* the idle task's share since the last Heartbeat */
+    uint32_t hz[10]; /* publish rates: imu mag baro gps rc nav pos guid mis ctl */
+    uint32_t mode; /* mission.state.mode */
+    uint32_t ctl_init; /* CONTROL_INIT_* bits */
+    uint32_t motor_state; /* CONTROL_MOTORS_* */
+    uint32_t motor_wr_hz; /* successful motor writes per second */
+    uint32_t servo_wr_hz;
+    bool has_status;
+    Status status;
+    bool has_power;
+    Power power;
+    uint32_t gps_sats; /* the last GpsFix's; 0 is a fix-loss report */
+    uint32_t mixer_sat; /* MIXER_SAT_* bits ORed since the last Heartbeat */
+} Heartbeat;
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -126,11 +168,18 @@ extern "C" {
 #define _PidGainType_MAX PidGainType_INTEGRAL_LIMIT
 #define _PidGainType_ARRAYSIZE ((PidGainType)(PidGainType_INTEGRAL_LIMIT+1))
 
+#define _LogLevel_MIN LogLevel_LEVEL_NONE
+#define _LogLevel_MAX LogLevel_LEVEL_DATA
+#define _LogLevel_ARRAYSIZE ((LogLevel)(LogLevel_LEVEL_DATA+1))
+
 #define SetPidCmd_axis_ENUMTYPE Axis
 #define SetPidCmd_gain_ENUMTYPE PidGainType
 
 
 
+
+
+#define Log_level_ENUMTYPE LogLevel
 
 
 
@@ -148,6 +197,7 @@ extern "C" {
 #define CrashReportCmd_init_default              {0}
 #define StatusCmd_init_default                   {0}
 #define Command_init_default                     {0, {SetPidCmd_init_default}}
+#define Log_init_default                         {0, _LogLevel_MIN, 0, "", 0, ""}
 #define Attitude_init_default                    {{0, 0, 0}, {0, 0, 0}, 0, 0}
 #define Position_init_default                    {{0, 0, 0}, {0, 0, 0}}
 #define GpsFix_init_default                      {0, 0, 0, 0}
@@ -156,11 +206,13 @@ extern "C" {
 #define Status_init_default                      {0, 0, 0}
 #define Power_init_default                       {0, 0, 0, 0}
 #define Health_init_default                      {0, 0, 0}
+#define Heartbeat_init_default                   {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, false, Status_init_default, false, Power_init_default, 0, 0}
 #define SetPidCmd_init_zero                      {_Axis_MIN, _PidGainType_MIN, 0}
 #define ArmCmd_init_zero                         {0}
 #define CrashReportCmd_init_zero                 {0}
 #define StatusCmd_init_zero                      {0}
 #define Command_init_zero                        {0, {SetPidCmd_init_zero}}
+#define Log_init_zero                            {0, _LogLevel_MIN, 0, "", 0, ""}
 #define Attitude_init_zero                       {{0, 0, 0}, {0, 0, 0}, 0, 0}
 #define Position_init_zero                       {{0, 0, 0}, {0, 0, 0}}
 #define GpsFix_init_zero                         {0, 0, 0, 0}
@@ -169,6 +221,7 @@ extern "C" {
 #define Status_init_zero                         {0, 0, 0}
 #define Power_init_zero                          {0, 0, 0, 0}
 #define Health_init_zero                         {0, 0, 0}
+#define Heartbeat_init_zero                      {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, false, Status_init_zero, false, Power_init_zero, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define SetPidCmd_axis_tag                       1
@@ -179,6 +232,12 @@ extern "C" {
 #define Command_arm_disarm_tag                   2
 #define Command_crash_report_tag                 3
 #define Command_status_tag                       4
+#define Log_uptime_ms_tag                        1
+#define Log_level_tag                            2
+#define Log_core_tag                             3
+#define Log_function_tag                         4
+#define Log_line_tag                             5
+#define Log_text_tag                             6
 #define Attitude_euler_tag                       1
 #define Attitude_setpoint_euler_tag              2
 #define Attitude_accel_residual_deg_tag          3
@@ -202,6 +261,19 @@ extern "C" {
 #define Health_imu_count_tag                     1
 #define Health_baro_count_tag                    2
 #define Health_gps_count_tag                     3
+#define Heartbeat_uptime_s_tag                   1
+#define Heartbeat_heap_free_tag                  2
+#define Heartbeat_idle_pct_tag                   3
+#define Heartbeat_hz_tag                         4
+#define Heartbeat_mode_tag                       5
+#define Heartbeat_ctl_init_tag                   6
+#define Heartbeat_motor_state_tag                7
+#define Heartbeat_motor_wr_hz_tag                8
+#define Heartbeat_servo_wr_hz_tag                9
+#define Heartbeat_status_tag                     10
+#define Heartbeat_power_tag                      11
+#define Heartbeat_gps_sats_tag                   12
+#define Heartbeat_mixer_sat_tag                  13
 
 /* Struct field encoding specification for nanopb */
 #define SetPidCmd_FIELDLIST(X, a) \
@@ -237,6 +309,16 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,status,cmd.status),   4)
 #define Command_cmd_arm_disarm_MSGTYPE ArmCmd
 #define Command_cmd_crash_report_MSGTYPE CrashReportCmd
 #define Command_cmd_status_MSGTYPE StatusCmd
+
+#define Log_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   uptime_ms,         1) \
+X(a, STATIC,   SINGULAR, UENUM,    level,             2) \
+X(a, STATIC,   SINGULAR, UINT32,   core,              3) \
+X(a, STATIC,   SINGULAR, STRING,   function,          4) \
+X(a, STATIC,   SINGULAR, UINT32,   line,              5) \
+X(a, STATIC,   SINGULAR, STRING,   text,              6)
+#define Log_CALLBACK NULL
+#define Log_DEFAULT NULL
 
 #define Attitude_FIELDLIST(X, a) \
 X(a, STATIC,   FIXARRAY, FLOAT,    euler,             1) \
@@ -293,11 +375,31 @@ X(a, STATIC,   SINGULAR, UINT32,   gps_count,         3)
 #define Health_CALLBACK NULL
 #define Health_DEFAULT NULL
 
+#define Heartbeat_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   uptime_s,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   heap_free,         2) \
+X(a, STATIC,   SINGULAR, UINT32,   idle_pct,          3) \
+X(a, STATIC,   FIXARRAY, UINT32,   hz,                4) \
+X(a, STATIC,   SINGULAR, UINT32,   mode,              5) \
+X(a, STATIC,   SINGULAR, UINT32,   ctl_init,          6) \
+X(a, STATIC,   SINGULAR, UINT32,   motor_state,       7) \
+X(a, STATIC,   SINGULAR, UINT32,   motor_wr_hz,       8) \
+X(a, STATIC,   SINGULAR, UINT32,   servo_wr_hz,       9) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  status,           10) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  power,            11) \
+X(a, STATIC,   SINGULAR, UINT32,   gps_sats,         12) \
+X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,        13)
+#define Heartbeat_CALLBACK NULL
+#define Heartbeat_DEFAULT NULL
+#define Heartbeat_status_MSGTYPE Status
+#define Heartbeat_power_MSGTYPE Power
+
 extern const pb_msgdesc_t SetPidCmd_msg;
 extern const pb_msgdesc_t ArmCmd_msg;
 extern const pb_msgdesc_t CrashReportCmd_msg;
 extern const pb_msgdesc_t StatusCmd_msg;
 extern const pb_msgdesc_t Command_msg;
+extern const pb_msgdesc_t Log_msg;
 extern const pb_msgdesc_t Attitude_msg;
 extern const pb_msgdesc_t Position_msg;
 extern const pb_msgdesc_t GpsFix_msg;
@@ -306,6 +408,7 @@ extern const pb_msgdesc_t Origin_msg;
 extern const pb_msgdesc_t Status_msg;
 extern const pb_msgdesc_t Power_msg;
 extern const pb_msgdesc_t Health_msg;
+extern const pb_msgdesc_t Heartbeat_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define SetPidCmd_fields &SetPidCmd_msg
@@ -313,6 +416,7 @@ extern const pb_msgdesc_t Health_msg;
 #define CrashReportCmd_fields &CrashReportCmd_msg
 #define StatusCmd_fields &StatusCmd_msg
 #define Command_fields &Command_msg
+#define Log_fields &Log_msg
 #define Attitude_fields &Attitude_msg
 #define Position_fields &Position_msg
 #define GpsFix_fields &GpsFix_msg
@@ -321,6 +425,7 @@ extern const pb_msgdesc_t Health_msg;
 #define Status_fields &Status_msg
 #define Power_fields &Power_msg
 #define Health_fields &Health_msg
+#define Heartbeat_fields &Heartbeat_msg
 
 /* Maximum encoded size of messages (where known) */
 #define ArmCmd_size                              2
@@ -328,9 +433,11 @@ extern const pb_msgdesc_t Health_msg;
 #define Baro_size                                5
 #define Command_size                             11
 #define CrashReportCmd_size                      0
-#define FLAPJACK_PB_H_MAX_SIZE                   Attitude_size
+#define FLAPJACK_PB_H_MAX_SIZE                   Log_size
 #define GpsFix_size                              29
 #define Health_size                              18
+#define Heartbeat_size                           148
+#define Log_size                                 244
 #define Origin_size                              18
 #define Position_size                            30
 #define Power_size                               14

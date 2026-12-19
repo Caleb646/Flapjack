@@ -138,8 +138,6 @@ def gyro_bias(board, samples):
 # ── debug UART ───────────────────────────────────────────────────────────────────
 
 class Uart:
-    LINE = re.compile(rb"<(\{.*?\})>")
-
     def __init__(self, port, out=None):
         import serial
         try:
@@ -148,7 +146,6 @@ class Uart:
             sys.exit(f"{e}\n(Access denied usually means board.py gui has the port open.)")
         from link.framing import FrameParser
         self.parser = FrameParser()
-        self.buf = b""
         self.out = open(out, "wb") if out else None
 
     def send(self, cmd):
@@ -156,24 +153,20 @@ class Uart:
         self.s.write(frame(SHELL_CMD_ID, cmd.SerializeToString()))
 
     def events(self, seconds):
-        """Yield (function, msg) for each log line arriving within `seconds`."""
+        """Yield (function, msg) for each log record arriving within `seconds`,
+        and ("HB", the heartbeat line) for each Heartbeat."""
+        from link import telemetry as tlm
         end = time.time() + seconds
         while time.time() < end:
             d = self.s.read(4096)
             if self.out and d:
                 self.out.write(d)
-            # Telemetry frames share the wire, and one can land mid-line.
-            for _ in self.parser.feed(d):
-                pass
-            self.buf += self.parser.take_text()
-            *done, self.buf = self.buf.split(b"\n")
-            for raw in done:
-                for m in self.LINE.finditer(raw):
-                    try:
-                        j = json.loads(m.group(1))
-                    except ValueError:
-                        continue
-                    yield j.get("function", j.get("type", "?")), str(j.get("msg", j))
+            for msg_id, payload in self.parser.feed(d):
+                if msg_id == tlm.MSG_LOG:
+                    rec = tlm.decode_log(payload)
+                    yield rec.function, rec.text
+                elif msg_id == tlm.MSG_HEARTBEAT:
+                    yield "HB", tlm.format_heartbeat(tlm.decode(msg_id, payload))
 
     def close(self):
         self.s.close()
@@ -214,10 +207,10 @@ def cmd_shell(a):
     replies = 1
     if a.what == "status":
         c.status.SetInParent()
-        expect, replies = "Status:", 2   # one line from mission, one from the heartbeat
+        expect, replies = ("Status:", "HB up="), 2   # a line from mission, and a Heartbeat
     elif a.what == "disarm":
         c.arm_disarm.arm = False
-        expect = "Shell: arm request 0"
+        expect = ("Shell: arm request 0",)
     elif a.what == "crash-report":
         c.crash_report.SetInParent()
         expect = None
@@ -228,19 +221,18 @@ def cmd_shell(a):
         c.set_pid.axis = getattr(pb, axis.upper())
         c.set_pid.gain = getattr(pb, gain.upper())
         c.set_pid.value = float(value)
-        expect = "Shell: set pid"
+        expect = ("Shell: set pid",)
     u = Uart(a.port)
     try:
         u.send(c)
         for fn, msg in u.events(2.0):
-            if fn != "Heartbeat_Task":
-                print(f"{fn}: {msg}")
-                if expect and expect in msg:
-                    replies -= 1
-                    if replies == 0:
-                        return
+            print(f"{fn}: {msg}")
+            if expect and any(e in msg for e in expect):
+                replies -= 1
+                if replies == 0:
+                    return
         if expect:
-            sys.exit(f"No acknowledgement ('{expect}') within 2 s")
+            sys.exit(f"No acknowledgement ({' and '.join(expect)}) within 2 s")
     finally:
         u.close()
 
@@ -321,7 +313,7 @@ def cmd_arm(a):
             print(f"Not armed within {a.wait:.0f} s.")
             result = 1
         for fn, msg in u.events(a.hold if armed else 0):
-            if fn in ("Heartbeat_Task", "Mission_Update") or "ERROR" in msg:
+            if fn in ("HB", "Mission_Update") or "ERROR" in msg:
                 print(f"{fn}: {msg}", flush=True)
         if armed and imu_base is not None:
             # Frozen before the disarm, so the ring ends on armed data.

@@ -21,6 +21,9 @@ PB_BIND(StatusCmd, StatusCmd, AUTO)
 PB_BIND(Command, Command, AUTO)
 
 
+PB_BIND(Log, Log, AUTO)
+
+
 PB_BIND(Attitude, Attitude, AUTO)
 
 
@@ -43,6 +46,11 @@ PB_BIND(Power, Power, AUTO)
 
 
 PB_BIND(Health, Health, AUTO)
+
+
+PB_BIND(Heartbeat, Heartbeat, AUTO)
+
+
 
 
 

@@ -18,8 +18,7 @@
 #define GCS_MAGIC1    0x55U
 
 #define GCS_RX_STREAM 512U
-#define GCS_TX_FRAMES 512U
-#define GCS_TX_TEXT   2048U
+#define GCS_TX_RING   2560U
 
 typedef enum { GCS_LINK_UART, GCS_LINK_USB } GcsLinkKind_t;
 
@@ -60,10 +59,11 @@ typedef struct {
     StreamBufferHandle_t rxStream;
     GcsDeframer_t rx;
     volatile uint32_t droppedBytes;
-    /* Frames ride the port's priority ring, so each goes out whole and ahead of
-     * any text. See Uart_t in uart.h. */
-    uint8_t frameRing[GCS_TX_FRAMES];
-    uint8_t textRing[GCS_TX_TEXT];
+    /* Every frame shares the port's bulk ring, in order. Not the priority ring
+     * as well: the reader empties that first, between any two bytes, so a
+     * frame written there lands inside whatever frame the bulk ring is sending
+     * (Uart_t in uart.h) and both fail their CRC. */
+    uint8_t txRing[GCS_TX_RING];
 } GcsLink_t;
 
 static GcsLink_t s_links[GCS_NUM_LINKS];
@@ -120,14 +120,6 @@ static void Gcs_NotifyTx (void) {
     }
 }
 
-static void Gcs_LogSink (uint8_t const* pData, uint32_t len) {
-    Gcs_SendText (pData, len);
-    // TODO: at some point this should be addressed on whether to keep this or not
-    // for (uint32_t i = 0; i < len; ++i) {
-    //     ITM_SendChar (pData[i]);
-    // }
-}
-
 eSTATUS_t Gcs_Init (void) {
 
     bool created = true;
@@ -157,10 +149,8 @@ eSTATUS_t Gcs_Init (void) {
             pLink->usbPort.cfg.rxCallback     = Gcs_UsbRx;
             pLink->usbPort.cfg.rxCtx          = pLink;
             pLink->usbPort.cfg.irqPriority    = 6U;
-            pLink->usbPort.cfg.pTxPriorityBuf = pLink->frameRing;
-            pLink->usbPort.cfg.txPrioritySize = sizeof (pLink->frameRing);
-            pLink->usbPort.cfg.pTxBuf         = pLink->textRing;
-            pLink->usbPort.cfg.txSize         = sizeof (pLink->textRing);
+            pLink->usbPort.cfg.pTxBuf         = pLink->txRing;
+            pLink->usbPort.cfg.txSize         = sizeof (pLink->txRing);
             if (STATUS_FAIL (UsbPort_Init (&pLink->usbPort))) {
                 return eSTATUS_FAILURE;
             }
@@ -171,16 +161,14 @@ eSTATUS_t Gcs_Init (void) {
         pLink->port.cfg.rxCallback     = Gcs_RxIsr;
         pLink->port.cfg.rxCtx          = pLink;
         pLink->port.cfg.irqPriority    = 6U;
-        pLink->port.cfg.pTxPriorityBuf = pLink->frameRing;
-        pLink->port.cfg.txPrioritySize = sizeof (pLink->frameRing);
-        pLink->port.cfg.pTxBuf         = pLink->textRing;
-        pLink->port.cfg.txSize         = sizeof (pLink->textRing);
+        pLink->port.cfg.pTxBuf         = pLink->txRing;
+        pLink->port.cfg.txSize         = sizeof (pLink->txRing);
         if (STATUS_FAIL (UartPort_Init (&pLink->port))) {
             return eSTATUS_FAILURE;
         }
     }
 
-    return LoggerAddSink (Gcs_LogSink);
+    return LoggerAddSink (Gcs_SendLog);
 }
 
 eSTATUS_t Gcs_UsbStart (void) {
@@ -201,14 +189,12 @@ uint32_t Gcs_GetDroppedBytes (void) {
 
 /* --- TX -------------------------------------------------------------------- */
 
-static eSTATUS_t Gcs_LinkWrite (uint32_t i, bool frame, uint8_t const* pData, uint32_t len) {
+static eSTATUS_t Gcs_LinkWrite (uint32_t i, uint8_t const* pData, uint32_t len) {
     GcsLink_t* pLink = &s_links[i];
     if (s_linkCfgs[i].kind == GCS_LINK_USB) {
-        return frame ? UsbPort_WritePriority (&pLink->usbPort, pData, len) :
-                       UsbPort_Write (&pLink->usbPort, pData, len);
+        return UsbPort_Write (&pLink->usbPort, pData, len);
     }
-    return frame ? UartPort_WritePriority (&pLink->port, pData, len) :
-                   UartPort_Write (&pLink->port, pData, len);
+    return UartPort_Write (&pLink->port, pData, len);
 }
 
 /*
@@ -217,11 +203,10 @@ static eSTATUS_t Gcs_LinkWrite (uint32_t i, bool frame, uint8_t const* pData, ui
  * SUCCESS if any link took it.
  *
  * Several tasks write the same rings, so each copy is a critical section. A
- * write is normally one log line or one frame. It can be a whole 4 KB linear
- * block from the logger, a few us of copying with interrupts masked, which the
- * 16-byte RX FIFOs absorb (350 us at 460800).
+ * write is one frame, at most a 260-byte log record: about a microsecond of
+ * copying with interrupts masked.
  */
-static eSTATUS_t Gcs_Send (bool frame, uint8_t const* pData, uint32_t len) {
+static eSTATUS_t Gcs_Send (uint8_t const* pData, uint32_t len) {
 
     bool const running = Gcs_SchedulerRunning ();
     eSTATUS_t result   = eSTATUS_FAILURE;
@@ -230,7 +215,7 @@ static eSTATUS_t Gcs_Send (bool frame, uint8_t const* pData, uint32_t len) {
         if (running) {
             taskENTER_CRITICAL ();
         }
-        eSTATUS_t status = Gcs_LinkWrite (i, frame, pData, len);
+        eSTATUS_t status = Gcs_LinkWrite (i, pData, len);
         if (running) {
             taskEXIT_CRITICAL ();
         } else if (s_linkCfgs[i].kind == GCS_LINK_UART) {
@@ -246,12 +231,28 @@ static eSTATUS_t Gcs_Send (bool frame, uint8_t const* pData, uint32_t len) {
     return result;
 }
 
-void Gcs_SendText (uint8_t const* pData, uint32_t len) {
+static uint32_t Gcs_BuildFrame (uint8_t* pFrame, uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
 
-    if (!pData || !len) {
+    pFrame[0] = GCS_MAGIC0;
+    pFrame[1] = GCS_MAGIC1;
+    pFrame[2] = msgId;
+    pFrame[3] = len;
+    if (len) {
+        memcpy (&pFrame[4], pPayload, len);
+    }
+    pFrame[4 + len] = GcsCrc8 (&pFrame[2], (uint32_t)len + 2U); /* over id,len,payload */
+    return (uint32_t)len + 5U;
+}
+
+void Gcs_SendLog (uint8_t const* pRecord, uint32_t len) {
+
+    // Static: the logger holds its lock across this call (see gcs.h).
+    static uint8_t s_frame[5U + UINT8_MAX];
+
+    if (!pRecord || !len || len > UINT8_MAX) {
         return;
     }
-    (void)Gcs_Send (false, pData, len);
+    (void)Gcs_Send (s_frame, Gcs_BuildFrame (s_frame, GCS_MSG_LOG, pRecord, (uint8_t)len));
     Gcs_NotifyTx ();
 }
 
@@ -262,18 +263,8 @@ eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
     }
 
     uint8_t frame[GCS_MAX_FRAME];
-    frame[0] = GCS_MAGIC0;
-    frame[1] = GCS_MAGIC1;
-    frame[2] = msgId;
-    frame[3] = len;
-    if (len) {
-        memcpy (&frame[4], pPayload, len);
-    }
-    frame[4 + len]  = GcsCrc8 (&frame[2], (uint32_t)len + 2U); /* over id,len,payload */
-    uint32_t total  = (uint32_t)len + 5U;
-
     /* The producer never waits on a UART: each ISR sends the frame after this returns. */
-    return Gcs_Send (true, frame, total);
+    return Gcs_Send (frame, Gcs_BuildFrame (frame, msgId, pPayload, len));
 }
 
 /*

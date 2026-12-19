@@ -32,7 +32,7 @@ Use these before writing any script. `python Scripts/board.py bench --help` has 
 | Command | What it does |
 |---|---|
 | `bench log --seconds 10 --grep "HB up"` | Prints decoded log lines (`function: msg`); `--out` also saves the raw stream |
-| `bench shell status` | One line from mission (arm blocker or `ready`, attitude, settle time left, the boot gyro check and its offset) and one from the heartbeat (CPU idle, motor state and commands, servos, saturation; the motor and servo values are the last armed command, and disarmed servos sit at center). The first thing to run when the board will not arm |
+| `bench shell status` | One line from mission (arm blocker or `ready`, attitude, settle time left, the boot gyro check and its offset) and an HB line (CPU idle, the topic rates, motor state, write rates, saturation), from the Heartbeat the command asks for. The first thing to run when the board will not arm |
 | `bench shell disarm` / `crash-report` / `set-pid roll kd 1.39e-5` | Sends one shell command and waits for its acknowledgement |
 | `bench arm --hold 8` | Checks the gyro bias over SWD and refuses above 0.5 deg/s. Then re-sends the arm every 10 s until `Motors armed` (up to `--wait`, 180 s), holds, and disarms on every exit, Ctrl-C included. Exit 2 means no disarm acknowledgement: check the board at once |
 | `bench gyro-bias` | Averages `s_Control.gyro` at rest. Run it after any reset |
@@ -54,7 +54,7 @@ against the ELF you are reading symbols from.
 
 | What | Where |
 |---|---|
-| Debug UART | COM4, CP210x, 460800 8N1. Log lines are `<{json}>`. The shell rides the same wire |
+| Debug UART | COM4, CP210x, 460800 8N1. Every byte is a frame: log lines are `Log` records (id 7), so a plain terminal shows nothing readable; use `bench log`. The shell rides the same wire |
 | ST-Link | STLINK-V3 (its VCP is COM3, unused). OpenOCD with `Scripts/stm32h747_dual_core.cfg` |
 | Motors | DShot bit-banged on PH6 (M1, the left ESC) and PH9 (M2): TIM6 paces DMA into GPIOH BSRR. Buffer `g_DShotBB` in SRAM4 (0x38000000) |
 | Servos | PA0 (TIM5, servo 1) and PC6 (TIM8 CH1, servo 2) |

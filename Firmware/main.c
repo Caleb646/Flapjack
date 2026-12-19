@@ -31,7 +31,7 @@
 #include "tasks/mission/mission.h"
 #include "tasks/gcs/gcs.h"
 #include "tasks/gcs/gcs_task.h"
-#include "tasks/heartbeat/heartbeat.h"
+#include "tasks/leds/leds.h"
 
 STATIC_ASSERT (SIM_MAX_PAYLOAD <= GCS_MAX_PAYLOAD, "the gcs cannot carry the sim link's largest frame");
 
@@ -84,7 +84,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  * only one. */
 #define TASK_PRIORITY_SENSOR_GPS  2U
 /* Control waits on it before driving any actuator pin, so above mag, baro and
- * the heartbeat; it does one short I2C read per 50 ms. */
+ * the LEDs; it does one short I2C read per 50 ms. */
 #define TASK_PRIORITY_SENSOR_POWER 2U
 #define TASK_PRIORITY_SENSOR_RC  3U
 #define TASK_PRIORITY_NAV        5U
@@ -102,8 +102,9 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  * by dropping text. It also sends the telemetry, which can wait as well.
  */
 #define TASK_PRIORITY_GCS_TX    1U
-/* Lowest too: a late beat costs nothing, and it must never preempt real work. */
-#define TASK_PRIORITY_HEARTBEAT 1U
+/* Lowest too: a late LED step costs nothing, and a frozen pattern then means
+ * the scheduler is starved. */
+#define TASK_PRIORITY_LEDS      1U
 
 /*
  * Stack depths are in WORDS (x4 for bytes) and are sized from measurement, not
@@ -146,7 +147,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define STACK_GCS_RX          512U   /* 285 used; the shell decode and its logs run on this task */
 #define STACK_GCS_TX          512U   /* must never log (see gcs.c) */
 #define STACK_GCS_USB         512U   /* unmeasured: TinyUSB, the descriptors and the pump's 64-byte buffer */
-#define STACK_HEARTBEAT       512U   /* unmeasured; one 22-argument log call per beat */
+#define STACK_LEDS            128U   /* unmeasured; never logs, and its message copies are static */
 
 /*
  * Every task below is required for flight, so a failed creation must not be
@@ -232,7 +233,7 @@ int main (void) {
 #if defined(GCS_USB)
     CREATE_TASK (Gcs_UsbTask,       "gcsusb",   STACK_GCS_USB,   TASK_PRIORITY_GCS_USB);
 #endif
-    CREATE_TASK (Heartbeat_Task,    "hb",       STACK_HEARTBEAT, TASK_PRIORITY_HEARTBEAT);
+    CREATE_TASK (Leds_Task,         "leds",     STACK_LEDS,      TASK_PRIORITY_LEDS);
 
     LOG_INFO ("Heap Free Size: %u", (uint16_t)xPortGetFreeHeapSize ());
     vTaskStartScheduler ();

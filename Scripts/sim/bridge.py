@@ -20,8 +20,8 @@ Wire format (matches Firmware/tasks/gcs/gcs.c):
     [0xAA][0x55][msg_id][len][payload(protobuf)][crc8]
     crc8: poly 0x07, init 0x00, over (msg_id, len, payload).
 
-The FC also interleaves plain ASCII debug logs on the same wire; anything that
-is not a frame is log text and is echoed to stdout.
+The FC's log lines come as frames too (id 7, a Log record); each is echoed to
+stdout as one line (link.telemetry.format_log).
 
 Run the sensor/link path WITHOUT a working FDM first:
     python bridge.py --port COM7 --dry-run
@@ -42,7 +42,8 @@ from pathlib import Path
 from proto import flapjack_pb2, sim_pb2
 from link.framing import frame, FrameParser
 from link.telemetry import (MSG_ATTITUDE, MSG_POSITION, MSG_GPS_FIX, MSG_BARO, MSG_ORIGIN,
-                            MSG_STATUS, MSG_POWER, MSG_HEALTH, TLM_MSGS)
+                            MSG_STATUS, MSG_POWER, MSG_HEALTH, MSG_HEARTBEAT, MSG_LOG, TLM_MSGS,
+                            decode_log, format_heartbeat, format_log)
 from link.telemetry import decode as decode_telemetry
 from link.renode_ec import RenodeClock
 from link.serial_io import open_port
@@ -441,8 +442,8 @@ POWER_LOG_DEADLINE_S = {
     "ext5v recovered": 0.5,
 }
 # --- status LED checks (boards with LEDs, --led-log) -------------------------
-# The patterns Heartbeat_UpdateLeds drives, on LED_PERIOD_MS steps
-# (Firmware/tasks/heartbeat/heartbeat.c), duplicated on purpose. SETTLE is the
+# The patterns Leds_Update drives, on LED_PERIOD_MS steps
+# (Firmware/tasks/leds/leds.c), duplicated on purpose. SETTLE is the
 # slack after a state change: one step plus the FC's own latency.
 LED_SETTLE_S = 0.3
 # Longest a disarmed green may hold one level: 1 Hz not ready, 4 Hz ready.
@@ -452,7 +453,7 @@ LED_RED_FAULT_MAX_HOLD_S = 0.3
 # Red is allowed to blink this long after arming before it must be off.
 LED_RED_ARMED_GRACE_S = 1.0
 # A +5V_EXT fault must last this long before red is required to show it: the
-# heartbeat samples the power topic once per step, so a short one can be missed.
+# LED task samples the power topic once per step, so a short one can be missed.
 LED_FAULT_MIN_S = 0.6
 
 # The FC's log text for each, from Firmware/tasks/power/power_task.c.
@@ -1075,8 +1076,8 @@ class _FcTelemetry:
 class _TelemLink:
     """The FC's second gcs link (--telem-port) against its first.
 
-    The gcs sends every byte on every link, so the log lines here must be the
-    sim link's, in the same order. Frames come too and are skipped. One shell
+    The gcs sends every byte on every link, so the log records here must be the
+    sim link's, in the same order. Other frames are skipped. One shell
     command goes in this way, and its reply has to come out on both links,
     because the FC decodes a command the same whichever link brought it.
     """
@@ -1084,7 +1085,6 @@ class _TelemLink:
     def __init__(self, ser):
         self.ser = ser
         self.parser = FrameParser()
-        self.text = b""
         self.lines = []
         self.link_lines = []
         self.cmd_sent = False
@@ -1096,11 +1096,8 @@ class _TelemLink:
         while chunk := self.ser.read(4096):
             data += chunk
         if data:
-            for _ in self.parser.feed(data):
-                pass
-            self.text += self.parser.take_text()
-            done, _, self.text = self.text.rpartition(b"\n")
-            self.lines += [l for l in done.decode("ascii", "ignore").splitlines() if l]
+            self.lines += [format_log(decode_log(payload))
+                           for msg_id, payload in self.parser.feed(data) if msg_id == MSG_LOG]
         if not self.cmd_sent and sim_t > TELEM_CMD_T:
             cmd = flapjack_pb2.Command()
             cmd.crash_report.SetInParent()
@@ -1108,9 +1105,9 @@ class _TelemLink:
             print("[bridge] sent crash_report over the telemetry link")
             self.cmd_sent = True
 
-    def link_text(self, text):
-        """Log lines the sim link (--port) carried."""
-        self.link_lines += [l for l in text.splitlines() if l]
+    def link_text(self, line):
+        """A log line the sim link (--port) carried."""
+        self.link_lines.append(line)
 
     def report(self):
         fails = []
@@ -1155,6 +1152,7 @@ class _Checks:
         self.nan = 0
         self.telem = None  # a _TelemLink, on a board with a second gcs link
         self.fc = None     # the _FcTelemetry, for its bandwidth line
+        self.parser = None # the sim link's FrameParser, for its corrupt bytes
         self.motor_min, self.motor_max = 1e9, -1e9
         self.servo_min, self.servo_max = 1e9, -1e9
         self.alt_min, self.alt_max = 1e9, -1e9
@@ -1741,6 +1739,13 @@ class _Checks:
             fails += self.telem.report()
         if self.fc is not None:
             self.fc.report()
+        # Every byte the FC sends is a frame, so one dropped once in step is a
+        # frame corrupted on its way out, which would otherwise just vanish.
+        links = [("sim link", self.parser)] + ([("telem link", self.telem.parser)] if self.telem else [])
+        links = [(name, p) for name, p in links if p is not None]
+        if links:
+            print("[checks] frames       " + ", ".join(f"{name} {p.corrupt} corrupt bytes" for name, p in links))
+            fails += [f"{name}: {p.corrupt} bytes outside any good frame" for name, p in links if p.corrupt]
         print(f"[checks] NaN samples  {self.nan}")
         if self.gps_nonfinite or self.imu_nonfinite:
             print(f"[checks] FDM diverged {self.gps_nonfinite} non-finite GPS ticks, "
@@ -2033,11 +2038,11 @@ def main(argv=None):
     last_motor = []
     fc = _FcTelemetry()
     checks.fc = fc
+    checks.parser = parser
     # Sticks the GUI is flying with, and when they last arrived.
     gui_rc = None
     gui_rc_at = 0.0
 
-    log_buf = b""
     t0 = time.perf_counter()
     next_tick = t0
     armed_sent = False
@@ -2088,7 +2093,7 @@ def main(argv=None):
         # 4th, and the part then runs at 80 Hz instead of 100.
         due_t = sim_t + dt / 2
 
-        # --- read FC -> PC frames (and the log text interleaved with them) ---
+        # --- read FC -> PC frames, log records included ---
         data = ser.read(256)
         if clock is not None:
             # All of the last step's output is already in the socket when
@@ -2113,6 +2118,12 @@ def main(argv=None):
                     if fdm:
                         for i, thr in enumerate(mc.throttle[:2]):
                             fdm[PROP_THROTTLE[i]] = max(0.0, min(1.0, thr))
+                elif msg_id == MSG_LOG:
+                    line = format_log(decode_log(payload))
+                    print(line)
+                    checks.fc_log(sim_t, line)
+                    if telem is not None:
+                        telem.link_text(line)
                 elif msg_id in TLM_MSGS:
                     # Each check runs on the message that carries its data.
                     msg = fc.rx(sim_t, msg_id, payload)
@@ -2127,26 +2138,11 @@ def main(argv=None):
                         checks.baro_rx(msg)
                     elif msg_id == MSG_GPS_FIX:
                         checks.gps_rx(msg)
+                    elif msg_id == MSG_HEARTBEAT:
+                        print(format_heartbeat(msg))
                     if now - last_print > 0.5:
                         last_print = now
                         print(fc.summary())
-            # Everything that was not a frame is FC log text. It shares this
-            # wire with the binary above; see gcs.h. Held back until a
-            # newline so the bridge's own prints cannot land mid-line.
-            log_buf += parser.take_text()
-            if b"\n" in log_buf:
-                done, _, log_buf = log_buf.rpartition(b"\n")
-                # Decoded as ASCII with errors ignored, deliberately: log output
-                # is 7-bit ASCII by contract, so a non-ASCII byte here is a
-                # resync artifact (e.g. connecting mid-frame), not a message.
-                # It also keeps a stray byte from killing the bridge on a
-                # console whose encoding cannot represent U+FFFD.
-                line = done.decode("ascii", "ignore").strip("\r\n")
-                if line:
-                    print(line)
-                    checks.fc_log(sim_t, line)
-                    if telem is not None:
-                        telem.link_text(line)
         if telem is not None:
             telem.poll(sim_t)
 

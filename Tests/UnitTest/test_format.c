@@ -1,14 +1,16 @@
 /*
- * The tfp_format printf subset behind every LOG_* call.
+ * The tfp_format printf subset behind every LOG_* call, and the Log record
+ * each call sends.
  *
- * Tested through tfp_sprintf so the output can be compared directly. The
- * long-modifier cases matter on the target: arm-none-eabi makes uint32_t an
- * unsigned long, so PRIu32 expands to "lu". Without 'l' support "%lu" printed a
- * literal 'u' and left its argument on the va_list, shifting every later
- * argument into the wrong slot.
+ * tfp_format is tested through tfp_sprintf so the output can be compared
+ * directly. The long-modifier cases matter on the target: arm-none-eabi makes
+ * uint32_t an unsigned long, so PRIu32 expands to "lu". Without 'l' support
+ * "%lu" printed a literal 'u' and left its argument on the va_list, shifting
+ * every later argument into the wrong slot.
  *
- * The LOG_DATA macros are checked here too, since their whole output is a
- * format string assembled by the preprocessor.
+ * The records are caught by a logger sink and decoded with nanopb, as the host
+ * tools decode them. The LOG_DATA macros are checked the same way, since their
+ * whole text is a format string assembled by the preprocessor.
  */
 
 #include "unity/unity.h"
@@ -17,38 +19,31 @@
 #include "core/log/format.h"
 #include "core/log/logger.h"
 
+#include "flapjack.pb.h"
+#include "pb_decode.h"
+
 #include <limits.h>
 #include <stdint.h>
 #include <string.h>
 
 static char gBuf[256];
-static char* gpCapture;
+static Log gRecord;
+static uint32_t gRecords;
 
-static void CapturePutc (void* p, char ch) {
-    (void)p;
-    *gpCapture++ = ch;
-    *gpCapture   = '\0';
+static void CaptureRecord (uint8_t const* pData, uint32_t len) {
+    pb_istream_t is = pb_istream_from_buffer (pData, len);
+    gRecord         = (Log)Log_init_zero;
+    TEST_ASSERT_TRUE (pb_decode (&is, Log_fields, &gRecord));
+    gRecords++;
 }
-
-static void Capture (char const* fmt, ...) __attribute__ ((format (printf, 1, 2)));
-static void Capture (char const* fmt, ...) {
-    va_list va;
-    va_start (va, fmt);
-    tfp_format (NULL, CapturePutc, fmt, va);
-    va_end (va);
-}
-
-/*
- * The LOG_DATA macros expand PRINT at their use site, so pointing it at
- * Capture runs them through the real formatter instead of host printf.
- */
-#undef PRINT
-#define PRINT Capture
 
 void setUp (void) {
+    gRecords = 0U;
+    TEST_ASSERT_EQUAL (eSTATUS_SUCCESS, LoggerAddSink (CaptureRecord));
 }
 
 void tearDown (void) {
+    (void)LoggerRemoveSink (CaptureRecord);
 }
 
 static void test_Format_LongUnsigned (void) {
@@ -81,18 +76,45 @@ static void test_Format_PlainSpecifiersUnchanged (void) {
     TEST_ASSERT_EQUAL_STRING ("-42 42 ab AB z str     7 009 %", gBuf);
 }
 
+/* 266 is 0x10A: a byte of the encoded line number is '\n', which once flushed a line early. */
+static void test_Log_RecordCarriesEveryField (void) {
+    Logger_Log (LOGGER_LEVEL_WARN, "Some_Function", 266U, "x=%d %s", -7, "ok");
+    TEST_ASSERT_EQUAL_UINT32 (1U, gRecords);
+    TEST_ASSERT_EQUAL (LogLevel_LEVEL_WARN, gRecord.level);
+    TEST_ASSERT_EQUAL_UINT32 (7U, gRecord.core);
+    TEST_ASSERT_EQUAL_STRING ("Some_Function", gRecord.function);
+    TEST_ASSERT_EQUAL_UINT32 (266U, gRecord.line);
+    TEST_ASSERT_EQUAL_STRING ("x=-7 ok", gRecord.text);
+}
+
+static void test_Log_LongTextIsCutAndMarked (void) {
+    char longText[300];
+    memset (longText, 'a', sizeof (longText) - 1U);
+    longText[sizeof (longText) - 1U] = '\0';
+    Logger_Log (LOGGER_LEVEL_INFO, "f", 1U, "%s", longText);
+    TEST_ASSERT_EQUAL_size_t (sizeof (gRecord.text) - 1U, strlen (gRecord.text));
+    TEST_ASSERT_EQUAL_CHAR ('~', gRecord.text[sizeof (gRecord.text) - 2U]);
+    TEST_ASSERT_EQUAL_CHAR ('a', gRecord.text[0]);
+}
+
+static void test_Log_LongFunctionNameIsCut (void) {
+    Logger_Log (LOGGER_LEVEL_INFO, "A_Function_Name_Well_Past_Forty_Characters_Long", 1U, "t");
+    TEST_ASSERT_EQUAL_size_t (sizeof (gRecord.function) - 1U, strlen (gRecord.function));
+    TEST_ASSERT_EQUAL_STRING ("t", gRecord.text);
+}
+
 static void test_LogData_FourFloatsPrintsValuesInMilliUnits (void) {
-    gpCapture = gBuf;
     LOG_4_FLOATS ("t", a, 1.5F, b, -0.25F, c, 0.0F, d, 2.0F);
-    TEST_ASSERT_EQUAL_STRING ("<{\"type\":\"t\",\"core\":\"Unknown\",\"data\":{\"a\":1500,\"b\":-250,\"c\":0,\"d\":2000}}>\r\n", gBuf);
+    TEST_ASSERT_EQUAL (LogLevel_LEVEL_DATA, gRecord.level);
+    TEST_ASSERT_EQUAL_STRING ("t", gRecord.function);
+    TEST_ASSERT_EQUAL_STRING ("{\"a\":1500,\"b\":-250,\"c\":0,\"d\":2000}", gRecord.text);
 }
 
 static void test_LogData_ImuGyroAboveInt16RangeDoesNotWrap (void) {
     Vec3f const accel = { .x = 0.0F, .y = 0.0F, .z = 9.81F };
     Vec3f const gyro  = { .x = 500.0F, .y = -1999.5F, .z = 32.768F };
-    gpCapture         = gBuf;
     LOG_DATA_IMU_DATA (accel, gyro);
-    TEST_ASSERT_NOT_NULL (strstr (gBuf, "{\"ax\":0,\"ay\":0,\"az\":9810,\"gx\":500000,\"gy\":-1999500,\"gz\":32768}"));
+    TEST_ASSERT_EQUAL_STRING ("{\"ax\":0,\"ay\":0,\"az\":9810,\"gx\":500000,\"gy\":-1999500,\"gz\":32768}", gRecord.text);
 }
 
 int main (void) {
@@ -103,6 +125,9 @@ int main (void) {
     RUN_TEST (test_Format_LongDoesNotShiftLaterArguments);
     RUN_TEST (test_Format_LongMaxFitsTheDigitBuffer);
     RUN_TEST (test_Format_PlainSpecifiersUnchanged);
+    RUN_TEST (test_Log_RecordCarriesEveryField);
+    RUN_TEST (test_Log_LongTextIsCutAndMarked);
+    RUN_TEST (test_Log_LongFunctionNameIsCut);
     RUN_TEST (test_LogData_FourFloatsPrintsValuesInMilliUnits);
     RUN_TEST (test_LogData_ImuGyroAboveInt16RangeDoesNotWrap);
     return UNITY_END ();

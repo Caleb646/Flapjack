@@ -22,6 +22,11 @@ set(COMMON_SRC_DIR "${PRJ_ROOT}/Firmware")
 set(COMMON_INC_DIR "${PRJ_ROOT}/Firmware")
 set(TARGETS_INC_DIR "${PRJ_ROOT}/Firmware/target")
 
+# The logger encodes each line as a Log record (flapjack.proto), so nanopb and
+# the generated messages are part of the common objects.
+set(NANOPB_ROOT "${PRJ_ROOT}/Vendor/nanopb")
+set(PROTO_INC "${FIRMWARE_ROOT}/msgs/proto")
+
 set(COMMON_DEFS UNIT_TEST BOARD_NUCLEO_H747ZI)
 
 # MinGW defaults to -mms-bitfields (MSVC bitfield layout), under which
@@ -46,6 +51,10 @@ add_library(drone_common_obj OBJECT
     ${COMMON_SRC_DIR}/common/maths.c
     ${UNITTEST_ROOT}/stubs/hal_stub.c
     ${UNITTEST_ROOT}/stubs/platform_stub.c
+    ${NANOPB_ROOT}/pb_common.c
+    ${NANOPB_ROOT}/pb_encode.c
+    ${NANOPB_ROOT}/pb_decode.c
+    ${PROTO_INC}/flapjack.pb.c
 )
 
 add_library(drone_peripherals_obj OBJECT
@@ -147,6 +156,8 @@ foreach(lib
         ${COMMON_INC_DIR}/platform
         ${TARGETS_INC_DIR}
         ${UNITTEST_ROOT}/stubs
+        ${NANOPB_ROOT}
+        ${PROTO_INC}
     )
     target_compile_definitions(${lib} PRIVATE ${COMMON_DEFS})
 endforeach()
@@ -162,6 +173,8 @@ function(add_test_exe test_name)
         ${COMMON_INC_DIR}/platform
         ${TARGETS_INC_DIR}
         ${UNITTEST_ROOT}/stubs
+        ${NANOPB_ROOT}
+        ${PROTO_INC}
     )
     target_compile_definitions(${test_name} PRIVATE ${COMMON_DEFS})
     target_link_libraries(${test_name} PRIVATE drone_common_obj ${TEST_OBJECTS} m)

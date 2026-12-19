@@ -1,10 +1,10 @@
 """Hard/soft-iron magnetometer calibration from a logged tumble.
 
-    python Scripts/board.py magcal capture.log [more.log ...]
+    python Scripts/board.py magcal capture [more ...]
     python Scripts/board.py magcal --port COM4 --seconds 90
 
 Reads the FC's uncalibrated body-frame mag log (LOG_DATA type "mag_raw", which
-a build with CFG_MAG_RAW_LOG_HZ set emits; values are milli-uT), fits an
+a build with CFG_MAG_RAW_LOG_HZ set emits as Log records; values are milli-uT), fits an
 ellipsoid to it, and prints the CFG_MAG_HARD_IRON_UT / CFG_MAG_SOFT_IRON pair
 for Firmware/target/cfgs/cfg.h. The firmware applies them as W * (raw - b).
 
@@ -12,8 +12,9 @@ The capture has to see the field from every direction: tumble the complete
 airframe, motors and battery fitted, through every orientation, slowly. A fit
 from a few tilts about level is ill-conditioned and is refused.
 
-Any text with those lines in it will do - a bridge log, a terminal capture, or
-the FC's debug UART directly with --port.
+A capture is either text holding those records as link.telemetry.format_log
+prints them (a bridge log), or the raw bytes off the port (`board.py bench log
+--out FILE`). Or read the FC's debug UART directly with --port.
 """
 
 import argparse
@@ -24,8 +25,8 @@ import time
 
 import numpy as np
 
-LOG_TYPE = "mag_raw"
-_LINE = re.compile(r"<(\{.*?\})>")
+# A mag_raw record as format_log prints it: "[DATA] 12.345 CM7 mag_raw:0 {...}".
+_LINE = re.compile(r"\bmag_raw:\d+ (\{.*?\})")
 
 # Minimum spread of the sample directions, as the smallest eigenvalue of the
 # unit vectors' second-moment matrix. A uniform sphere scores 1/3; samples all
@@ -40,30 +41,38 @@ def parse(lines):
     for line in lines:
         for m in _LINE.finditer(line):
             try:
-                rec = json.loads(m.group(1))
+                d = json.loads(m.group(1))
             except json.JSONDecodeError:
                 continue
-            if rec.get("type") != LOG_TYPE:
-                continue
-            d = rec["data"]
             yield d["x"] / 1000.0, d["y"] / 1000.0, d["z"] / 1000.0
+
+
+def log_lines(parser, data):
+    """The log records among the frames in data, as format_log lines."""
+    from link import telemetry as tlm
+    return [tlm.format_log(tlm.decode_log(payload))
+            for msg_id, payload in parser.feed(data) if msg_id == tlm.MSG_LOG]
+
+
+def read_capture(path):
+    """Lines from a text capture, or records from a raw byte capture."""
+    from link.framing import FrameParser
+    data = open(path, "rb").read()
+    return log_lines(FrameParser(), data) + data.decode("ascii", "ignore").splitlines()
 
 
 def capture(port, baud, seconds):
     from link.framing import FrameParser
     from link.serial_io import open_port
     ser = open_port(port, baud, timeout=0.2)
-    # Telemetry frames share the wire, and one can land mid-line.
     parser = FrameParser()
-    buf, end = b"", time.monotonic() + seconds
+    lines, end = [], time.monotonic() + seconds
     print(f"[magcal] capturing {port} for {seconds:.0f} s - tumble the airframe now",
           file=sys.stderr)
     while time.monotonic() < end:
-        for _ in parser.feed(ser.read(4096)):
-            pass
-        buf += parser.take_text()
+        lines += log_lines(parser, ser.read(4096))
     ser.close()
-    return buf.decode("ascii", "ignore").splitlines()
+    return lines
 
 
 def fit(pts, field_ut=None):
@@ -116,7 +125,7 @@ def cfg_lines(b, W):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="board.py magcal", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("logs", nargs="*", help="text files holding mag_raw records")
+    ap.add_argument("logs", nargs="*", help="captures holding mag_raw records (text or raw bytes)")
     ap.add_argument("--port", help="capture from the FC's debug UART instead")
     ap.add_argument("--baud", type=int, default=460800)
     ap.add_argument("--seconds", type=float, default=90.0)
@@ -128,7 +137,7 @@ def main(argv=None):
         ap.error("give either log files or --port")
 
     lines = capture(args.port, args.baud, args.seconds) if args.port else [
-        line for path in args.logs for line in open(path, errors="ignore")]
+        line for path in args.logs for line in read_capture(path)]
     pts = np.array(list(parse(lines)))
     if len(pts) < MIN_SAMPLES:
         raise SystemExit(f"[magcal] {len(pts)} mag_raw samples, need {MIN_SAMPLES}: "

@@ -108,11 +108,11 @@ for imu/mag/baro/servo/motor and defines `SIM_HIL`):
 python Scripts/board.py build -b flapjack-v1 -D sim
 ```
 
-In this build the shared UART (UART_1, `GCS_BAUD_RATE` = 460800) carries binary sim
-frames **and** ASCII debug logs, interleaved; the shell shares it too, as frame id
-6. `bridge.py` separates them and prints the log text to stdout. Log output is
-7-bit ASCII and the frame magic is `0xAA`, which is what makes the two
-unambiguous — see `Firmware/tasks/gcs/gcs.h`.
+In this build the shared UART (UART_1, `GCS_BAUD_RATE` = 460800) carries the sim
+frames, the telemetry and the log lines, every one a frame; the shell shares it too, as
+frame id 6. Each log line is a `Log` record (frame id 7), and `bridge.py` prints it to
+stdout as one line, `[INFO] 12.345 CM7 Function:88 text` — see
+`Firmware/tasks/gcs/gcs.h`.
 
 Wire the board's UART_1 TX/RX to a USB-serial adapter on the PC. On real hardware
 the receiver drives UART_3 (`RX_UART`, 416666 baud 8N1) as usual — the bridge's
@@ -322,20 +322,20 @@ format). Every such run is also checked against the FC's own log:
 `remote.sh run -b flapjack-v4 ...`. Elsewhere the power channels are ignored.
 
 **Status LEDs (V4).** With `--led-log` (which `run-one.sh` passes on the server), Renode records
-every LED change and the bridge checks the patterns the heartbeat should drive:
+every LED change and the bridge checks the patterns the LED task (`tasks/leds/leds.c`) should drive:
 - green blinks before arming and is solid once armed;
 - blue is solid once Nav uses a GPS position;
 - red is off while armed and healthy, and blinks at 2 Hz through any +5V_EXT fault of 0.6 s or
   more.
 
-A shorter fault is excused, because the heartbeat samples the power topic only once per 125 ms
+A shorter fault is excused, because the LED task samples the power topic only once per 125 ms
 step. The checks need lock-step, since they compare Renode's virtual time with sim time.
 
 ## Wire protocol
 
 `[0xAA][0x55][msg_id][len][payload][crc8]` — `crc8` poly 0x07, init 0x00, over
 `(msg_id,len,payload)`; payload is protobuf (`sim.proto`, and `flapjack.proto` for the
-telemetry ids 16-23). Defined identically in `Firmware/tasks/gcs/gcs.c` and the shared host
+log records, id 7, and the telemetry, ids 16-24). Defined identically in `Firmware/tasks/gcs/gcs.c` and the shared host
 framing `Scripts/link/framing.py` (used by the bridge).
 
 ## Status / caveats

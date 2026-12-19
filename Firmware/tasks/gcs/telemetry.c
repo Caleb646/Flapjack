@@ -5,11 +5,14 @@
 #include "common/maths.h"
 #include "umsg_actuator.h"
 #include "umsg_attitude.h"
+#include "umsg_control.h"
 #include "umsg_mission.h"
 #include "umsg_nav.h"
 #include "umsg_power.h"
+#include "umsg_rate.h"
 #include "umsg_rc.h"
 #include "umsg_sensors.h"
+#include "umsg_status.h"
 
 #include "flapjack.pb.h"
 #include "pb_encode.h"
@@ -19,7 +22,13 @@
 
 #include <string.h>
 
-STATIC_ASSERT (FLAPJACK_PB_H_MAX_SIZE <= GCS_MAX_PAYLOAD, "a telemetry message outgrew GCS_MAX_PAYLOAD");
+// Log_size is the file's largest, and it takes its own path (Gcs_SendLog).
+STATIC_ASSERT (Attitude_size <= GCS_MAX_PAYLOAD && Position_size <= GCS_MAX_PAYLOAD &&
+               GpsFix_size <= GCS_MAX_PAYLOAD && Baro_size <= GCS_MAX_PAYLOAD &&
+               Origin_size <= GCS_MAX_PAYLOAD && Status_size <= GCS_MAX_PAYLOAD &&
+               Power_size <= GCS_MAX_PAYLOAD && Health_size <= GCS_MAX_PAYLOAD &&
+               Heartbeat_size <= GCS_MAX_PAYLOAD,
+               "a telemetry message outgrew GCS_MAX_PAYLOAD");
 
 /* Also the latency of an arm edge reaching the ground, which the SIL's arm
  * barrier waits on. */
@@ -29,6 +38,20 @@ STATIC_ASSERT (FLAPJACK_PB_H_MAX_SIZE <= GCS_MAX_PAYLOAD, "a telemetry message o
  * land per iteration. Twice that, because a full queue drops the newest
  * outputs, and the saturation they carry is what Attitude reports. */
 #define TELEMETRY_ACTUATOR_QUEUE_DEPTH 16U
+
+/*
+ * The Heartbeat's publish rates, in its hz[] order. Liveness comes from these,
+ * not from tasks reporting on themselves: every task that matters publishes
+ * once per loop, so one that stalled, or suspended itself after a failed init,
+ * reads 0 Hz.
+ */
+static uint32_t (*const s_topicCount[]) (void) = {
+    umsg_sensors_imu_count,   umsg_sensors_mag_count,  umsg_sensors_baro_count,
+    umsg_sensors_gps_count,   umsg_rc_manual_count,    umsg_nav_attitude_count,
+    umsg_nav_position_count,  umsg_rate_setpoint_count, umsg_mission_state_count,
+    umsg_control_status_count,
+};
+#define TELEMETRY_NUM_RATES (sizeof (s_topicCount) / sizeof (s_topicCount[0]))
 
 /* Takes in whatever its topics published since the last call and returns true
  * when that is news worth sending. `sent` says the previous content went out,
@@ -59,6 +82,7 @@ static struct {
     umsg_sub_handle_t mission, rc, statusAtt, statusPos;
     umsg_sub_handle_t battery;
     umsg_sub_handle_t imuStatus;
+    umsg_sub_handle_t control, statusReq;
 } s_sub;
 
 static Attitude s_attitude = Attitude_init_zero;
@@ -69,6 +93,19 @@ static Origin   s_origin   = Origin_init_zero;
 static Status   s_status   = Status_init_zero;
 static Power    s_power    = Power_init_zero;
 static Health   s_health   = Health_init_zero;
+static Heartbeat s_heartbeat = Heartbeat_init_zero;
+
+/* Where the Heartbeat's rates are counted from, and the counts the last pass took. */
+typedef struct {
+    uint32_t topics[TELEMETRY_NUM_RATES];
+    uint32_t us;
+    uint32_t idleUs;
+    uint32_t motorWrites;
+    uint32_t servoWrites;
+} HeartbeatCounts_t;
+
+static HeartbeatCounts_t s_hbFrom;
+static HeartbeatCounts_t s_hbNow;
 
 static void Telemetry_QuatToEulerDeg (float const quat[4], float euler[3]) {
     Vec4f q = { .q1 = quat[0], .q2 = quat[1], .q3 = quat[2], .q4 = quat[3] };
@@ -88,6 +125,7 @@ static bool Telemetry_UpdateAttitude (void* pMsg, bool sent) {
     umsg_actuator_outputs_t act;
     while (umsg_actuator_outputs_receive (s_sub.act, &act, 0)) {
         p->mixer_sat |= act.saturation;
+        s_heartbeat.mixer_sat |= act.saturation;
     }
     umsg_attitude_setpoint_t sp;
     if (umsg_attitude_setpoint_receive (s_sub.sp, &sp, 0)) {
@@ -169,6 +207,8 @@ static bool Telemetry_UpdateStatus (void* pMsg, bool sent) {
     umsg_mission_state_t mission;
     if (umsg_mission_state_receive (s_sub.mission, &mission, 0)) {
         p->armed = mission.armed != 0U;
+        // The Heartbeat's too: one subscription, read here.
+        s_heartbeat.mode = (uint32_t)mission.mode;
     }
     umsg_rc_manual_t rc;
     if (umsg_rc_manual_receive (s_sub.rc, &rc, 0)) {
@@ -218,9 +258,62 @@ static bool Telemetry_UpdateHealth (void* pMsg, bool sent) {
     return false;
 }
 
+static void Telemetry_TakeCounts (HeartbeatCounts_t* pCounts, umsg_control_status_t const* pControl) {
+    for (uint32_t i = 0U; i < TELEMETRY_NUM_RATES; i++) {
+        pCounts->topics[i] = s_topicCount[i]();
+    }
+    pCounts->us          = GetMicroseconds ();
+    pCounts->idleUs      = ulTaskGetIdleRunTimeCounter ();
+    pCounts->motorWrites = pControl->motor_writes;
+    pCounts->servoWrites = pControl->servo_writes;
+}
+
+/* A rate per second over the time that actually passed. At the lowest priority
+ * a pass can land late, and dividing by the nominal period would over-read. */
+static uint32_t Telemetry_PerSecond (uint32_t delta, uint32_t usElapsed) {
+    return (usElapsed == 0U) ? 0U : (uint32_t)(((uint64_t)delta * 1000000ULL) / usElapsed);
+}
+
+/* Rates over the time since the last Heartbeat went out, worked out every pass
+ * so the one that goes out is current. News only when the status command asks. */
+static bool Telemetry_UpdateHeartbeat (void* pMsg, bool sent) {
+    static umsg_control_status_t s_control;
+    Heartbeat* p = pMsg;
+
+    if (sent) {
+        s_hbFrom     = s_hbNow;
+        p->mixer_sat = 0U;
+    }
+    (void)umsg_control_status_receive (s_sub.control, &s_control, 0);
+    Telemetry_TakeCounts (&s_hbNow, &s_control);
+
+    uint32_t const usElapsed = s_hbNow.us - s_hbFrom.us;
+    for (uint32_t i = 0U; i < TELEMETRY_NUM_RATES; i++) {
+        p->hz[i] = Telemetry_PerSecond (s_hbNow.topics[i] - s_hbFrom.topics[i], usElapsed);
+    }
+    p->idle_pct = (usElapsed == 0U) ? 0U :
+                  (uint32_t)(((uint64_t)(s_hbNow.idleUs - s_hbFrom.idleUs) * 100ULL) / usElapsed);
+    p->motor_wr_hz = Telemetry_PerSecond (s_hbNow.motorWrites - s_hbFrom.motorWrites, usElapsed);
+    p->servo_wr_hz = Telemetry_PerSecond (s_hbNow.servoWrites - s_hbFrom.servoWrites, usElapsed);
+    p->uptime_s    = (uint32_t)(xTaskGetTickCount () / configTICK_RATE_HZ);
+    p->heap_free   = (uint32_t)xPortGetFreeHeapSize ();
+    p->ctl_init    = s_control.init_ok;
+    p->motor_state = (uint32_t)s_control.motor_state;
+    // Last in the table, so these took this pass's news already.
+    p->has_status  = true;
+    p->status      = s_status;
+    p->has_power   = true;
+    p->power       = s_power;
+    p->gps_sats    = s_gpsFix.sats;
+
+    umsg_status_request_t req;
+    return umsg_status_request_receive (s_sub.statusReq, &req, 0);
+}
+
 /* The rates. Attitude and Position at 50 Hz, the sensors as they sample, and
  * the slow state on change with a keepalive, so a ground station that connects
- * late still learns the arm state and the origin. */
+ * late still learns the arm state and the origin. The Heartbeat every 5 s, and
+ * at once when asked. */
 static TelemetryMsg_t const s_msgs[] = {
     { GCS_MSG_ATTITUDE, Attitude_fields, &s_attitude, Telemetry_UpdateAttitude, 20U, 0U },
     { GCS_MSG_POSITION, Position_fields, &s_position, Telemetry_UpdatePosition, 20U, 0U },
@@ -230,6 +323,7 @@ static TelemetryMsg_t const s_msgs[] = {
     { GCS_MSG_STATUS,   Status_fields,   &s_status,   Telemetry_UpdateStatus,   0U,  1000U },
     { GCS_MSG_POWER,    Power_fields,    &s_power,    Telemetry_UpdatePower,    0U,  500U },
     { GCS_MSG_HEALTH,   Health_fields,   &s_health,   Telemetry_UpdateHealth,   0U,  1000U },
+    { GCS_MSG_HEARTBEAT, Heartbeat_fields, &s_heartbeat, Telemetry_UpdateHeartbeat, 0U, 5000U },
 };
 #define TELEMETRY_NUM_MSGS (sizeof (s_msgs) / sizeof (s_msgs[0]))
 
@@ -259,11 +353,19 @@ void Telemetry_Init (void) {
     s_sub.statusPos = umsg_nav_position_subscribe (1, 1);
     s_sub.battery   = umsg_power_battery_subscribe (1, 1);
     s_sub.imuStatus = umsg_sensors_imu_status_subscribe (1, 1);
+    s_sub.control   = umsg_control_status_subscribe (1, 1);
+    s_sub.statusReq = umsg_status_request_subscribe (1, 1);
+
+    umsg_control_status_t const noControl = { 0 };
+    Telemetry_TakeCounts (&s_hbFrom, &noControl);
+    s_hbNow = s_hbFrom;
 
     s_next = xTaskGetTickCount ();
     // Backdated by its keepalive, so each keepalive message goes out at once.
+    // Not the Heartbeat: its rates need a whole window behind them.
     for (uint32_t i = 0U; i < TELEMETRY_NUM_MSGS; i++) {
-        s_slots[i].lastSent = s_next - pdMS_TO_TICKS (s_msgs[i].keepaliveMs);
+        bool const backdate = s_msgs[i].id != GCS_MSG_HEARTBEAT;
+        s_slots[i].lastSent = s_next - (backdate ? pdMS_TO_TICKS (s_msgs[i].keepaliveMs) : 0U);
     }
 }
 

@@ -28,43 +28,43 @@ def frame(msg_id: int, payload: bytes) -> bytes:
 class FrameParser:
     """Incremental deframer mirroring the FC RX state machine.
 
-    The firmware interleaves two streams on one wire: framed binary, and raw
-    ASCII debug log text. Bytes outside a frame are log text and nothing else -
-    log output is 7-bit ASCII, so it can never contain the 0xAA that opens a
-    frame. They accumulate in `text`; drain it with take_text().
+    Every byte the FC sends is part of a frame, log lines included (id 7), so
+    bytes outside a frame are noise: a link joined mid-frame, or a board still
+    running firmware that sent its logs as text. They are dropped, and so is a
+    frame that fails its CRC.
 
-    Bytes belonging to a frame that fails CRC are discarded, not treated as
-    text: they were framed, they were just corrupt.
+    `corrupt` counts the bytes dropped once the stream is in step: two good
+    frames back to back, because joined mid-stream, a magic inside a payload
+    passes its CRC one time in 256. After that nothing should ever be dropped,
+    so any is a fault: two frames interleaved on the wire, or a UART losing
+    bytes.
     """
 
     def __init__(self):
         self.buf = bytearray()
-        self.text = bytearray()
+        self.run = 0   # good frames back to back, until in step
+        self.corrupt = 0
 
-    def take_text(self) -> bytes:
-        """Return and clear the non-frame (log) bytes seen so far."""
-        out = bytes(self.text)
-        self.text.clear()
-        return out
+    def _drop(self, n):
+        if n == 0:
+            return
+        if self.run >= 2:
+            self.corrupt += n
+        else:
+            self.run = 0
+        del self.buf[:n]
 
     def feed(self, data: bytes):
         self.buf += data
         while True:
-            # find magic
             i = self.buf.find(b"\xAA\x55")
             if i < 0:
-                # Keep a trailing 0xAA in case the magic is split across reads;
-                # it cannot be text. Everything before it is.
-                if self.buf[-1:] == b"\xAA":
-                    self.text += self.buf[:-1]
-                    self.buf = self.buf[-1:]
-                else:
-                    self.text += self.buf
-                    self.buf = bytearray()
+                # Keep a trailing 0xAA in case the magic is split across reads.
+                keep = 1 if self.buf[-1:] == b"\xAA" else 0
+                self._drop(len(self.buf) - keep)
                 return
             if i:
-                self.text += self.buf[:i]
-                self.buf = self.buf[i:]
+                self._drop(i)
             if len(self.buf) < 4:
                 return
             msg_id = self.buf[2]
@@ -73,7 +73,11 @@ class FrameParser:
             if len(self.buf) < end:
                 return
             payload = bytes(self.buf[4 : 4 + length])
-            crc = self.buf[4 + length]
-            self.buf = self.buf[end:]
-            if crc8(bytes([msg_id, length]) + payload) == crc:
-                yield msg_id, payload
+            if crc8(bytes([msg_id, length]) + payload) != self.buf[4 + length]:
+                # Rescan from the next byte: the magic may have been payload, and
+                # a good frame may start inside the length it claimed.
+                self._drop(1)
+                continue
+            del self.buf[:end]
+            self.run = min(self.run + 1, 2)
+            yield msg_id, payload

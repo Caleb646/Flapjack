@@ -37,15 +37,23 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t`, `umsg_sensors_imu_t` (boot gyro check), `umsg_status_request_t`, `umsg_power_battery_t` (no arming without a battery) | `umsg_mission_state_t` |
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
 | **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
-| **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
-| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()`, `Gcs_UsbStart()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()`, `Gcs_UsbUpdate()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 20 ms telemetry pass; `gcsusb` (V4): TinyUSB's event queue | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `power.battery` | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
+| **LEDs** (diagnostic) | `tasks/leds/leds.c` | - | - (inline loop) | nothing - 125 ms `vTaskDelayUntil`, lowest priority | `umsg_mission_state_t`, `umsg_nav_position_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_power_battery_t`; reads the IMU, mag and baro `umsg_<topic>_count()` | the status LEDs only |
+| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()`, `Gcs_UsbStart()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()`, `Gcs_UsbUpdate()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 20 ms telemetry pass; `gcsusb` (V4): TinyUSB's event queue | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `power.battery`, `control.status`, `status.request`; reads every topic's `umsg_<topic>_count()` for the Heartbeat | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
 
 Tasks are created and registered in `Firmware/main.c`. The gcs owns the board's ground links:
 `GCS_UART` (the debug UART) everywhere, plus `GCS_TELEM_UART` (USART6, J3's WiFi bridge, with
 RTS/CTS) and `GCS_USB` (the USB-C port, CDC on OTG FS through TinyUSB, `drivers/usb/`) on V4.
-Log text and frames go out on every link, each into that link's rings, and a link with no room
-drops its own copy. `UsbPort_t` (`drivers/usb/usb.h`) mirrors `UartPort_t`: the same two rings
-and all-or-nothing writes. A UART's TC interrupt empties its rings; the USB port's are emptied into
+Every byte on the wire is a frame, log lines included, and every frame goes out on every link,
+each into that link's one ring, in order; a link with no room drops its own copy. The ports'
+priority rings go unused: their reader empties them first, between any two bytes, which would
+put one frame inside another. Each `LOG_*` call is one
+`Log` record (frame id 7, `flapjack.proto`): uptime in ms, level, core, `__func__`, `__LINE__`
+and the text, cut at 180 bytes with a trailing `~`. `core/log/logger.c` formats it into a static
+buffer under a mutex, so two tasks logging at once cannot mix their lines, and a call from an
+interrupt is dropped. The host prints a record as one line (`link/telemetry.py`'s `format_log`);
+nothing on the wire is readable in a plain terminal, so watch the port with `board.py bench log`.
+`UsbPort_t` (`drivers/usb/usb.h`) mirrors `UartPort_t`: the same two rings and all-or-nothing
+writes. A UART's TC interrupt empties its rings; the USB port's are emptied into
 TinyUSB by the `gcsusb` task, which a write wakes by pending the OTG interrupt, so a write never
 waits on it. While no host has the port open (DTR) its writes are discarded, so a closed port
 never fills. Shell commands are accepted from any link, each through its
@@ -251,8 +259,8 @@ own; the NED origin is deliberately NOT re-derived after a dropout.
 ### Telemetry
 
 `tasks/gcs/telemetry.c` (every build) sends the small messages at the end of
-`msgs/proto/defs/flapjack.proto` on every gcs link, frame ids 16-23. It runs in `gcstx`, whose
-wait for log text times out at the next 20 ms pass (`Telemetry_Update` returns the ticks), and
+`msgs/proto/defs/flapjack.proto` on every gcs link, frame ids 16-24. It runs in `gcstx`, whose
+wait for a log line times out at the next 20 ms pass (`Telemetry_Update` returns the ticks), and
 one const table says when each goes out: when its topic has news and its minimum period has
 passed, or when its keepalive is due, so a ground station that connects late still learns the
 arm state and the origin. Changing a rate is one table entry.
@@ -267,8 +275,10 @@ arm state and the origin. Changing a rate is one table entry.
 | `Status` | armed, RC link up, `nav_valid` | on change, and every 1 s |
 | `Power` | bus V and A, present, `ext5v_fault` | on a change of present or the fault, and every 0.5 s |
 | `Health` | IMU, baro and GPS sample counts | every 1 s |
+| `Heartbeat` | uptime, free heap, idle share, the topic rates, mode, control init, motor state and write rates | every 5 s, and at once on the `status` command; see "Reading the heartbeat" |
 
-`GCS_MAX_PAYLOAD` (64) is larger than every one of them; `telemetry.c` static-asserts it.
+`GCS_MAX_PAYLOAD` (160) is larger than every one of them; `telemetry.c` static-asserts it. Only
+the `Log` record is bigger, and it takes its own path (`Gcs_SendLog`).
 
 ### The sensor loopback
 
@@ -301,36 +311,39 @@ from the stick shaping.
 
 ### Reading the heartbeat
 
-The firmware logs only on events, so once it has booted the debug UART goes quiet, and a healthy
-idle FC looks the same as a hung one. `Heartbeat_Task` logs one line every 5 s to tell them apart:
+The firmware logs only on events, so once it has booted the log goes quiet, and a healthy idle FC
+looks the same as a hung one. Telemetry sends a `Heartbeat` every 5 s to tell them apart. It
+carries copies of the latest `Status` and `Power`, so one beat reads alone, and the host prints it
+as one line (`format_heartbeat` in `link/telemetry.py`), in `bridge.log`, `bench log` and the GUI
+console:
 
 ```
 HB up=10s heap=10824 idle=89% armed=0 mode=0 nav_valid=0x9 | hz imu=800 mag=100 baro=50 gps=0 rc=50
-nav=800 pos=100 guid=800 mis=50 ctl=800 | gps fix=0 sats=0 | rc link=0 | batt mon=1 present=1 12340mV
-850mA ext5v_fault=0 | ctl init=0xf motors=disarmed
-mot_wr=0 srv_wr=0 sat=0x0
+nav=800 pos=100 guid=800 mis=50 ctl=800 | gps sats=0 | rc link=0 | batt present=1 12340mV 850mA
+ext5v_fault=0 | ctl init=0xf motors=disarmed mot_wr=0 srv_wr=0 sat=0x0
 ```
 
 **Liveness comes from publish rates, not from tasks reporting on themselves.** Every task that
 matters publishes once per loop, so the `hz` block is each task's loop rate. A task that stalled, or
 suspended itself after a failed init, reads 0 Hz. The rates come from umsg's per-topic publish
-counter (`umsg_<topic>_count()`), divided by the time that actually elapsed. The beat arriving on
-time proves only that the scheduler is not saturated, because the heartbeat runs at the lowest priority.
+counter (`umsg_<topic>_count()`), divided by the time that actually elapsed since the last
+`Heartbeat`. The beat arriving on time proves only that the scheduler is not saturated, because
+`gcstx` runs at the lowest priority.
 
 | Field | Meaning |
 |---|---|
 | `up`, `heap` | Uptime in s; free heap in bytes. `heap_1` never frees, so this is also the low-water mark |
 | `idle` | The idle task's share of the CPU over the last beat: the headroom. FreeRTOS run-time stats, clocked by TIM2 (1 MHz) |
-| `armed`, `mode` | From `umsg_mission_state_t`; `mode` is the `umsg_mission_mode_t` value |
-| `nav_valid` | `nav.attitude.valid \| nav.position.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
+| `armed`, `mode` | `armed` from the beat's `Status`; `mode` is `mission.state.mode`, the `umsg_mission_mode_t` value |
+| `nav_valid` | From the beat's `Status`: `nav.attitude.valid \| nav.position.valid`, the NAV_VALID bits below (`0x9` = attitude + baro altitude) |
 | `hz ...` | Publish rate per topic: imu 800, mag 100, baro 50, gps 10, rc 50, nav/guid 800, pos 100, mis 50, ctl 800 nominal. The SIL streams the IMU at 400 (bridge `--rate`), so imu/nav/guid/ctl read 400 there |
-| `gps fix`, `sats` | Last `umsg_sensors_gps_t` |
-| `rc link` | `link_ok`: 1 link up, 0 down |
-| `batt` | From `power.battery`: `mon` (a monitor is fitted), `present`, bus mV and mA (0 unmonitored), `ext5v_fault` |
+| `gps sats` | The last `GpsFix`'s; 0 is a fix-loss report |
+| `rc link` | From the beat's `Status`: `link_ok`, 1 link up, 0 down |
+| `batt` | From the beat's `Power`: `present`, bus mV and mA (0 unmonitored), `ext5v_fault` |
 | `ctl init` | `CONTROL_INIT_*` bits from `umsg_control_status_t`; see below |
 | `motors` | `disarmed` / `arming` (ESC handshake in progress) / `armed` |
 | `mot_wr`, `srv_wr` | Successful motor / servo writes per second; ~800 each when armed, 0 when disarmed |
-| `sat` | The last `actuator.outputs.saturation`: the `MIXER_SAT_HIGH/LOW` axis mask the mixer scaled back |
+| `sat` | The `MIXER_SAT_HIGH/LOW` axis mask the mixer scaled back, ORed since the last beat |
 
 `ctl init` is a bitmask that `Control_Init` builds as each step succeeds: `0x1` motors, `0x2`
 servos, `0x4` mixer, `0x8` pid. `0xf` is fully initialized. `Control_Init` stops at the first
@@ -339,8 +352,9 @@ that step never ran. A failed servo init reads `0x1`.
 
 ### The status LEDs
 
-`Heartbeat_Task` also drives the board's LEDs (`devices/led.h`, by colour; V4 has them, V1 and
-nucleo declare none), waking every 125 ms between beats:
+`Leds_Task` (`tasks/leds/leds.c`) drives the board's LEDs (`devices/led.h`, by colour; V4 has
+them, V1 and nucleo declare none), every 125 ms. It is a task of its own, at the lowest priority,
+so a frozen pattern means only that the scheduler is starved:
 
 | LED | Off | Blinking | Solid |
 |---|---|---|---|
@@ -348,8 +362,7 @@ nucleo declare none), waking every 125 ms between beats:
 | blue | no GPS fix | 1 Hz: a fix Nav does not use (2D, or past its accuracy gate) | `NAV_VALID_POSITION` |
 | red | healthy | 2 Hz: a declared sensor published nothing for 1 s, the RC link is down, or +5V_EXT is overloaded | the MCU reset itself through a critical error or fault since power-on (`CriticalErrorRecorded()`) |
 
-Red blinks briefly at boot while the IMU resets and self-calibrates. A frozen pattern means the
-heartbeat, the lowest priority, is starved.
+Red blinks briefly at boot while the IMU resets and self-calibrates.
 
 Blind spots:
 - **`gps=0` is ambiguous.** The GPS task publishes only while it has a fix, so 0 Hz means either no
@@ -359,6 +372,8 @@ Blind spots:
   `motors=armed` does reliably mean the ESCs are not being driven.
 - **The first beat under-reads** the IMU chain (imu/nav/guid), because the IMU spends part of the
   first 5 s in reset and self-calibration.
+- **The status command's beat covers a short window.** It counts from the last beat, so a
+  `status` sent soon after one gives coarse rates.
 - **Rates are exact only with one publisher per topic.** `umsg_publish` increments the counter
   without a lock, so a topic published from two tasks, or from a task and an ISR, loses counts.
   Every topic has a single publishing task today.
