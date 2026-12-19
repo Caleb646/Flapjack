@@ -38,12 +38,17 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
 | **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
 | **Heartbeat** (diagnostic) | `tasks/heartbeat/heartbeat.c` | - | - (inline loop) | `umsg_status_request_t` until the next 5 s beat, lowest priority | `umsg_nav_attitude_t`, `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_control_status_t`, `umsg_actuator_outputs_t`; reads every topic's `umsg_<topic>_count()` | a `LOG_INFO` line only |
-| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 20 ms telemetry pass | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `power.battery` | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
+| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()`, `Gcs_UsbStart()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()`, `Gcs_UsbUpdate()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 20 ms telemetry pass; `gcsusb` (V4): TinyUSB's event queue | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `power.battery` | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
 
 Tasks are created and registered in `Firmware/main.c`. The gcs owns the board's ground links:
 `GCS_UART` (the debug UART) everywhere, plus `GCS_TELEM_UART` (USART6, J3's WiFi bridge, with
-RTS/CTS) on V4. Log text and frames go out on every link, each into that UART's rings, and a
-link with no room drops its own copy. Shell commands are accepted from any link, each through its
+RTS/CTS) and `GCS_USB` (the USB-C port, CDC on OTG FS through TinyUSB, `drivers/usb/`) on V4.
+Log text and frames go out on every link, each into that link's rings, and a link with no room
+drops its own copy. `UsbPort_t` (`drivers/usb/usb.h`) mirrors `UartPort_t`: the same two rings
+and all-or-nothing writes. A UART's TC interrupt empties its rings; the USB port's are emptied into
+TinyUSB by the `gcsusb` task, which a write wakes by pending the OTG interrupt, so a write never
+waits on it. While no host has the port open (DTR) its writes are discarded, so a closed port
+never fills. Shell commands are accepted from any link, each through its
 own deframer. In the SIL the sim link's frames go out the same way. `main.c` hands the sim link
 `Gcs_SendFrame`, so `drivers/sim_link/` never includes a task header.
 

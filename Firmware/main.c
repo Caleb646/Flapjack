@@ -93,6 +93,8 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
 #define TASK_PRIORITY_MISSION    3U
 
 #define TASK_PRIORITY_GCS_RX    6U
+/* Short bursts, and no writer waits on it: a full ring drops, as on a UART. */
+#define TASK_PRIORITY_GCS_USB   2U
 /*
  * The serial TX task sits at the lowest application priority deliberately. A
  * sustained log flood keeps it permanently runnable, and anywhere above 1 that
@@ -143,6 +145,7 @@ FJ_DEFINE_SHARED (bool volatile, s_IsCM4Ready)     = false;
  */
 #define STACK_GCS_RX          512U   /* 285 used; the shell decode and its logs run on this task */
 #define STACK_GCS_TX          512U   /* must never log (see gcs.c) */
+#define STACK_GCS_USB         512U   /* unmeasured: TinyUSB, the descriptors and the pump's 64-byte buffer */
 #define STACK_HEARTBEAT       512U   /* unmeasured; one 22-argument log call per beat */
 
 /*
@@ -226,6 +229,9 @@ int main (void) {
     CREATE_TASK (Mission_Task,      "mission",  STACK_MISSION,   TASK_PRIORITY_MISSION);
     CREATE_TASK (Gcs_RxTask,        "gcsrx",    STACK_GCS_RX,    TASK_PRIORITY_GCS_RX);
     CREATE_TASK (Gcs_TxTask,        "gcstx",    STACK_GCS_TX,    TASK_PRIORITY_GCS_TX);
+#if defined(GCS_USB)
+    CREATE_TASK (Gcs_UsbTask,       "gcsusb",   STACK_GCS_USB,   TASK_PRIORITY_GCS_USB);
+#endif
     CREATE_TASK (Heartbeat_Task,    "hb",       STACK_HEARTBEAT, TASK_PRIORITY_HEARTBEAT);
 
     LOG_INFO ("Heap Free Size: %u", (uint16_t)xPortGetFreeHeapSize ());

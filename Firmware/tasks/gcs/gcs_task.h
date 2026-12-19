@@ -17,4 +17,7 @@ void Gcs_RxTask (void* args);
 // It never logs itself; see gcs.c.
 void Gcs_TxTask (void* args);
 
+// Runs TinyUSB for the USB link. Boards with GCS_USB only.
+void Gcs_UsbTask (void* args);
+
 #endif // TASKS_GCS_GCS_TASK_H

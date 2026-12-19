@@ -6,6 +6,7 @@
 #include "tasks/gcs/gcs.h"
 #include "tasks/gcs/command.h"
 #include "drivers/serial/uart.h"
+#include "drivers/usb/usb.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -20,9 +21,12 @@
 #define GCS_TX_FRAMES 512U
 #define GCS_TX_TEXT   2048U
 
+typedef enum { GCS_LINK_UART, GCS_LINK_USB } GcsLinkKind_t;
+
 typedef struct {
-    uart_id_t uartId;
-    uint32_t baudRate;
+    GcsLinkKind_t kind;
+    uart_id_t uartId;     // UART links
+    uint32_t baudRate;    // UART links
 } GcsLinkCfg_t;
 
 /* The board's links. Every byte goes out on each of them, and a command is
@@ -30,9 +34,12 @@ typedef struct {
  * board: it used to be overridden under SIM_HIL, which meant the same number
  * lived in two places and could drift. */
 static GcsLinkCfg_t const s_linkCfgs[] = {
-    { BRD_GET_UART_ID (GCS), BRD_GET_BAUD_RATE (GCS) },
+    { GCS_LINK_UART, BRD_GET_UART_ID (GCS), BRD_GET_BAUD_RATE (GCS) },
 #if defined(GCS_TELEM_UART)
-    { BRD_GET_UART_ID (GCS_TELEM), BRD_GET_BAUD_RATE (GCS_TELEM) },
+    { GCS_LINK_UART, BRD_GET_UART_ID (GCS_TELEM), BRD_GET_BAUD_RATE (GCS_TELEM) },
+#endif
+#if defined(GCS_USB)
+    { .kind = GCS_LINK_USB },
 #endif
 };
 #define GCS_NUM_LINKS (sizeof (s_linkCfgs) / sizeof (s_linkCfgs[0]))
@@ -48,12 +55,13 @@ typedef struct {
 } GcsDeframer_t;
 
 typedef struct {
-    UartPort_t port;
+    UartPort_t port;      // UART links
+    UsbPort_t usbPort;    // the USB link
     StreamBufferHandle_t rxStream;
     GcsDeframer_t rx;
     volatile uint32_t droppedBytes;
-    /* Frames ride the port's priority ring, so the ISR sends each one whole and
-     * ahead of any text. See Uart_t in uart.h. */
+    /* Frames ride the port's priority ring, so each goes out whole and ahead of
+     * any text. See Uart_t in uart.h. */
     uint8_t frameRing[GCS_TX_FRAMES];
     uint8_t textRing[GCS_TX_TEXT];
 } GcsLink_t;
@@ -86,6 +94,15 @@ static void Gcs_RxIsr (void* ctx, uint8_t const* pData, uint32_t len) {
         vTaskNotifyGiveFromISR (s_rxTask, &woken);
     }
     portYIELD_FROM_ISR (woken);
+}
+
+// The USB link's receive, from the USB task rather than an ISR.
+static void Gcs_UsbRx (void* ctx, uint8_t const* pData, uint32_t len) {
+    GcsLink_t* pLink = (GcsLink_t*)ctx;
+    (void)xStreamBufferSend (pLink->rxStream, pData, len, 0U);
+    if (s_rxTask != NULL) {
+        (void)xTaskNotifyGive (s_rxTask);
+    }
 }
 
 /*
@@ -134,7 +151,21 @@ eSTATUS_t Gcs_Init (void) {
     }
 
     for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
-        GcsLink_t* pLink               = &s_links[i];
+        GcsLink_t* pLink = &s_links[i];
+        if (s_linkCfgs[i].kind == GCS_LINK_USB) {
+            // The stack itself starts in the USB task (Gcs_UsbStart).
+            pLink->usbPort.cfg.rxCallback     = Gcs_UsbRx;
+            pLink->usbPort.cfg.rxCtx          = pLink;
+            pLink->usbPort.cfg.irqPriority    = 6U;
+            pLink->usbPort.cfg.pTxPriorityBuf = pLink->frameRing;
+            pLink->usbPort.cfg.txPrioritySize = sizeof (pLink->frameRing);
+            pLink->usbPort.cfg.pTxBuf         = pLink->textRing;
+            pLink->usbPort.cfg.txSize         = sizeof (pLink->textRing);
+            if (STATUS_FAIL (UsbPort_Init (&pLink->usbPort))) {
+                return eSTATUS_FAILURE;
+            }
+            continue;
+        }
         pLink->port.cfg.id             = s_linkCfgs[i].uartId;
         pLink->port.cfg.baudRate       = s_linkCfgs[i].baudRate;
         pLink->port.cfg.rxCallback     = Gcs_RxIsr;
@@ -152,6 +183,14 @@ eSTATUS_t Gcs_Init (void) {
     return LoggerAddSink (Gcs_LogSink);
 }
 
+eSTATUS_t Gcs_UsbStart (void) {
+    return Usb_Start ();
+}
+
+void Gcs_UsbUpdate (void) {
+    Usb_Update ();
+}
+
 uint32_t Gcs_GetDroppedBytes (void) {
     uint32_t total = 0U;
     for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
@@ -161,6 +200,16 @@ uint32_t Gcs_GetDroppedBytes (void) {
 }
 
 /* --- TX -------------------------------------------------------------------- */
+
+static eSTATUS_t Gcs_LinkWrite (uint32_t i, bool frame, uint8_t const* pData, uint32_t len) {
+    GcsLink_t* pLink = &s_links[i];
+    if (s_linkCfgs[i].kind == GCS_LINK_USB) {
+        return frame ? UsbPort_WritePriority (&pLink->usbPort, pData, len) :
+                       UsbPort_Write (&pLink->usbPort, pData, len);
+    }
+    return frame ? UartPort_WritePriority (&pLink->port, pData, len) :
+                   UartPort_Write (&pLink->port, pData, len);
+}
 
 /*
  * Offers one write to every link, all or nothing on each, so a link with no
@@ -181,11 +230,10 @@ static eSTATUS_t Gcs_Send (bool frame, uint8_t const* pData, uint32_t len) {
         if (running) {
             taskENTER_CRITICAL ();
         }
-        eSTATUS_t status = frame ? UartPort_WritePriority (&pLink->port, pData, len) :
-                                   UartPort_Write (&pLink->port, pData, len);
+        eSTATUS_t status = Gcs_LinkWrite (i, frame, pData, len);
         if (running) {
             taskEXIT_CRITICAL ();
-        } else {
+        } else if (s_linkCfgs[i].kind == GCS_LINK_UART) {
             UartPort_FlushPolled (&pLink->port);
         }
 
@@ -254,7 +302,9 @@ void Gcs_TxUpdate (uint32_t timeoutTicks) {
  */
 void CriticalErrorFlushHook (void) {
     for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
-        UartPort_FlushPolled (&s_links[i].port);
+        if (s_linkCfgs[i].kind == GCS_LINK_UART) {
+            UartPort_FlushPolled (&s_links[i].port);
+        }
     }
 }
 

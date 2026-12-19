@@ -175,6 +175,14 @@
 #define UART_6_RTS_GPIO_PIN    GPIO_PIN_8
 #define UART_6_AF              GPIO_AF7_USART6
 
+// USB-C: OTG FS (drivers/usb). The only pins any H7 has for its data lines.
+#define USB_ENABLED            1U
+#define USB_DM_GPIO_PORT       GPIOA
+#define USB_DM_GPIO_PIN        GPIO_PIN_11
+#define USB_DP_GPIO_PORT       GPIOA
+#define USB_DP_GPIO_PIN        GPIO_PIN_12
+#define USB_AF                 GPIO_AF10_OTG2_FS
+
 // USART1, reached through J5's virtual COM port pins.
 #define GCS_UART       UART_1
 #define GCS_BAUD_RATE  460800U
@@ -183,6 +191,8 @@
 // (wifi_telemetry_plan.md); a 15 kB/s radio gains nothing from more.
 #define GCS_TELEM_UART       UART_6
 #define GCS_TELEM_BAUD_RATE  460800U
+// A third on the USB-C port: CDC on OTG FS (drivers/usb).
+#define GCS_USB              1U
 
 #define RX_ENABLED             1U
 #define RX_UART                UART_3

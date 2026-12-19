@@ -7,3 +7,6 @@
 [submodule "Vendor/umsg"]
 	path = Vendor/umsg
 	url = https://github.com/Caleb646/umsg.git
+[submodule "Vendor/tinyusb"]
+	path = Vendor/tinyusb
+	url = https://github.com/hathach/tinyusb.git

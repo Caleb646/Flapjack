@@ -42,6 +42,7 @@ set(TARGET_ROOT "${FIRMWARE_ROOT}/target")
 set(NANOPB_ROOT    "${FLAPJACK_ROOT}/Vendor/nanopb")
 set(FREERTOS_ROOT  "${FLAPJACK_ROOT}/Vendor/FreeRTOS/Source")
 set(UMSG_ROOT      "${FLAPJACK_ROOT}/Vendor/umsg/umsg_lib/core")
+set(TINYUSB_ROOT   "${FLAPJACK_ROOT}/Vendor/tinyusb/src")
 
 set(GENERATED_MSG_INCS "${FIRMWARE_ROOT}/msgs/proto" "${FIRMWARE_ROOT}/msgs/umsg")
 file(GLOB_RECURSE GENERATED_MSG_SRCS "${FIRMWARE_ROOT}/msgs/*.c")
@@ -62,12 +63,23 @@ set(VENDOR_SRCS
     "${UMSG_ROOT}/src/umsg.c"
     "${UMSG_ROOT}/src/port_freertos.c"
     ${GENERATED_MSG_SRCS}
+    # TinyUSB: the device stack, the CDC class and the H7's dwc2 OTG driver.
+    # Every board builds it, because the gcs's USB link code is shared; only a
+    # board with GCS_USB starts it, and --gc-sections drops it elsewhere.
+    "${TINYUSB_ROOT}/tusb.c"
+    "${TINYUSB_ROOT}/common/tusb_fifo.c"
+    "${TINYUSB_ROOT}/device/usbd.c"
+    "${TINYUSB_ROOT}/class/cdc/cdc_device.c"
+    "${TINYUSB_ROOT}/portable/synopsys/dwc2/dcd_dwc2.c"
+    "${TINYUSB_ROOT}/portable/synopsys/dwc2/dwc2_common.c"
 )
 set(VENDOR_INCS
     "${NANOPB_ROOT}"
     "${FREERTOS_ROOT}/include"
     "${UMSG_ROOT}/inc"
     "${GENERATED_MSG_INCS}"
+    "${TINYUSB_ROOT}"
+    "${FIRMWARE_ROOT}/drivers/usb"   # tusb_config.h, which TinyUSB includes by name
 )
 
 # ── App group ────────────────────────────────────────────────────────────────

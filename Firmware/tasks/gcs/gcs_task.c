@@ -3,6 +3,9 @@
 #include "tasks/gcs/gcs.h"
 #include "tasks/gcs/telemetry.h"
 
+#include "FreeRTOS.h"
+#include "task.h"
+
 void Gcs_RxTask (void* args) {
 
     (void)args;
@@ -23,5 +26,22 @@ void Gcs_TxTask (void* args) {
     for (;;) {
         // Telemetry if it is due, then block until a log line or its next pass.
         Gcs_TxUpdate (Telemetry_Update ());
+    }
+}
+
+/*
+ * Its own task because TinyUSB blocks on its own event queue. It runs
+ * enumeration, the CDC port's receive and the refill of its transmit rings,
+ * each a short burst.
+ */
+void Gcs_UsbTask (void* args) {
+
+    (void)args;
+    if (STATUS_FAIL (Gcs_UsbStart ())) {
+        LOG_ERROR ("USB failed to start; the other gcs links carry on");
+        vTaskSuspend (NULL);
+    }
+    for (;;) {
+        Gcs_UsbUpdate ();   // blocks until the stack has work
     }
 }

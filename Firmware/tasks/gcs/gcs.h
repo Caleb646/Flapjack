@@ -2,11 +2,12 @@
 #define TASKS_GCS_GCS_H
 
 /*
- * Sole owner of the board's gcs links: GCS_UART everywhere, and GCS_TELEM_UART
- * where the board has one (V4's J3). Every byte in or out of those UARTs
- * passes through here. This is the only module that calls UartPort_Init or
- * UartPort_Write on them. Every byte goes out on every link, and a command is
- * accepted from any of them.
+ * Sole owner of the board's gcs links: GCS_UART everywhere, GCS_TELEM_UART where
+ * the board has one (V4's J3), and the USB CDC port where it has GCS_USB (V4).
+ * Every byte in or out of those passes through here. This is the only module
+ * that calls UartPort_Init or UartPort_Write on those UARTs, or uses
+ * drivers/usb. Every byte goes out on every link, and a command is accepted
+ * from any of them.
  *
  * Three streams share each wire:
  *
@@ -76,6 +77,11 @@ eSTATUS_t Gcs_Init (void);
 // returns after a log line or timeoutTicks, whichever comes first.
 void Gcs_RxUpdate (void);
 void Gcs_TxUpdate (uint32_t timeoutTicks);
+
+// The USB link (boards with GCS_USB): starts TinyUSB, then runs it. Both from
+// the USB task; Gcs_UsbUpdate blocks until the stack has work.
+eSTATUS_t Gcs_UsbStart (void);
+void Gcs_UsbUpdate (void);
 
 // Queue a framed message on every link and return at once. All-or-nothing per
 // link: a frame is never partially queued. FAILURE means every link dropped it
