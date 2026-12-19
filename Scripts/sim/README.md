@@ -334,9 +334,9 @@ step. The checks need lock-step, since they compare Renode's virtual time with s
 ## Wire protocol
 
 `[0xAA][0x55][msg_id][len][payload][crc8]` — `crc8` poly 0x07, init 0x00, over
-`(msg_id,len,payload)`; payload is protobuf (`sim.proto`). Defined identically in
-`Firmware/drivers/sim_link/sim_link.c` and the shared host framing
-`Scripts/link/framing.py` (used by the bridge).
+`(msg_id,len,payload)`; payload is protobuf (`sim.proto`, and `flapjack.proto` for the
+telemetry ids 16-23). Defined identically in `Firmware/tasks/gcs/gcs.c` and the shared host
+framing `Scripts/link/framing.py` (used by the bridge).
 
 ## Status / caveats
 
