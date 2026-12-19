@@ -81,6 +81,39 @@ def write_cmd_packet(serial: QSerialPort, packet: bytes):
     serial.write(packet)
     serial.flush()
 
+def preferred_port(ports):
+    """The port to preselect: a USB-UART bridge or the STLINK's VCP, else V4's
+    USB-C port, which TinyUSB enumerates with ST's VCP IDs (Firmware/drivers/usb)."""
+    for port in ports:
+        if "USB to UART Bridge" in port.description or "STLink Virtual COM Port" in port.description:
+            return port.device
+    for port in ports:
+        if (port.vid, port.pid) == (0x0483, 0x5740):
+            return port.device
+    return None
+
+class PortCombo(QtWidgets.QComboBox):
+    """Lists the ports again each time it opens, so a board plugged in after
+    the GUI started (V4's USB-C port) can still be picked."""
+
+    def __init__(self):
+        super().__init__()
+        self.refresh()
+
+    def refresh(self):
+        ports = serial.tools.list_ports.comports()
+        selected = self.currentData() or preferred_port(ports)
+        self.clear()
+        for port in ports:
+            self.addItem(f"{port.device}: {port.description}", port.device)
+        index = self.findData(selected)
+        if index >= 0:
+            self.setCurrentIndex(index)
+
+    def showPopup(self):
+        self.refresh()
+        super().showPopup()
+
 def load_mesh(filename, translate=(0, 0, 0), color=(0.8, 0.8, 0.8, 1.0)):
     mesh = trimesh.load_mesh(filename)
     vertices = mesh.vertices - mesh.centroid
@@ -200,18 +233,7 @@ class FlightViewer(QtWidgets.QWidget):
 
         self.setup_serial_controls(main_layout)
 
-        ports = serial.tools.list_ports.comports()  # List available serial ports for debugging
-        stlink_comport = "COM4"
-        for port in ports:
-            if "USB to UART Bridge" in port.description:
-                stlink_comport = str(port.device)
-                break
-            if "STLink Virtual COM Port" in port.description:
-                stlink_comport = str(port.device)
-                break
-        print(f"Using serial port [{stlink_comport}]")
         self.serial = QSerialPort(
-            stlink_comport,
             # baudRate=QtSerialPort.QSerialPort.Baud115200,
             readyRead=self.receive
         )
@@ -310,6 +332,7 @@ class FlightViewer(QtWidgets.QWidget):
         self.log_level_combo.currentTextChanged.connect(self.apply_log_level)
 
         self.current_log_level = "[INFO]"
+        self.port_combo = PortCombo()
         self.button = QtWidgets.QPushButton("Connect", checkable=True, toggled=self.on_toggled)
 
         top_controls = QHBoxLayout()
@@ -318,7 +341,10 @@ class FlightViewer(QtWidgets.QWidget):
         top_controls.addWidget(self.log_level_combo)
         main_layout.addLayout(top_controls)
         main_layout.addWidget(self.output_te)
-        main_layout.addWidget(self.button)                    
+        connect_row = QHBoxLayout()
+        connect_row.addWidget(self.port_combo)
+        connect_row.addWidget(self.button, 1)
+        main_layout.addLayout(connect_row)
 
     def apply_log_level(self):
         self.current_log_level = self.log_level_combo.currentText()
@@ -453,14 +479,20 @@ class FlightViewer(QtWidgets.QWidget):
         if checked:
             if not self.serial.isOpen():
                 self.create_session_folder()
+                self.serial.setPortName(self.port_combo.currentData() or "")
                 if not self.serial.open(QtCore.QIODevice.ReadWrite):
-                    self.output_te.append("Failed to open serial port.")
+                    self.output_te.append(f"Failed to open serial port {self.serial.portName()}.")
                     self.button.setChecked(False)
                     self.close_session_files()
                 else:
+                    # V4's USB port sends nothing until the host raises DTR (TinyUSB's
+                    # "connected"), and Qt leaves DTR wherever the driver had it.
+                    self.serial.setDataTerminalReady(True)
+                    self.port_combo.setEnabled(False)
                     self.control_tab.set_buttons_enabled(True)
                     self.config_tab.set_buttons_enabled(True)
-                    self.append_debug_console("Connected to flight controller", "[INFO]")
+                    self.append_debug_console(
+                        f"Connected to flight controller on {self.serial.portName()}", "[INFO]")
         else:
             # NOTE: Send stop command when disconnecting the GUI
             self.send_stop_command()
@@ -469,6 +501,7 @@ class FlightViewer(QtWidgets.QWidget):
 
             self.close_session_files()
             self.serial.close()
+            self.port_combo.setEnabled(True)
             self.control_tab.set_buttons_enabled(False)
             self.config_tab.set_buttons_enabled(False)
             self.append_debug_console("Disconnected from flight controller", "[INFO]")
