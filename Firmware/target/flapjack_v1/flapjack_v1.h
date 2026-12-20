@@ -15,14 +15,14 @@
 #define TIMER_12_INSTANCE      TIM12
 #define TIMER_12_AF            GPIO_AF2_TIM12
 
-// left motor servo
+// left motor servo, on connector LS4
 #define SERVO_1_ENABLED        1U
 #define SERVO_1_GPIO_PORT      GPIOA
-#define SERVO_1_GPIO_PIN       GPIO_PIN_0
+#define SERVO_1_GPIO_PIN       GPIO_PIN_3
 #define SERVO_1_TIMER          TIMER_5
-#define SERVO_1_CHANNEL        TIM_CHANNEL_1
+#define SERVO_1_CHANNEL        TIM_CHANNEL_4
 
-// right motor servo
+// right motor servo, on connector RS1
 #define SERVO_2_ENABLED        1U
 #define SERVO_2_GPIO_PORT      GPIOC
 #define SERVO_2_GPIO_PIN       GPIO_PIN_6

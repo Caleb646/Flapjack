@@ -57,7 +57,7 @@ against the ELF you are reading symbols from.
 | Debug UART | COM4, CP210x, 460800 8N1. Every byte is a frame: log lines are `Log` records (id 7), so a plain terminal shows nothing readable; use `bench log`. The shell rides the same wire |
 | ST-Link | STLINK-V3 (its VCP is COM3, unused). OpenOCD with `Scripts/stm32h747_dual_core.cfg` |
 | Motors | DShot bit-banged on PH6 (M1, the left ESC) and PH9 (M2): TIM6 paces DMA into GPIOH BSRR. Buffer `g_DShotBB` in SRAM4 (0x38000000) |
-| Servos | PA0 (TIM5, servo 1) and PC6 (TIM8 CH1, servo 2) |
+| Servos | PA3 (TIM5 CH4, connector LS4, servo 1) and PC6 (TIM8 CH1, connector RS1, servo 2). The other servo connectors are undriven. The right side's headers mirror the left's: GND is on the outer column on both sides |
 | RC | CRSF on USART3. The GUI's stick panel only reaches the SIL bridge, never the board |
 
 "Access is denied" on COM4 means something else has the port open, usually `board.py gui`.
