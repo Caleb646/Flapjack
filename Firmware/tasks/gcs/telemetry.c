@@ -6,6 +6,7 @@
 #include "umsg_actuator.h"
 #include "umsg_attitude.h"
 #include "umsg_control.h"
+#include "umsg_gcs.h"
 #include "umsg_mission.h"
 #include "umsg_nav.h"
 #include "umsg_power.h"
@@ -27,17 +28,30 @@ STATIC_ASSERT (Attitude_size <= GCS_MAX_PAYLOAD && Position_size <= GCS_MAX_PAYL
                GpsFix_size <= GCS_MAX_PAYLOAD && Baro_size <= GCS_MAX_PAYLOAD &&
                Origin_size <= GCS_MAX_PAYLOAD && Status_size <= GCS_MAX_PAYLOAD &&
                Power_size <= GCS_MAX_PAYLOAD && Health_size <= GCS_MAX_PAYLOAD &&
-               Heartbeat_size <= GCS_MAX_PAYLOAD,
+               Heartbeat_size <= GCS_MAX_PAYLOAD && Actuators_size <= GCS_MAX_PAYLOAD &&
+               RateLoop_size <= GCS_MAX_PAYLOAD &&
+               MagRaw_size <= GCS_MAX_PAYLOAD,
                "a telemetry message outgrew GCS_MAX_PAYLOAD");
 
-/* Also the latency of an arm edge reaching the ground, which the SIL's arm
+/* The fastest any message goes, 100 Hz: enough to see the rate loop's step
+ * response, and a 200 Hz tuning set would take about 70% of the debug UART.
+ * Also the latency of an arm edge reaching the ground, which the SIL's arm
  * barrier waits on. */
-#define TELEMETRY_PERIOD_MS 20U
+#define TELEMETRY_PERIOD_MS 10U
 
-/* Control publishes actuator.outputs at the IMU rate, 400 Hz in the SIL, so 8
- * land per iteration. Twice that, because a full queue drops the newest
- * outputs, and the saturation they carry is what Attitude reports. */
+/* Control publishes actuator.outputs at the IMU rate, 800 Hz on the board, so 8
+ * land per pass. Twice that, because a full queue drops the newest outputs, and
+ * the saturation they carry is what Attitude reports. */
 #define TELEMETRY_ACTUATOR_QUEUE_DEPTH 16U
+
+/* Stream commands waiting for the next pass. The GUI's tuning toggle sends
+ * two at once. */
+#define TELEMETRY_STREAM_QUEUE_DEPTH 8U
+
+/* A period: TLM_OFF sends nothing, keepalive included; 0 sends each piece of
+ * news as it comes. */
+#define TLM_OFF UINT16_MAX
+#define TLM_HZ(hz) ((uint16_t)(1000U / (hz)))
 
 /*
  * The Heartbeat's publish rates, in its hz[] order. Liveness comes from these,
@@ -63,13 +77,14 @@ typedef struct {
     pb_msgdesc_t const* fields;
     void*               pMsg;
     TelemetryUpdate_t   Update;
-    uint16_t            minPeriodMs;   // news waits until this long after the last send
+    uint16_t            periodMs;      // news waits until this long after the last send
     uint16_t            keepaliveMs;   // sent this long after the last send, news or not; 0 never
 } TelemetryMsg_t;
 
 typedef struct {
     TickType_t lastSent;
-    bool       pending;   // news that has not gone out yet
+    uint16_t   periodMs;   // the table's, until a stream command changes it
+    bool       pending;    // news that has not gone out yet
     bool       sent;
 } TelemetrySlot_t;
 
@@ -83,6 +98,8 @@ static struct {
     umsg_sub_handle_t battery;
     umsg_sub_handle_t imuStatus;
     umsg_sub_handle_t control, statusReq;
+    umsg_sub_handle_t rateLoop, mag;
+    umsg_sub_handle_t stream;
 } s_sub;
 
 static Attitude s_attitude = Attitude_init_zero;
@@ -94,6 +111,17 @@ static Status   s_status   = Status_init_zero;
 static Power    s_power    = Power_init_zero;
 static Health   s_health   = Health_init_zero;
 static Heartbeat s_heartbeat = Heartbeat_init_zero;
+static Actuators s_actuators = Actuators_init_zero;
+static RateLoop  s_rateLoop  = RateLoop_init_zero;
+static MagRaw    s_magRaw    = MagRaw_init_zero;
+
+/* The newest actuator.outputs, which Attitude's update drains for the
+ * saturation it ORs, and whether it is news to Actuators. */
+static umsg_actuator_outputs_t s_lastAct;
+static bool                    s_actNews;
+
+// The axis RateLoop carries, as the last stream command for it chose.
+static uint8_t s_rateLoopAxis = Axis_ROLL;
 
 /* Where the Heartbeat's rates are counted from, and the counts the last pass took. */
 typedef struct {
@@ -122,10 +150,10 @@ static bool Telemetry_UpdateAttitude (void* pMsg, bool sent) {
     if (sent) {
         p->mixer_sat = 0U;
     }
-    umsg_actuator_outputs_t act;
-    while (umsg_actuator_outputs_receive (s_sub.act, &act, 0)) {
-        p->mixer_sat |= act.saturation;
-        s_heartbeat.mixer_sat |= act.saturation;
+    while (umsg_actuator_outputs_receive (s_sub.act, &s_lastAct, 0)) {
+        p->mixer_sat |= s_lastAct.saturation;
+        s_heartbeat.mixer_sat |= s_lastAct.saturation;
+        s_actNews = true;
     }
     umsg_attitude_setpoint_t sp;
     if (umsg_attitude_setpoint_receive (s_sub.sp, &sp, 0)) {
@@ -137,6 +165,7 @@ static bool Telemetry_UpdateAttitude (void* pMsg, bool sent) {
     }
     Telemetry_QuatToEulerDeg (att.quat, p->euler);
     p->accel_residual_deg = att.accel_residual_deg;
+    p->timestamp_us       = att.timestamp_us;
     return true;
 }
 
@@ -150,6 +179,7 @@ static bool Telemetry_UpdatePosition (void* pMsg, bool sent) {
     }
     memcpy (p->pos_ned, pos.pos_ned, sizeof (p->pos_ned));
     memcpy (p->vel_ned, pos.vel_ned, sizeof (p->vel_ned));
+    p->timestamp_us = pos.timestamp_us;
     return true;
 }
 
@@ -258,6 +288,57 @@ static bool Telemetry_UpdateHealth (void* pMsg, bool sent) {
     return false;
 }
 
+// After Attitude in the table: its update drains the outputs.
+static bool Telemetry_UpdateActuators (void* pMsg, bool sent) {
+    Actuators* p = pMsg;
+    (void)sent;
+
+    if (!s_actNews) {
+        return false;
+    }
+    s_actNews       = false;
+    p->timestamp_us = s_lastAct.timestamp_us;
+    for (uint32_t i = 0U; i < 2U; i++) {
+        p->motor[i]    = s_lastAct.motor[i];
+        p->servo_us[i] = s_lastAct.servo_us[i];
+    }
+    p->saturation = s_lastAct.saturation;
+    return true;
+}
+
+static bool Telemetry_UpdateRateLoop (void* pMsg, bool sent) {
+    RateLoop* p = pMsg;
+    (void)sent;
+
+    umsg_control_rate_loop_t loop;
+    if (!umsg_control_rate_loop_receive (s_sub.rateLoop, &loop, 0)) {
+        return false;
+    }
+    uint8_t const k = s_rateLoopAxis;
+    p->timestamp_us = loop.timestamp_us;
+    p->axis         = (Axis)k;
+    p->setpoint_dps = loop.setpoint_dps[k];
+    p->gyro_dps     = loop.gyro_dps[k];
+    p->p            = loop.p[k];
+    p->i            = loop.i[k];
+    p->d            = loop.d[k];
+    p->output       = loop.output[k];
+    return true;
+}
+
+static bool Telemetry_UpdateMagRaw (void* pMsg, bool sent) {
+    MagRaw* p = pMsg;
+    (void)sent;
+
+    umsg_sensors_mag_t mag;
+    if (!umsg_sensors_mag_receive (s_sub.mag, &mag, 0)) {
+        return false;
+    }
+    p->timestamp_us = mag.timestamp_us;
+    memcpy (p->field_ut, mag.raw, sizeof (p->field_ut));
+    return true;
+}
+
 static void Telemetry_TakeCounts (HeartbeatCounts_t* pCounts, umsg_control_status_t const* pControl) {
     for (uint32_t i = 0U; i < TELEMETRY_NUM_RATES; i++) {
         pCounts->topics[i] = s_topicCount[i]();
@@ -310,28 +391,53 @@ static bool Telemetry_UpdateHeartbeat (void* pMsg, bool sent) {
     return umsg_status_request_receive (s_sub.statusReq, &req, 0);
 }
 
-/* The rates. Attitude and Position at 50 Hz, the sensors as they sample, and
- * the slow state on change with a keepalive, so a ground station that connects
- * late still learns the arm state and the origin. The Heartbeat every 5 s, and
- * at once when asked. */
+/*
+ * The rates, the same on every link. Attitude, Position and Actuators at 50 Hz,
+ * the sensors as they sample, and the slow state on change with a keepalive, so
+ * a ground station that connects late still learns the arm state and the
+ * origin. The Heartbeat every 5 s, and at once when asked. About 6 kB/s armed,
+ * inside the telemetry radio's 10 kB/s budget. RateLoop and MagRaw are off
+ * until a stream command asks for them.
+ */
 static TelemetryMsg_t const s_msgs[] = {
-    { GCS_MSG_ATTITUDE, Attitude_fields, &s_attitude, Telemetry_UpdateAttitude, 20U, 0U },
-    { GCS_MSG_POSITION, Position_fields, &s_position, Telemetry_UpdatePosition, 20U, 0U },
-    { GCS_MSG_GPS_FIX,  GpsFix_fields,   &s_gpsFix,   Telemetry_UpdateGpsFix,   0U,  0U },
-    { GCS_MSG_BARO,     Baro_fields,     &s_baro,     Telemetry_UpdateBaro,     0U,  0U },
-    { GCS_MSG_ORIGIN,   Origin_fields,   &s_origin,   Telemetry_UpdateOrigin,   0U,  1000U },
-    { GCS_MSG_STATUS,   Status_fields,   &s_status,   Telemetry_UpdateStatus,   0U,  1000U },
-    { GCS_MSG_POWER,    Power_fields,    &s_power,    Telemetry_UpdatePower,    0U,  500U },
-    { GCS_MSG_HEALTH,   Health_fields,   &s_health,   Telemetry_UpdateHealth,   0U,  1000U },
-    { GCS_MSG_HEARTBEAT, Heartbeat_fields, &s_heartbeat, Telemetry_UpdateHeartbeat, 0U, 5000U },
+    { GCS_MSG_ATTITUDE,  Attitude_fields,  &s_attitude,  Telemetry_UpdateAttitude,  TLM_HZ (50), 0U },
+    { GCS_MSG_POSITION,  Position_fields,  &s_position,  Telemetry_UpdatePosition,  TLM_HZ (50), 0U },
+    { GCS_MSG_GPS_FIX,   GpsFix_fields,    &s_gpsFix,    Telemetry_UpdateGpsFix,    0U,          0U },
+    { GCS_MSG_BARO,      Baro_fields,      &s_baro,      Telemetry_UpdateBaro,      0U,          0U },
+    { GCS_MSG_ORIGIN,    Origin_fields,    &s_origin,    Telemetry_UpdateOrigin,    0U,          1000U },
+    { GCS_MSG_STATUS,    Status_fields,    &s_status,    Telemetry_UpdateStatus,    0U,          1000U },
+    { GCS_MSG_POWER,     Power_fields,     &s_power,     Telemetry_UpdatePower,     0U,          500U },
+    { GCS_MSG_HEALTH,    Health_fields,    &s_health,    Telemetry_UpdateHealth,    0U,          1000U },
+    { GCS_MSG_HEARTBEAT, Heartbeat_fields, &s_heartbeat, Telemetry_UpdateHeartbeat, 0U,          5000U },
+    { GCS_MSG_ACTUATORS, Actuators_fields, &s_actuators, Telemetry_UpdateActuators, TLM_HZ (50), 0U },
+    { GCS_MSG_RATE_LOOP, RateLoop_fields,  &s_rateLoop,  Telemetry_UpdateRateLoop,  TLM_OFF,     0U },
+    { GCS_MSG_MAG_RAW,   MagRaw_fields,    &s_magRaw,    Telemetry_UpdateMagRaw,    TLM_OFF,     0U },
 };
 #define TELEMETRY_NUM_MSGS (sizeof (s_msgs) / sizeof (s_msgs[0]))
 
 static TelemetrySlot_t s_slots[TELEMETRY_NUM_MSGS];
 static TickType_t      s_next;   // when the next pass is due
 
+/* A stream command (command.c checked it). Rates past one a pass run at one a
+ * pass. */
+static void Telemetry_ApplyStream (umsg_gcs_stream_t const* pReq) {
+    for (uint32_t i = 0U; i < TELEMETRY_NUM_MSGS; i++) {
+        if (s_msgs[i].id != pReq->msg_id) {
+            continue;
+        }
+        s_slots[i].periodMs = pReq->reset      ? s_msgs[i].periodMs :
+                              (pReq->hz == 0U) ? TLM_OFF :
+                                                 (uint16_t)(1000U / pReq->hz);
+        if (pReq->msg_id == GCS_MSG_RATE_LOOP && !pReq->reset) {
+            s_rateLoopAxis = pReq->axis;
+        }
+    }
+}
+
 static bool Telemetry_Send (TelemetryMsg_t const* pMsg) {
-    uint8_t payload[GCS_MAX_PAYLOAD];
+    // Static: only gcstx runs telemetry, and its stack should not grow with
+    // GCS_MAX_PAYLOAD.
+    static uint8_t payload[GCS_MAX_PAYLOAD];
     pb_ostream_t os = pb_ostream_from_buffer (payload, sizeof (payload));
     return pb_encode (&os, pMsg->fields, pMsg->pMsg) &&
            Gcs_SendFrame (pMsg->id, payload, (uint8_t)os.bytes_written) == eSTATUS_SUCCESS;
@@ -355,6 +461,9 @@ void Telemetry_Init (void) {
     s_sub.imuStatus = umsg_sensors_imu_status_subscribe (1, 1);
     s_sub.control   = umsg_control_status_subscribe (1, 1);
     s_sub.statusReq = umsg_status_request_subscribe (1, 1);
+    s_sub.rateLoop  = umsg_control_rate_loop_subscribe (1, 1);
+    s_sub.mag       = umsg_sensors_mag_subscribe (1, 1);
+    s_sub.stream    = umsg_gcs_stream_subscribe (1, TELEMETRY_STREAM_QUEUE_DEPTH);
 
     umsg_control_status_t const noControl = { 0 };
     Telemetry_TakeCounts (&s_hbFrom, &noControl);
@@ -366,6 +475,7 @@ void Telemetry_Init (void) {
     for (uint32_t i = 0U; i < TELEMETRY_NUM_MSGS; i++) {
         bool const backdate = s_msgs[i].id != GCS_MSG_HEARTBEAT;
         s_slots[i].lastSent = s_next - (backdate ? pdMS_TO_TICKS (s_msgs[i].keepaliveMs) : 0U);
+        s_slots[i].periodMs = s_msgs[i].periodMs;
     }
 }
 
@@ -377,6 +487,11 @@ uint32_t Telemetry_Update (void) {
         return (uint32_t)wait;
     }
 
+    umsg_gcs_stream_t req;
+    while (umsg_gcs_stream_receive (s_sub.stream, &req, 0)) {
+        Telemetry_ApplyStream (&req);
+    }
+
     // The scheduled time, not the tick count: a late pass must not make the
     // next one read 19 ms and skip a 50 Hz message.
     TickType_t now = s_next;
@@ -386,9 +501,13 @@ uint32_t Telemetry_Update (void) {
 
         pSlot->pending |= pMsg->Update (pMsg->pMsg, pSlot->sent);
         pSlot->sent = false;
+        if (pSlot->periodMs == TLM_OFF) {
+            pSlot->pending = false;
+            continue;
+        }
 
         TickType_t since = now - pSlot->lastSent;
-        bool news        = pSlot->pending && since >= pdMS_TO_TICKS (pMsg->minPeriodMs);
+        bool news        = pSlot->pending && since >= pdMS_TO_TICKS (pSlot->periodMs);
         bool keepalive   = pMsg->keepaliveMs != 0U && since >= pdMS_TO_TICKS (pMsg->keepaliveMs);
         if ((news || keepalive) && Telemetry_Send (pMsg)) {
             pSlot->lastSent = now;

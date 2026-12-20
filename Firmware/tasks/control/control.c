@@ -393,6 +393,20 @@ eSTATUS_t Control_Update(void) {
      * here and only the rate axes close on the gyro. */
     pid_data[AXIS_IDX_THROTTLE] = s_Control.sp.thrust;
 
+    /* Every armed step, for the RateLoop telemetry: its subscription keeps
+     * only the newest, and the cost is one more copy per loop, about what the
+     * actuator.outputs publish costs. */
+    umsg_control_rate_loop_t loop = { .timestamp_us = usNow };
+    for (uint32_t i = 0; i < 3U; ++i) {
+        loop.setpoint_dps[i] = targets[i];
+        loop.gyro_dps[i]     = s_Control.gyro.xyz_dps[i];
+        loop.p[i]            = pPid->axes[i].pTerm;
+        loop.i[i]            = pPid->axes[i].iTerm;
+        loop.d[i]            = pPid->axes[i].dTerm;
+        loop.output[i]       = pid_data[i];
+    }
+    umsg_control_rate_loop_publish (&loop);
+
     s_mixerSat = Mixer_MixMotors(&g_Mixer, pid_data, g_Mixer.motorOutputs);
     memset(g_Mixer.servoOutputs, 0, sizeof(g_Mixer.servoOutputs));
     s_mixerSat |= Mixer_MixServos(&g_Mixer, pid_data, g_Mixer.servoOutputs);

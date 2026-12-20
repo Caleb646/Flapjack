@@ -217,8 +217,8 @@ clock — the FDM advances exactly one `dt` per tick, so `tick * dt` is exact an
   shell both work in HIL. `bridge.py` prints each log record to stdout as one line.
 - **`--log-level {none,error,warn,info,debug}` compiles logs out**, it does not filter at
   runtime — the strings leave the image entirely (~9.5 kB at `none`). Default is `debug`.
-  Careful: `debug` also gates `LOG_DATA`, which is what the GUI plots, so a build at `info` or
-  below silently stops those plots. Changing the level forces a clean rebuild, because a `-D`
+  The GUI's plots are telemetry frames, not logs, so the level does not touch them. Changing
+  the level forces a clean rebuild, because a `-D`
   change alone does not reliably invalidate objects under MinGW Make.
 - **`mingw32-make` compares timestamps to the whole second.** A header written in the same
   second as the object that depends on it does not count as newer, so that object is not

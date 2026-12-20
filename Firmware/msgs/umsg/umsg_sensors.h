@@ -25,6 +25,7 @@ typedef struct
 {
     uint32_t timestamp_us;
     float field[3];
+    float raw[3];
 } umsg_sensors_mag_t;
 
 typedef struct

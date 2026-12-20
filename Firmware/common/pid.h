@@ -39,17 +39,17 @@ typedef struct {
      * only one worth paying that cost for. Filtering the shared input instead
      * would spend the same phase lag on P, which is the dominant term. */
     LowPassFilter_t dLpf;
+    /* The last update's terms, before the output clip, for telemetry (RateLoop).
+     * dTerm is the signed contribution: the output is pTerm + iTerm + dTerm. */
+    float pTerm, iTerm, dTerm;
 } PidAxis_t;
 
 typedef struct {
 
     PidAxis_t axes[AXIS_IDX_COUNT];
-    float data[AXIS_IDX_COUNT];
     uint32_t usLastUpdateTime;
 
 } Pid_t;
-
-void Pid_LogData (Pid_t* pPid);
 
 eSTATUS_t Pid_Init (Pid_t* pOutPid);
 

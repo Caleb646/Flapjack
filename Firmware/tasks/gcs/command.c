@@ -1,5 +1,7 @@
 #include "tasks/gcs/command.h"
 
+#include "tasks/gcs/gcs.h"
+
 #include "target.h"
 
 #include "common/pid.h"
@@ -7,6 +9,7 @@
 
 #include "umsg_tune.h"
 #include "umsg_arming.h"
+#include "umsg_gcs.h"
 #include "umsg_status.h"
 
 #include "flapjack.pb.h"
@@ -67,6 +70,31 @@ static void Command_HandleArm (ArmCmd const* pCmd) {
 // Public API
 // ---------------------------------------------------------------------------
 
+// Telemetry applies it; logged here, because gcstx must never log.
+static void Command_HandleStream (StreamCmd const* pCmd) {
+
+    if (pCmd->msg_id < GCS_MSG_ATTITUDE || pCmd->msg_id > GCS_MSG_MAG_RAW) {
+        LOG_WARN ("Shell: no telemetry message %u to stream", (unsigned)pCmd->msg_id);
+        return;
+    }
+    if (pCmd->axis > Axis_YAW) {
+        LOG_WARN ("Shell: RateLoop has no axis %d", (int)pCmd->axis);
+        return;
+    }
+    umsg_gcs_stream_t msg = {
+        .msg_id = (uint8_t)pCmd->msg_id,
+        .hz     = (uint16_t)((pCmd->hz > UINT16_MAX) ? UINT16_MAX : pCmd->hz),
+        .reset  = pCmd->reset ? 1U : 0U,
+        .axis   = (uint8_t)pCmd->axis,
+    };
+    umsg_gcs_stream_publish (&msg);
+    if (pCmd->reset) {
+        LOG_INFO ("Shell: stream %u at its default rate", (unsigned)msg.msg_id);
+    } else {
+        LOG_INFO ("Shell: stream %u at %u Hz, axis %u", (unsigned)msg.msg_id, (unsigned)msg.hz, (unsigned)msg.axis);
+    }
+}
+
 void Command_OnFrame (uint8_t const* pPayload, uint8_t len) {
 
     Command cmd     = Command_init_zero;
@@ -80,6 +108,7 @@ void Command_OnFrame (uint8_t const* pPayload, uint8_t len) {
     case Command_set_pid_tag: Command_HandleSetPid (&cmd.cmd.set_pid); break;
     case Command_arm_disarm_tag: Command_HandleArm (&cmd.cmd.arm_disarm); break;
     case Command_crash_report_tag: CriticalErrorReport (false); break;
+    case Command_stream_tag: Command_HandleStream (&cmd.cmd.stream); break;
     case Command_status_tag: {
         umsg_status_request_t req = { 0 };   /* carries nothing; umsg wants one field */
         umsg_status_request_publish (&req);

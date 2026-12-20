@@ -794,8 +794,7 @@ def main() -> None:
     # omitted flag would silently inherit the previous build's level.
     p_build.add_argument("--log-level", choices=list(LOG_LEVELS), default="debug",
                          help="Compile out logs above this level. Anything above it is removed "
-                              "by the preprocessor, not suppressed at runtime. Note 'debug' "
-                              "also gates LOG_DATA, which is what the GUI plots.")
+                              "by the preprocessor, not suppressed at runtime.")
 
     # ── flash ──────────────────────────────────────────────────────────────────
     p_flash = sub.add_parser("flash", help="Flash firmware",

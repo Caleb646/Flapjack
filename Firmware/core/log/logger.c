@@ -23,8 +23,7 @@
 
 STATIC_ASSERT (Log_size <= 255U, "a Log record must fit one frame's 255-byte payload");
 STATIC_ASSERT (LOGGER_LEVEL_ERROR == LogLevel_LEVEL_ERROR && LOGGER_LEVEL_WARN == LogLevel_LEVEL_WARN &&
-               LOGGER_LEVEL_INFO == LogLevel_LEVEL_INFO && LOGGER_LEVEL_DEBUG == LogLevel_LEVEL_DEBUG &&
-               LOGGER_LEVEL_DATA == LogLevel_LEVEL_DATA,
+               LOGGER_LEVEL_INFO == LogLevel_LEVEL_INFO && LOGGER_LEVEL_DEBUG == LogLevel_LEVEL_DEBUG,
                "logger.h's levels must match LogLevel in flapjack.proto");
 
 #define PRIMARY_LOGGER_IS_ME() (HAL_GetCurrentCPUID () == CFG_PRIMARY_LOGGER)

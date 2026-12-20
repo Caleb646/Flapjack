@@ -24,19 +24,19 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x66lapjack.proto\"K\n\tSetPidCmd\x12\x13\n\x04\x61xis\x18\x01 \x01(\x0e\x32\x05.Axis\x12\x1a\n\x04gain\x18\x02 \x01(\x0e\x32\x0c.PidGainType\x12\r\n\x05value\x18\x03 \x01(\x02\"\x15\n\x06\x41rmCmd\x12\x0b\n\x03\x61rm\x18\x01 \x01(\x08\"\x10\n\x0e\x43rashReportCmd\"\x0b\n\tStatusCmd\"\x95\x01\n\x07\x43ommand\x12\x1d\n\x07set_pid\x18\x01 \x01(\x0b\x32\n.SetPidCmdH\x00\x12\x1d\n\narm_disarm\x18\x02 \x01(\x0b\x32\x07.ArmCmdH\x00\x12\'\n\x0c\x63rash_report\x18\x03 \x01(\x0b\x32\x0f.CrashReportCmdH\x00\x12\x1c\n\x06status\x18\x04 \x01(\x0b\x32\n.StatusCmdH\x00\x42\x05\n\x03\x63md\"n\n\x03Log\x12\x11\n\tuptime_ms\x18\x01 \x01(\r\x12\x18\n\x05level\x18\x02 \x01(\x0e\x32\t.LogLevel\x12\x0c\n\x04\x63ore\x18\x03 \x01(\r\x12\x10\n\x08\x66unction\x18\x04 \x01(\t\x12\x0c\n\x04line\x18\x05 \x01(\r\x12\x0c\n\x04text\x18\x06 \x01(\t\"`\n\x08\x41ttitude\x12\r\n\x05\x65uler\x18\x01 \x03(\x02\x12\x16\n\x0esetpoint_euler\x18\x02 \x03(\x02\x12\x1a\n\x12\x61\x63\x63\x65l_residual_deg\x18\x03 \x01(\x02\x12\x11\n\tmixer_sat\x18\x04 \x01(\r\",\n\x08Position\x12\x0f\n\x07pos_ned\x18\x01 \x03(\x02\x12\x0f\n\x07vel_ned\x18\x02 \x03(\x02\"=\n\x06GpsFix\x12\x0b\n\x03lat\x18\x01 \x01(\x01\x12\x0b\n\x03lon\x18\x02 \x01(\x01\x12\x0b\n\x03\x61lt\x18\x03 \x01(\x02\x12\x0c\n\x04sats\x18\x04 \x01(\r\"\x1b\n\x04\x42\x61ro\x12\x13\n\x0bpressure_pa\x18\x01 \x01(\x02\"\"\n\x06Origin\x12\x0b\n\x03lat\x18\x01 \x01(\x01\x12\x0b\n\x03lon\x18\x02 \x01(\x01\">\n\x06Status\x12\r\n\x05\x61rmed\x18\x01 \x01(\x08\x12\x12\n\nrc_link_up\x18\x02 \x01(\x08\x12\x11\n\tnav_valid\x18\x03 \x01(\r\"O\n\x05Power\x12\r\n\x05\x62us_v\x18\x01 \x01(\x02\x12\x11\n\tcurrent_a\x18\x02 \x01(\x02\x12\x0f\n\x07present\x18\x03 \x01(\x08\x12\x13\n\x0b\x65xt5v_fault\x18\x04 \x01(\x08\"B\n\x06Health\x12\x11\n\timu_count\x18\x01 \x01(\r\x12\x12\n\nbaro_count\x18\x02 \x01(\r\x12\x11\n\tgps_count\x18\x03 \x01(\r\"\x82\x02\n\tHeartbeat\x12\x10\n\x08uptime_s\x18\x01 \x01(\r\x12\x11\n\theap_free\x18\x02 \x01(\r\x12\x10\n\x08idle_pct\x18\x03 \x01(\r\x12\n\n\x02hz\x18\x04 \x03(\r\x12\x0c\n\x04mode\x18\x05 \x01(\r\x12\x10\n\x08\x63tl_init\x18\x06 \x01(\r\x12\x13\n\x0bmotor_state\x18\x07 \x01(\r\x12\x13\n\x0bmotor_wr_hz\x18\x08 \x01(\r\x12\x13\n\x0bservo_wr_hz\x18\t \x01(\r\x12\x17\n\x06status\x18\n \x01(\x0b\x32\x07.Status\x12\x15\n\x05power\x18\x0b \x01(\x0b\x32\x06.Power\x12\x10\n\x08gps_sats\x18\x0c \x01(\r\x12\x11\n\tmixer_sat\x18\r \x01(\r*2\n\x04\x41xis\x12\x08\n\x04ROLL\x10\x00\x12\t\n\x05PITCH\x10\x01\x12\x07\n\x03YAW\x10\x02\x12\x0c\n\x08THROTTLE\x10\x03*9\n\x0bPidGainType\x12\x06\n\x02KP\x10\x00\x12\x06\n\x02KI\x10\x01\x12\x06\n\x02KD\x10\x02\x12\x12\n\x0eINTEGRAL_LIMIT\x10\x03*l\n\x08LogLevel\x12\x0e\n\nLEVEL_NONE\x10\x00\x12\x0f\n\x0bLEVEL_ERROR\x10\x01\x12\x0e\n\nLEVEL_WARN\x10\x02\x12\x0e\n\nLEVEL_INFO\x10\x03\x12\x0f\n\x0bLEVEL_DEBUG\x10\x04\x12\x0e\n\nLEVEL_DATA\x10\x05\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x66lapjack.proto\"K\n\tSetPidCmd\x12\x13\n\x04\x61xis\x18\x01 \x01(\x0e\x32\x05.Axis\x12\x1a\n\x04gain\x18\x02 \x01(\x0e\x32\x0c.PidGainType\x12\r\n\x05value\x18\x03 \x01(\x02\"\x15\n\x06\x41rmCmd\x12\x0b\n\x03\x61rm\x18\x01 \x01(\x08\"\x10\n\x0e\x43rashReportCmd\"\x0b\n\tStatusCmd\"K\n\tStreamCmd\x12\x0e\n\x06msg_id\x18\x01 \x01(\r\x12\n\n\x02hz\x18\x02 \x01(\r\x12\r\n\x05reset\x18\x03 \x01(\x08\x12\x13\n\x04\x61xis\x18\x04 \x01(\x0e\x32\x05.Axis\"\xb3\x01\n\x07\x43ommand\x12\x1d\n\x07set_pid\x18\x01 \x01(\x0b\x32\n.SetPidCmdH\x00\x12\x1d\n\narm_disarm\x18\x02 \x01(\x0b\x32\x07.ArmCmdH\x00\x12\'\n\x0c\x63rash_report\x18\x03 \x01(\x0b\x32\x0f.CrashReportCmdH\x00\x12\x1c\n\x06status\x18\x04 \x01(\x0b\x32\n.StatusCmdH\x00\x12\x1c\n\x06stream\x18\x05 \x01(\x0b\x32\n.StreamCmdH\x00\x42\x05\n\x03\x63md\"n\n\x03Log\x12\x11\n\tuptime_ms\x18\x01 \x01(\r\x12\x18\n\x05level\x18\x02 \x01(\x0e\x32\t.LogLevel\x12\x0c\n\x04\x63ore\x18\x03 \x01(\r\x12\x10\n\x08\x66unction\x18\x04 \x01(\t\x12\x0c\n\x04line\x18\x05 \x01(\r\x12\x0c\n\x04text\x18\x06 \x01(\t\"v\n\x08\x41ttitude\x12\r\n\x05\x65uler\x18\x01 \x03(\x02\x12\x16\n\x0esetpoint_euler\x18\x02 \x03(\x02\x12\x1a\n\x12\x61\x63\x63\x65l_residual_deg\x18\x03 \x01(\x02\x12\x11\n\tmixer_sat\x18\x04 \x01(\r\x12\x14\n\x0ctimestamp_us\x18\x05 \x01(\r\"B\n\x08Position\x12\x0f\n\x07pos_ned\x18\x01 \x03(\x02\x12\x0f\n\x07vel_ned\x18\x02 \x03(\x02\x12\x14\n\x0ctimestamp_us\x18\x03 \x01(\r\"=\n\x06GpsFix\x12\x0b\n\x03lat\x18\x01 \x01(\x01\x12\x0b\n\x03lon\x18\x02 \x01(\x01\x12\x0b\n\x03\x61lt\x18\x03 \x01(\x02\x12\x0c\n\x04sats\x18\x04 \x01(\r\"\x1b\n\x04\x42\x61ro\x12\x13\n\x0bpressure_pa\x18\x01 \x01(\x02\"\"\n\x06Origin\x12\x0b\n\x03lat\x18\x01 \x01(\x01\x12\x0b\n\x03lon\x18\x02 \x01(\x01\">\n\x06Status\x12\r\n\x05\x61rmed\x18\x01 \x01(\x08\x12\x12\n\nrc_link_up\x18\x02 \x01(\x08\x12\x11\n\tnav_valid\x18\x03 \x01(\r\"O\n\x05Power\x12\r\n\x05\x62us_v\x18\x01 \x01(\x02\x12\x11\n\tcurrent_a\x18\x02 \x01(\x02\x12\x0f\n\x07present\x18\x03 \x01(\x08\x12\x13\n\x0b\x65xt5v_fault\x18\x04 \x01(\x08\"B\n\x06Health\x12\x11\n\timu_count\x18\x01 \x01(\r\x12\x12\n\nbaro_count\x18\x02 \x01(\r\x12\x11\n\tgps_count\x18\x03 \x01(\r\"\x82\x02\n\tHeartbeat\x12\x10\n\x08uptime_s\x18\x01 \x01(\r\x12\x11\n\theap_free\x18\x02 \x01(\r\x12\x10\n\x08idle_pct\x18\x03 \x01(\r\x12\n\n\x02hz\x18\x04 \x03(\r\x12\x0c\n\x04mode\x18\x05 \x01(\r\x12\x10\n\x08\x63tl_init\x18\x06 \x01(\r\x12\x13\n\x0bmotor_state\x18\x07 \x01(\r\x12\x13\n\x0bmotor_wr_hz\x18\x08 \x01(\r\x12\x13\n\x0bservo_wr_hz\x18\t \x01(\r\x12\x17\n\x06status\x18\n \x01(\x0b\x32\x07.Status\x12\x15\n\x05power\x18\x0b \x01(\x0b\x32\x06.Power\x12\x10\n\x08gps_sats\x18\x0c \x01(\r\x12\x11\n\tmixer_sat\x18\r \x01(\r\"V\n\tActuators\x12\x14\n\x0ctimestamp_us\x18\x01 \x01(\r\x12\r\n\x05motor\x18\x02 \x03(\x02\x12\x10\n\x08servo_us\x18\x03 \x03(\r\x12\x12\n\nsaturation\x18\x04 \x01(\r\"\x8e\x01\n\x08RateLoop\x12\x14\n\x0ctimestamp_us\x18\x01 \x01(\r\x12\x13\n\x04\x61xis\x18\x02 \x01(\x0e\x32\x05.Axis\x12\x14\n\x0csetpoint_dps\x18\x03 \x01(\x02\x12\x10\n\x08gyro_dps\x18\x04 \x01(\x02\x12\t\n\x01p\x18\x05 \x01(\x02\x12\t\n\x01i\x18\x06 \x01(\x02\x12\t\n\x01\x64\x18\x07 \x01(\x02\x12\x0e\n\x06output\x18\x08 \x01(\x02\"0\n\x06MagRaw\x12\x14\n\x0ctimestamp_us\x18\x01 \x01(\r\x12\x10\n\x08\x66ield_ut\x18\x02 \x03(\x02*2\n\x04\x41xis\x12\x08\n\x04ROLL\x10\x00\x12\t\n\x05PITCH\x10\x01\x12\x07\n\x03YAW\x10\x02\x12\x0c\n\x08THROTTLE\x10\x03*9\n\x0bPidGainType\x12\x06\n\x02KP\x10\x00\x12\x06\n\x02KI\x10\x01\x12\x06\n\x02KD\x10\x02\x12\x12\n\x0eINTEGRAL_LIMIT\x10\x03*\\\n\x08LogLevel\x12\x0e\n\nLEVEL_NONE\x10\x00\x12\x0f\n\x0bLEVEL_ERROR\x10\x01\x12\x0e\n\nLEVEL_WARN\x10\x02\x12\x0e\n\nLEVEL_INFO\x10\x03\x12\x0f\n\x0bLEVEL_DEBUG\x10\x04\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'flapjack_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_AXIS']._serialized_start=1159
-  _globals['_AXIS']._serialized_end=1209
-  _globals['_PIDGAINTYPE']._serialized_start=1211
-  _globals['_PIDGAINTYPE']._serialized_end=1268
-  _globals['_LOGLEVEL']._serialized_start=1270
-  _globals['_LOGLEVEL']._serialized_end=1378
+  _globals['_AXIS']._serialized_start=1593
+  _globals['_AXIS']._serialized_end=1643
+  _globals['_PIDGAINTYPE']._serialized_start=1645
+  _globals['_PIDGAINTYPE']._serialized_end=1702
+  _globals['_LOGLEVEL']._serialized_start=1704
+  _globals['_LOGLEVEL']._serialized_end=1796
   _globals['_SETPIDCMD']._serialized_start=18
   _globals['_SETPIDCMD']._serialized_end=93
   _globals['_ARMCMD']._serialized_start=95
@@ -45,26 +45,34 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_CRASHREPORTCMD']._serialized_end=134
   _globals['_STATUSCMD']._serialized_start=136
   _globals['_STATUSCMD']._serialized_end=147
-  _globals['_COMMAND']._serialized_start=150
-  _globals['_COMMAND']._serialized_end=299
-  _globals['_LOG']._serialized_start=301
-  _globals['_LOG']._serialized_end=411
-  _globals['_ATTITUDE']._serialized_start=413
-  _globals['_ATTITUDE']._serialized_end=509
-  _globals['_POSITION']._serialized_start=511
-  _globals['_POSITION']._serialized_end=555
-  _globals['_GPSFIX']._serialized_start=557
-  _globals['_GPSFIX']._serialized_end=618
-  _globals['_BARO']._serialized_start=620
-  _globals['_BARO']._serialized_end=647
-  _globals['_ORIGIN']._serialized_start=649
-  _globals['_ORIGIN']._serialized_end=683
-  _globals['_STATUS']._serialized_start=685
-  _globals['_STATUS']._serialized_end=747
-  _globals['_POWER']._serialized_start=749
-  _globals['_POWER']._serialized_end=828
-  _globals['_HEALTH']._serialized_start=830
-  _globals['_HEALTH']._serialized_end=896
-  _globals['_HEARTBEAT']._serialized_start=899
-  _globals['_HEARTBEAT']._serialized_end=1157
+  _globals['_STREAMCMD']._serialized_start=149
+  _globals['_STREAMCMD']._serialized_end=224
+  _globals['_COMMAND']._serialized_start=227
+  _globals['_COMMAND']._serialized_end=406
+  _globals['_LOG']._serialized_start=408
+  _globals['_LOG']._serialized_end=518
+  _globals['_ATTITUDE']._serialized_start=520
+  _globals['_ATTITUDE']._serialized_end=638
+  _globals['_POSITION']._serialized_start=640
+  _globals['_POSITION']._serialized_end=706
+  _globals['_GPSFIX']._serialized_start=708
+  _globals['_GPSFIX']._serialized_end=769
+  _globals['_BARO']._serialized_start=771
+  _globals['_BARO']._serialized_end=798
+  _globals['_ORIGIN']._serialized_start=800
+  _globals['_ORIGIN']._serialized_end=834
+  _globals['_STATUS']._serialized_start=836
+  _globals['_STATUS']._serialized_end=898
+  _globals['_POWER']._serialized_start=900
+  _globals['_POWER']._serialized_end=979
+  _globals['_HEALTH']._serialized_start=981
+  _globals['_HEALTH']._serialized_end=1047
+  _globals['_HEARTBEAT']._serialized_start=1050
+  _globals['_HEARTBEAT']._serialized_end=1308
+  _globals['_ACTUATORS']._serialized_start=1310
+  _globals['_ACTUATORS']._serialized_end=1396
+  _globals['_RATELOOP']._serialized_start=1399
+  _globals['_RATELOOP']._serialized_end=1541
+  _globals['_MAGRAW']._serialized_start=1543
+  _globals['_MAGRAW']._serialized_end=1591
 # @@protoc_insertion_point(module_scope)

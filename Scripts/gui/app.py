@@ -1,7 +1,7 @@
 import sys
 import json
 import numpy as np
-from collections import deque
+from collections import defaultdict, deque
 from PyQt5 import QtCore, QtWidgets
 from PyQt5.QtWidgets import QApplication, QTabWidget, QVBoxLayout, QHBoxLayout, QPushButton, QCheckBox
 from PyQt5.QtSerialPort import QSerialPort
@@ -13,10 +13,10 @@ import trimesh
 import os
 import struct
 from gui import conf
-from link.framing import FrameParser
+from link.framing import FrameParser, frame
 from link import telemetry as tlm
-from proto import flapjack_pb2
 import serial.tools.list_ports
+from google.protobuf import json_format
 
 _GUI_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -33,6 +33,7 @@ CONSOLE_LEVELS = {1: "[ERROR]", 2: "[WARNING]", 3: "[INFO]", 4: "[DEBUG]"}
 SIM_LINK_PORT = 5005
 SIM_REDRAW_MS = 50
 SIM_PLOT_KEYS = ("alt", "roll", "pitch", "yaw")
+TRACE_MAX_POINTS = 5000   # per series: 50 s of a 100 Hz stream
 
 # NAV_VALID_* bits from Firmware/msgs/umsg/defs/nav.json, reaching the GUI as
 # the sim feed's nav.valid. Duplicated here for the same reason bridge.py
@@ -215,12 +216,13 @@ class FlightViewer(QtWidgets.QWidget):
         self.setup_3d_viewer(self.viewer_tab)
         self.tab_widget.addTab(self.viewer_tab, VIEWER_TAB_TITLE)
         
-        self.plotter_tab = AttitudePlotter()
-        self.tab_widget.addTab(self.plotter_tab, "Attitude Graphs")
-        
-        self.actuator_tab = ActuatorPlotter()
-        self.tab_widget.addTab(self.actuator_tab, "Actuator Graphs")
-        
+        self.trace_tabs = make_trace_tabs()
+        for title, tab in self.trace_tabs.items():
+            self.tab_widget.addTab(tab, title)
+        # The FC sends RateLoop for one axis: the one this selector shows.
+        self.rate_axis_combo = self.trace_tabs["Rate PID"].axis_combo
+        self.rate_axis_combo.currentIndexChanged.connect(self.on_rate_axis_changed)
+
         self.sim_tab = SimPlotter(self)
         self.tab_widget.addTab(self.sim_tab, "Sim Graphs")
         
@@ -246,6 +248,7 @@ class FlightViewer(QtWidgets.QWidget):
 
         self.sim_link = SimLink(self)
         self.sim_link.sample.connect(self.on_sim_sample)
+        self.sim_link.fc_frame.connect(self.on_fc_frame)
 
         os.makedirs(os.path.join(_GUI_DIR, "Logs"), exist_ok=True)
         self.debug_log = None
@@ -332,6 +335,9 @@ class FlightViewer(QtWidgets.QWidget):
         self.log_level_combo.currentTextChanged.connect(self.apply_log_level)
 
         self.current_log_level = "[INFO]"
+        # Asks the FC for RateLoop and Actuators at 100 Hz on this link,
+        # the board's (Connect) or, through the bridge, the SIL's (Listen).
+        self.tuning_checkbox = QCheckBox("Tuning streams", toggled=self.on_tuning_toggled)
         self.port_combo = PortCombo()
         self.button = QtWidgets.QPushButton("Connect", checkable=True, toggled=self.on_toggled)
 
@@ -339,6 +345,7 @@ class FlightViewer(QtWidgets.QWidget):
         top_controls.addWidget(self.message_le)
         top_controls.addWidget(self.send_btn)
         top_controls.addWidget(self.log_level_combo)
+        top_controls.addWidget(self.tuning_checkbox)
         main_layout.addLayout(top_controls)
         main_layout.addWidget(self.output_te)
         connect_row = QHBoxLayout()
@@ -369,23 +376,32 @@ class FlightViewer(QtWidgets.QWidget):
 
     def on_fc_log(self, rec):
         """A log record from a real FC (Firmware/core/log/logger.c)."""
-        if rec.level == flapjack_pb2.LEVEL_DATA:
-            # A LOG_DATA stream: the record's function is its type, its text the JSON.
-            data = json.loads(rec.text)
-            if self.flight_data_log:
-                self.flight_data_log.write(json.dumps({"type": rec.function, "data": data}) + "\n")
-                self.flight_data_log.flush()
-            if rec.function == CONF.LOG_DATA_TYPE_ATTITUDE:
-                self.update_orientation(data)
-                self.plotter_tab.add_attitude_data(data)
-            elif rec.function == CONF.LOG_DATA_TYPE_PID_ATTITUDE:
-                self.plotter_tab.add_pid_attitude_data(data)
-            elif rec.function == CONF.LOG_DATA_TYPE_IMU_DATA:
-                self.plotter_tab.add_imu_data(data)
-            elif rec.function == CONF.LOG_DATA_TYPE_ACTUATORS:
-                self.actuator_tab.add_actuator_data(data)
-            return
         self.log_console_line(tlm.format_log(rec), CONSOLE_LEVELS.get(rec.level, "[INFO]"))
+
+    def send_fc(self, data):
+        """A frame for the FC: to the board while connected, else through the
+        bridge to the SIL. False if neither is there."""
+        if self.serial.isOpen():
+            return self.serial.write(data) == len(data)
+        return self.sim_link.send_frame(data)
+
+    def on_tuning_toggled(self, on):
+        axis = self.rate_axis_combo.currentIndex()
+        sent = all([self.send_fc(tlm.stream_frame(i, tlm.TUNING_HZ, axis=axis) if on else
+                                 tlm.stream_frame(i, reset=True))
+                    for i in tlm.TUNING_STREAMS])
+        state = f"on at {tlm.TUNING_HZ} Hz" if on else "back to their defaults"
+        if not sent:
+            self.tuning_checkbox.blockSignals(True)
+            self.tuning_checkbox.setChecked(False)
+            self.tuning_checkbox.blockSignals(False)
+        self.append_debug_console(f"Tuning streams {state}" if sent else
+                                  "Tuning streams: connect to a board or listen to a sim first",
+                                  "[INFO]" if sent else "[WARNING]")
+
+    def on_rate_axis_changed(self, axis):
+        if self.tuning_checkbox.isChecked():
+            self.send_fc(tlm.stream_frame(tlm.MSG_RATE_LOOP, tlm.TUNING_HZ, axis=axis))
 
     def log_console_line(self, line, level):
         if self.debug_log:
@@ -402,6 +418,11 @@ class FlightViewer(QtWidgets.QWidget):
         if msg is None:
             return
         self.fc[msg_id] = msg
+        if self.flight_data_log:
+            self.flight_data_log.write(json.dumps(
+                {"id": msg_id, "msg": json_format.MessageToDict(msg, preserving_proto_field_name=True)}) + "\n")
+        for tab in self.trace_tabs.values():
+            tab.add(msg_id, msg)
         if msg_id == tlm.MSG_HEARTBEAT:
             self.log_console_line(tlm.format_heartbeat(msg), "[INFO]")
         elif msg_id == tlm.MSG_STATUS:
@@ -1027,859 +1048,123 @@ class ConfigurationTab(QtWidgets.QWidget):
         self.update_yaw_pid()
         self.last_update_label.setText("Last Update: All PID values updated")
 
-class ActuatorPlotter(QtWidgets.QWidget):
-    def __init__(self):
+class TracePlotter(QtWidgets.QWidget):
+    """Telemetry plotted against the FC's own sample time (timestamp_us), so a
+    gap is a gap the FC left, not one the link or this GUI added.
+
+    plots: {title: [(series, colour, dashed), ...]}. feed: {frame id: fn(msg)
+    -> {series: value}}. With axes, each series is kept per axis ("roll gyro")
+    and a selector shows one axis at a time.
+    """
+
+    def __init__(self, plots, feed, axes=None):
         super().__init__()
-        self.setup_ui()
-        self.setup_data()
-        
-    def setup_ui(self):
+        self.feed = feed
+        self.data = defaultdict(lambda: (deque(maxlen=TRACE_MAX_POINTS), deque(maxlen=TRACE_MAX_POINTS)))
+        self.t0 = None
+        self.dirty = False
+
         layout = QVBoxLayout(self)
-        
         controls = QHBoxLayout()
-
-        motor_group = QtWidgets.QGroupBox("Motor Data")
-        motor_layout = QHBoxLayout(motor_group)
-        
-        self.motor_throttle_checkbox = QCheckBox("Motor Throttle")
-        self.motor_throttle_checkbox.setChecked(True)
-        self.motor_throttle_checkbox.stateChanged.connect(self.toggle_motor_throttle)
-        
-        self.motor_target_throttle_checkbox = QCheckBox("Motor Target Throttle")
-        self.motor_target_throttle_checkbox.setChecked(True)
-        self.motor_target_throttle_checkbox.stateChanged.connect(self.toggle_motor_target_throttle)
-        
-        motor_layout.addWidget(self.motor_throttle_checkbox)
-        motor_layout.addWidget(self.motor_target_throttle_checkbox)
-        
-        servo_group = QtWidgets.QGroupBox("Servo Data")
-        servo_layout = QHBoxLayout(servo_group)
-        
-        self.servo_angle_checkbox = QCheckBox("Servo Angle")
-        self.servo_angle_checkbox.setChecked(True)
-        self.servo_angle_checkbox.stateChanged.connect(self.toggle_servo_angle)
-        
-        self.servo_target_angle_checkbox = QCheckBox("Servo Target Angle")
-        self.servo_target_angle_checkbox.setChecked(True)
-        self.servo_target_angle_checkbox.stateChanged.connect(self.toggle_servo_target_angle)
-        
-        servo_layout.addWidget(self.servo_angle_checkbox)
-        servo_layout.addWidget(self.servo_target_angle_checkbox)
-        
-        buttons_group = QtWidgets.QGroupBox("Controls")
-        buttons_layout = QHBoxLayout(buttons_group)
-        
-        self.clear_btn = QPushButton("Clear Data")
-        self.clear_btn.clicked.connect(self.clear_data)
-        
-        self.load_btn = QPushButton("Load from File")
-        self.load_btn.clicked.connect(self.load_from_file)
-        
-        buttons_layout.addWidget(self.clear_btn)
-        buttons_layout.addWidget(self.load_btn)
-        
-        controls.addWidget(motor_group)
-        controls.addWidget(servo_group)
-        controls.addWidget(buttons_group)
-        controls.addStretch()
-        
+        self.axis_combo = None
+        if axes:
+            self.axis_combo = QtWidgets.QComboBox()
+            self.axis_combo.addItems(axes)
+            self.axis_combo.currentTextChanged.connect(self.redraw)
+            controls.addWidget(QtWidgets.QLabel("Axis:"))
+            controls.addWidget(self.axis_combo)
+        controls.addWidget(QPushButton("Clear", clicked=self.clear))
+        controls.addWidget(QPushButton("Load Session", clicked=self.load_from_file))
+        controls.addStretch(1)
         layout.addLayout(controls)
-        
-        self.motor_widget = pg.PlotWidget()
-        self.motor_widget.setLabel('left', 'Throttle (%)')
-        self.motor_widget.setLabel('bottom', 'Time (seconds)')
-        self.motor_widget.setTitle('Motor Throttle Data')
-        self.motor_widget.addLegend()
-        self.motor_widget.showGrid(x=True, y=True)
-        
-        self.servo_widget = pg.PlotWidget()
-        self.servo_widget.setLabel('left', 'Angle (degrees)')
-        self.servo_widget.setLabel('bottom', 'Time (seconds)')
-        self.servo_widget.setTitle('Servo Angle Data')
-        self.servo_widget.addLegend()
-        self.servo_widget.showGrid(x=True, y=True)
-        
-        layout.addWidget(self.motor_widget)
-        layout.addWidget(self.servo_widget)
-        
-    def setup_data(self):
-        self.max_points = 5000  # Maximum number of points to display
-        self.start_time = None
 
-        self.time_data = deque(maxlen=self.max_points)
-        
-        # Motor data - store data for each motor by name
-        self.motor_data = {}  # Will store {motor_name: {'throttle': deque, 'target_throttle': deque}}
-        
-        # Servo data - store data for each servo by name
-        self.servo_data = {}  # Will store {servo_name: {'angle': deque, 'target_angle': deque}}
-        
-        # Plot curves - will be created dynamically as motors/servos are encountered
-        self.motor_curves = {}  # Will store {motor_name: {'throttle': curve, 'target_throttle': curve}}
-        self.servo_curves = {}  # Will store {servo_name: {'angle': curve, 'target_angle': curve}}
-        
-    def add_actuator_data(self, actuator_data):
-        """Add new actuator data point"""
-        current_time = datetime.now()
-        
-        if self.start_time is None:
-            self.start_time = current_time
-            
-        time_seconds = (current_time - self.start_time).total_seconds()
-        self.time_data.append(time_seconds)
+        self.curves = {}
+        for title, series in plots.items():
+            widget = pg.PlotWidget(title=title)
+            widget.setLabel('bottom', 'FC time (s)')
+            widget.addLegend()
+            widget.showGrid(x=True, y=True)
+            for name, colour, dashed in series:
+                style = QtCore.Qt.DashLine if dashed else QtCore.Qt.SolidLine
+                self.curves[name] = widget.plot(pen=pg.mkPen(color=colour, width=2, style=style), name=name)
+            layout.addWidget(widget)
 
-        for actuator_name, actuator_info in actuator_data.items():
-            if actuator_info.get("type") == "motor":
-                # Initialize motor data if first time seeing this motor
-                if actuator_name not in self.motor_data:
-                    self.motor_data[actuator_name] = {
-                        'throttle': deque(maxlen=self.max_points),
-                        'target_throttle': deque(maxlen=self.max_points)
-                    }
-                    self.motor_curves[actuator_name] = {
-                        'throttle': self.motor_widget.plot(
-                            pen=pg.mkPen(color='r', width=2), 
-                            name=f'{actuator_name} Throttle'
-                        ),
-                        'target_throttle': self.motor_widget.plot(
-                            pen=pg.mkPen(color='r', width=2, style=QtCore.Qt.DashLine), 
-                            name=f'{actuator_name} Target Throttle'
-                        )
-                    }
-                
-                throttle = actuator_info.get("throttle", 0)
-                target_throttle = actuator_info.get("target_throttle", 0)
-                
-                self.motor_data[actuator_name]['throttle'].append(throttle)
-                self.motor_data[actuator_name]['target_throttle'].append(target_throttle)
-                
-            elif actuator_info.get("type") == "servo":
-                # Initialize servo data if first time seeing this servo
-                if actuator_name not in self.servo_data:
-                    self.servo_data[actuator_name] = {
-                        'angle': deque(maxlen=self.max_points),
-                        'target_angle': deque(maxlen=self.max_points)
-                    }
-                    # Create plot curves for this servo
-                    self.servo_curves[actuator_name] = {
-                        'angle': self.servo_widget.plot(
-                            pen=pg.mkPen(color='b', width=2), 
-                            name=f'{actuator_name} Angle'
-                        ),
-                        'target_angle': self.servo_widget.plot(
-                            pen=pg.mkPen(color='b', width=2, style=QtCore.Qt.DashLine), 
-                            name=f'{actuator_name} Target Angle'
-                        )
-                    }
-                
-                angle = actuator_info.get("angle", 0)
-                target_angle = actuator_info.get("target_angle", 0)
-                
-                self.servo_data[actuator_name]['angle'].append(angle)
-                self.servo_data[actuator_name]['target_angle'].append(target_angle)
+        # Redrawn on a clock: a 100 Hz stream would otherwise redraw 100 times a second.
+        timer = QtCore.QTimer(self, timeout=self.redraw)
+        timer.start(SIM_REDRAW_MS)
 
-        self.update_plots()
-        
-    def update_plots(self):
-        """Update the plot curves with current data"""
-        time_array = np.array(self.time_data)
-        
-        for motor_name, motor_curves in self.motor_curves.items():
-            if motor_name in self.motor_data:
-                if self.motor_throttle_checkbox.isChecked():
-                    motor_curves['throttle'].setData(
-                        time_array, 
-                        np.array(self.motor_data[motor_name]['throttle'])
-                    )
-                else:
-                    motor_curves['throttle'].setData([], [])
-                    
-                if self.motor_target_throttle_checkbox.isChecked():
-                    motor_curves['target_throttle'].setData(
-                        time_array, 
-                        np.array(self.motor_data[motor_name]['target_throttle'])
-                    )
-                else:
-                    motor_curves['target_throttle'].setData([], [])
+    def add(self, msg_id, msg):
+        fn = self.feed.get(msg_id)
+        if fn is None:
+            return
+        if self.t0 is None:
+            self.t0 = msg.timestamp_us
+        t = ((msg.timestamp_us - self.t0) & 0xFFFFFFFF) / 1e6
+        for name, value in fn(msg).items():
+            ts, vs = self.data[name]
+            ts.append(t)
+            vs.append(value)
+        self.dirty = True
 
-        for servo_name, servo_curves in self.servo_curves.items():
-            if servo_name in self.servo_data:
-                if self.servo_angle_checkbox.isChecked():
-                    servo_curves['angle'].setData(
-                        time_array, 
-                        np.array(self.servo_data[servo_name]['angle'])
-                    )
-                else:
-                    servo_curves['angle'].setData([], [])
-                    
-                if self.servo_target_angle_checkbox.isChecked():
-                    servo_curves['target_angle'].setData(
-                        time_array, 
-                        np.array(self.servo_data[servo_name]['target_angle'])
-                    )
-                else:
-                    servo_curves['target_angle'].setData([], [])
-    
-    def toggle_motor_throttle(self):
-        self.update_plots()
-        
-    def toggle_motor_target_throttle(self):
-        self.update_plots()
-        
-    def toggle_servo_angle(self):
-        self.update_plots()
-        
-    def toggle_servo_target_angle(self):
-        self.update_plots()
-    
-    def clear_data(self):
-        self.time_data.clear()
-        
-        for motor_name in self.motor_data:
-            self.motor_data[motor_name]['throttle'].clear()
-            self.motor_data[motor_name]['target_throttle'].clear()
-            
-        for servo_name in self.servo_data:
-            self.servo_data[servo_name]['angle'].clear()
-            self.servo_data[servo_name]['target_angle'].clear()
-            
-        for motor_curves in self.motor_curves.values():
-            motor_curves['throttle'].setData([], [])
-            motor_curves['target_throttle'].setData([], [])
-            
-        for servo_curves in self.servo_curves.values():
-            servo_curves['angle'].setData([], [])
-            servo_curves['target_angle'].setData([], [])
-            
-        self.start_time = None
-        
+    def redraw(self):
+        if not self.dirty and self.sender() is not self.axis_combo:
+            return
+        self.dirty = False
+        prefix = f"{self.axis_combo.currentText()} " if self.axis_combo else ""
+        for name, curve in self.curves.items():
+            ts, vs = self.data.get(prefix + name, ((), ()))
+            curve.setData(np.fromiter(ts, float), np.fromiter(vs, float))
+
+    def clear(self):
+        self.data.clear()
+        self.t0 = None
+        self.dirty = True
+
     def load_from_file(self):
-        file_path, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Load Actuator Data", "", "Log Files (*.log);;All Files (*)"
-        )
-        
-        if file_path:
-            try:
-                with open(file_path, 'r') as file:
-                    # Clear existing data first
-                    self.clear_data()
-                    
-                    for line_num, line in enumerate(file, 1):
-                        try:
-                            data = json.loads(line.strip())
-                            if data.get("type") == "actuators":
-                                actuator_data = data.get("data", {})
-                                self.add_actuator_data(actuator_data)
-                        except json.JSONDecodeError:
-                            print(f"Warning: Skipping invalid JSON on line {line_num}")
-                            continue
-                            
-            except Exception as e:
-                QtWidgets.QMessageBox.critical(
-                    self, "Error", f"Failed to load file: {str(e)}"
-                )
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Load a session's flight_data.log", os.path.join(_GUI_DIR, "Logs"),
+            "Log Files (*.log);;All Files (*)")
+        if not path:
+            return
+        self.clear()
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                rec = json.loads(line)
+                cls = tlm.TLM_MSGS.get(rec.get("id"))
+                if cls is not None and rec["id"] in self.feed:
+                    self.add(rec["id"], json_format.ParseDict(rec["msg"], cls()))
 
 
-class AttitudePlotter(QtWidgets.QWidget):
-    def __init__(self):
-        super().__init__()
-        self.setup_ui()
-        self.setup_data()
-        
-    def setup_ui(self):
-        layout = QVBoxLayout(self)
-        
-        controls = QHBoxLayout()
-        
-        attitude_group = QtWidgets.QGroupBox("Attitude Data")
-        attitude_layout = QHBoxLayout(attitude_group)
-        
-        self.roll_checkbox = QCheckBox("Roll (X)")
-        self.roll_checkbox.setChecked(True)
-        self.roll_checkbox.stateChanged.connect(self.toggle_roll)
-        
-        self.pitch_checkbox = QCheckBox("Pitch (Y)")
-        self.pitch_checkbox.setChecked(True)
-        self.pitch_checkbox.stateChanged.connect(self.toggle_pitch)
-        
-        self.yaw_checkbox = QCheckBox("Yaw (Z)")
-        self.yaw_checkbox.setChecked(True)
-        self.yaw_checkbox.stateChanged.connect(self.toggle_yaw)
-        
-        attitude_layout.addWidget(self.roll_checkbox)
-        attitude_layout.addWidget(self.pitch_checkbox)
-        attitude_layout.addWidget(self.yaw_checkbox)
-        
-        pid_attitude_group = QtWidgets.QGroupBox("PID Attitude Data")
-        pid_attitude_layout = QHBoxLayout(pid_attitude_group)
-        
-        self.pid_roll_checkbox = QCheckBox("PID Roll (X)")
-        self.pid_roll_checkbox.setChecked(True)
-        self.pid_roll_checkbox.stateChanged.connect(self.toggle_pid_roll)
-        
-        self.pid_pitch_checkbox = QCheckBox("PID Pitch (Y)")
-        self.pid_pitch_checkbox.setChecked(True)
-        self.pid_pitch_checkbox.stateChanged.connect(self.toggle_pid_pitch)
-        
-        self.pid_yaw_checkbox = QCheckBox("PID Yaw (Z)")
-        self.pid_yaw_checkbox.setChecked(True)
-        self.pid_yaw_checkbox.stateChanged.connect(self.toggle_pid_yaw)
-        
-        pid_attitude_layout.addWidget(self.pid_roll_checkbox)
-        pid_attitude_layout.addWidget(self.pid_pitch_checkbox)
-        pid_attitude_layout.addWidget(self.pid_yaw_checkbox)
-        
-        imu_group = QtWidgets.QGroupBox("IMU Data")
-        imu_layout = QHBoxLayout(imu_group)
-        
-        self.ax_checkbox = QCheckBox("Accel X")
-        self.ax_checkbox.setChecked(False)
-        self.ax_checkbox.stateChanged.connect(self.toggle_ax)
-        
-        self.ay_checkbox = QCheckBox("Accel Y")
-        self.ay_checkbox.setChecked(False)
-        self.ay_checkbox.stateChanged.connect(self.toggle_ay)
-        
-        self.az_checkbox = QCheckBox("Accel Z")
-        self.az_checkbox.setChecked(False)
-        self.az_checkbox.stateChanged.connect(self.toggle_az)
-        
-        self.gx_checkbox = QCheckBox("Gyro X")
-        self.gx_checkbox.setChecked(False)
-        self.gx_checkbox.stateChanged.connect(self.toggle_gx)
-        
-        self.gy_checkbox = QCheckBox("Gyro Y")
-        self.gy_checkbox.setChecked(False)
-        self.gy_checkbox.stateChanged.connect(self.toggle_gy)
-        
-        self.gz_checkbox = QCheckBox("Gyro Z")
-        self.gz_checkbox.setChecked(False)
-        self.gz_checkbox.stateChanged.connect(self.toggle_gz)
-        
-        imu_layout.addWidget(self.ax_checkbox)
-        imu_layout.addWidget(self.ay_checkbox)
-        imu_layout.addWidget(self.az_checkbox)
-        imu_layout.addWidget(self.gx_checkbox)
-        imu_layout.addWidget(self.gy_checkbox)
-        imu_layout.addWidget(self.gz_checkbox)
+AXES = tlm.AXES
+AXIS_COLOURS = ('r', 'g', 'b')
 
-        buttons_group = QtWidgets.QGroupBox("Controls")
-        buttons_layout = QHBoxLayout(buttons_group)
-        
-        self.clear_btn = QPushButton("Clear Data")
-        self.clear_btn.clicked.connect(self.clear_data)
-        
-        self.load_btn = QPushButton("Load from File")
-        self.load_btn.clicked.connect(self.load_from_file)
-        
-        buttons_layout.addWidget(self.clear_btn)
-        buttons_layout.addWidget(self.load_btn)
-        
-        controls.addWidget(attitude_group)
-        controls.addWidget(pid_attitude_group)
-        controls.addWidget(imu_group)
-        controls.addWidget(buttons_group)
-        controls.addStretch()
-        
-        layout.addLayout(controls)
-        
-        self.attitude_widget = pg.PlotWidget()
-        self.attitude_widget.setLabel('left', 'Angle (degrees)')
-        self.attitude_widget.setLabel('bottom', 'Time (seconds)')
-        self.attitude_widget.setTitle('Attitude Data (Roll, Pitch, Yaw)')
-        self.attitude_widget.addLegend()
-        self.attitude_widget.showGrid(x=True, y=True)
-        
-        self.accel_widget = pg.PlotWidget()
-        self.accel_widget.setLabel('left', 'Acceleration (m/s²)')
-        self.accel_widget.setLabel('bottom', 'Time (seconds)')
-        self.accel_widget.setTitle('Accelerometer Data (X, Y, Z)')
-        self.accel_widget.addLegend()
-        self.accel_widget.showGrid(x=True, y=True)
-        
-        self.gyro_widget = pg.PlotWidget()
-        self.gyro_widget.setLabel('left', 'Angular Velocity (°/s)')
-        self.gyro_widget.setLabel('bottom', 'Time (seconds)')
-        self.gyro_widget.setTitle('Gyroscope Data (X, Y, Z)')
-        self.gyro_widget.addLegend()
-        self.gyro_widget.showGrid(x=True, y=True)
-        
-        layout.addWidget(self.attitude_widget)
-        layout.addWidget(self.accel_widget)
-        layout.addWidget(self.gyro_widget)
-        
-    def setup_data(self):
-        self.max_points = 5_000  # Maximum number of points to display
-        self.start_time = None
-        
-        self.time_data = deque(maxlen=self.max_points)
-        
-        self.roll_data = deque(maxlen=self.max_points)
-        self.pitch_data = deque(maxlen=self.max_points)
-        self.yaw_data = deque(maxlen=self.max_points)
-        
-        self.pid_roll_data = deque(maxlen=self.max_points)
-        self.pid_pitch_data = deque(maxlen=self.max_points)
-        self.pid_yaw_data = deque(maxlen=self.max_points)
-        
-        self.ax_data = deque(maxlen=self.max_points)
-        self.ay_data = deque(maxlen=self.max_points)
-        self.az_data = deque(maxlen=self.max_points)
-        
-        self.gx_data = deque(maxlen=self.max_points)
-        self.gy_data = deque(maxlen=self.max_points)
-        self.gz_data = deque(maxlen=self.max_points)
 
-        self.roll_curve = self.attitude_widget.plot(
-            pen=pg.mkPen(color='r', width=2), 
-            name='Roll (X)'
-        )
-        self.pitch_curve = self.attitude_widget.plot(
-            pen=pg.mkPen(color='g', width=2), 
-            name='Pitch (Y)'
-        )
-        self.yaw_curve = self.attitude_widget.plot(
-            pen=pg.mkPen(color='b', width=2), 
-            name='Yaw (Z)'
-        )
-        
-        self.pid_roll_curve = self.attitude_widget.plot(
-            pen=pg.mkPen(color='r', width=2, style=QtCore.Qt.DashLine), 
-            name='PID Roll (X)'
-        )
-        self.pid_pitch_curve = self.attitude_widget.plot(
-            pen=pg.mkPen(color='g', width=2, style=QtCore.Qt.DashLine), 
-            name='PID Pitch (Y)'
-        )
-        self.pid_yaw_curve = self.attitude_widget.plot(
-            pen=pg.mkPen(color='b', width=2, style=QtCore.Qt.DashLine), 
-            name='PID Yaw (Z)'
-        )
-        
-        self.ax_curve = self.accel_widget.plot(
-            pen=pg.mkPen(color='r', width=2), 
-            name='Accel X'
-        )
-        self.ay_curve = self.accel_widget.plot(
-            pen=pg.mkPen(color='g', width=2), 
-            name='Accel Y'
-        )
-        self.az_curve = self.accel_widget.plot(
-            pen=pg.mkPen(color='b', width=2), 
-            name='Accel Z'
-        )
-        
-        self.gx_curve = self.gyro_widget.plot(
-            pen=pg.mkPen(color='r', width=2), 
-            name='Gyro X'
-        )
-        self.gy_curve = self.gyro_widget.plot(
-            pen=pg.mkPen(color='g', width=2), 
-            name='Gyro Y'
-        )
-        self.gz_curve = self.gyro_widget.plot(
-            pen=pg.mkPen(color='b', width=2), 
-            name='Gyro Z'
-        )
-        
-    def add_attitude_data(self, attitude_data):
-        current_time = datetime.now()
-        
-        if self.start_time is None:
-            self.start_time = current_time
+def make_trace_tabs():
+    """The telemetry tabs, by title. RateLoop arrives only while the tuning
+    streams are on."""
+    return {
+        "Attitude": TracePlotter(
+            {"Attitude (deg): estimate, dashed setpoint":
+                [(a, c, False) for a, c in zip(AXES, AXIS_COLOURS)] +
+                [(f"{a} sp", c, True) for a, c in zip(AXES, AXIS_COLOURS)]},
+            {tlm.MSG_ATTITUDE: lambda m: {**dict(zip(AXES, m.euler)),
+                                          **{f"{a} sp": v for a, v in zip(AXES, m.setpoint_euler)}}}),
+        "Rate PID": TracePlotter(
+            {"Rate (deg/s)": [("setpoint", 'w', True), ("gyro", 'y', False)],
+             "Terms (mixer units, -1..1)": [("P", 'r', False), ("I", 'g', False),
+                                            ("D", 'b', False), ("output", 'w', False)]},
+            {tlm.MSG_RATE_LOOP: lambda m: {
+                f"{AXES[m.axis]} {name}": v
+                for name, v in (("setpoint", m.setpoint_dps), ("gyro", m.gyro_dps),
+                                ("P", m.p), ("I", m.i), ("D", m.d), ("output", m.output))}},
+            axes=AXES),
+        "Actuators": TracePlotter(
+            {"Motors (0..1)": [("motor 1", 'r', False), ("motor 2", 'g', False)],
+             "Servos (us)": [("servo 1", 'r', False), ("servo 2", 'g', False)]},
+            {tlm.MSG_ACTUATORS: lambda m: {**{f"motor {i + 1}": v for i, v in enumerate(m.motor)},
+                                           **{f"servo {i + 1}": v for i, v in enumerate(m.servo_us)}}}),
+    }
 
-        time_seconds = (current_time - self.start_time).total_seconds()
-        
-        roll = attitude_data.get("roll", 0)
-        pitch = attitude_data.get("pitch", 0)
-        yaw = attitude_data.get("yaw", 0)
-        
-        self.time_data.append(time_seconds)
-        self.roll_data.append(roll)
-        self.pitch_data.append(pitch)
-        self.yaw_data.append(yaw)
-
-        if len(self.pid_roll_data) > 0:
-            self.pid_roll_data.append(self.pid_roll_data[-1])
-            self.pid_pitch_data.append(self.pid_pitch_data[-1])
-            self.pid_yaw_data.append(self.pid_yaw_data[-1])
-        else:
-            self.pid_roll_data.append(0)
-            self.pid_pitch_data.append(0)
-            self.pid_yaw_data.append(0)
-
-        if len(self.ax_data) > 0:
-            self.ax_data.append(self.ax_data[-1])
-            self.ay_data.append(self.ay_data[-1])
-            self.az_data.append(self.az_data[-1])
-            self.gx_data.append(self.gx_data[-1])
-            self.gy_data.append(self.gy_data[-1])
-            self.gz_data.append(self.gz_data[-1])
-        else:
-            self.ax_data.append(0)
-            self.ay_data.append(0)
-            self.az_data.append(0)
-            self.gx_data.append(0)
-            self.gy_data.append(0)
-            self.gz_data.append(0)
-        
-        self.update_plots()
-        
-    def add_imu_data(self, imu_data):
-        current_time = datetime.now()
-        
-        if self.start_time is None:
-            self.start_time = current_time
-            
-        time_seconds = (current_time - self.start_time).total_seconds()
-
-        ax = imu_data.get("ax", 0)
-        ay = imu_data.get("ay", 0)
-        az = imu_data.get("az", 0)
-        gx = imu_data.get("gx", 0)  
-        gy = imu_data.get("gy", 0)
-        gz = imu_data.get("gz", 0)
-        
-        self.time_data.append(time_seconds)
-        self.ax_data.append(ax / 1000.0)
-        self.ay_data.append(ay / 1000.0)
-        self.az_data.append(az / 1000.0)
-        self.gx_data.append(gx / 1000.0)  # Convert back to °/s
-        self.gy_data.append(gy / 1000.0)
-        self.gz_data.append(gz / 1000.0)
-
-        if len(self.roll_data) > 0:
-            self.roll_data.append(self.roll_data[-1])
-            self.pitch_data.append(self.pitch_data[-1])
-            self.yaw_data.append(self.yaw_data[-1])
-        else:
-            self.roll_data.append(0)
-            self.pitch_data.append(0)
-            self.yaw_data.append(0)
-
-        if len(self.pid_roll_data) > 0:
-            self.pid_roll_data.append(self.pid_roll_data[-1])
-            self.pid_pitch_data.append(self.pid_pitch_data[-1])
-            self.pid_yaw_data.append(self.pid_yaw_data[-1])
-        else:
-            self.pid_roll_data.append(0)
-            self.pid_pitch_data.append(0)
-            self.pid_yaw_data.append(0)
-
-        self.update_plots()
-        
-    def add_pid_attitude_data(self, pid_attitude_data):
-        current_time = datetime.now()
-        
-        if self.start_time is None:
-            self.start_time = current_time
-            
-        time_seconds = (current_time - self.start_time).total_seconds()
-        
-        pid_roll = pid_attitude_data.get("roll", 0)
-        pid_pitch = pid_attitude_data.get("pitch", 0)
-        pid_yaw = pid_attitude_data.get("yaw", 0)
-        
-        self.time_data.append(time_seconds)
-        self.pid_roll_data.append(pid_roll)
-        self.pid_pitch_data.append(pid_pitch)
-        self.pid_yaw_data.append(pid_yaw)
-        
-        if len(self.roll_data) > 0:
-            self.roll_data.append(self.roll_data[-1])
-            self.pitch_data.append(self.pitch_data[-1])
-            self.yaw_data.append(self.yaw_data[-1])
-        else:
-            self.roll_data.append(0)
-            self.pitch_data.append(0)
-            self.yaw_data.append(0)
-        
-        if len(self.ax_data) > 0:
-            self.ax_data.append(self.ax_data[-1])
-            self.ay_data.append(self.ay_data[-1])
-            self.az_data.append(self.az_data[-1])
-            self.gx_data.append(self.gx_data[-1])
-            self.gy_data.append(self.gy_data[-1])
-            self.gz_data.append(self.gz_data[-1])
-        else:
-            self.ax_data.append(0)
-            self.ay_data.append(0)
-            self.az_data.append(0)
-            self.gx_data.append(0)
-            self.gy_data.append(0)
-            self.gz_data.append(0)
-        
-        self.update_plots()
-        
-    def update_plots(self):
-        time_array = np.array(self.time_data)
-        
-        if self.roll_checkbox.isChecked():
-            self.roll_curve.setData(time_array, np.array(self.roll_data))
-        
-        if self.pitch_checkbox.isChecked():
-            self.pitch_curve.setData(time_array, np.array(self.pitch_data))
-            
-        if self.yaw_checkbox.isChecked():
-            self.yaw_curve.setData(time_array, np.array(self.yaw_data))
-            
-        if self.pid_roll_checkbox.isChecked():
-            self.pid_roll_curve.setData(time_array, np.array(self.pid_roll_data))
-        
-        if self.pid_pitch_checkbox.isChecked():
-            self.pid_pitch_curve.setData(time_array, np.array(self.pid_pitch_data))
-            
-        if self.pid_yaw_checkbox.isChecked():
-            self.pid_yaw_curve.setData(time_array, np.array(self.pid_yaw_data))
-
-        if self.ax_checkbox.isChecked():
-            self.ax_curve.setData(time_array, np.array(self.ax_data))
-            
-        if self.ay_checkbox.isChecked():
-            self.ay_curve.setData(time_array, np.array(self.ay_data))
-            
-        if self.az_checkbox.isChecked():
-            self.az_curve.setData(time_array, np.array(self.az_data))
-            
-        if self.gx_checkbox.isChecked():
-            self.gx_curve.setData(time_array, np.array(self.gx_data))
-            
-        if self.gy_checkbox.isChecked():
-            self.gy_curve.setData(time_array, np.array(self.gy_data))
-            
-        if self.gz_checkbox.isChecked():
-            self.gz_curve.setData(time_array, np.array(self.gz_data))
-            
-    def toggle_roll(self, state):
-        if state:
-            self.roll_curve.setData(np.array(self.time_data), np.array(self.roll_data))
-        else:
-            self.roll_curve.setData([], [])
-            
-    def toggle_pitch(self, state):
-        if state:
-            self.pitch_curve.setData(np.array(self.time_data), np.array(self.pitch_data))
-        else:
-            self.pitch_curve.setData([], [])
-            
-    def toggle_yaw(self, state):
-        if state:
-            self.yaw_curve.setData(np.array(self.time_data), np.array(self.yaw_data))
-        else:
-            self.yaw_curve.setData([], [])
-            
-    def toggle_pid_roll(self, state):
-        if state:
-            self.pid_roll_curve.setData(np.array(self.time_data), np.array(self.pid_roll_data))
-        else:
-            self.pid_roll_curve.setData([], [])
-            
-    def toggle_pid_pitch(self, state):
-        if state:
-            self.pid_pitch_curve.setData(np.array(self.time_data), np.array(self.pid_pitch_data))
-        else:
-            self.pid_pitch_curve.setData([], [])
-            
-    def toggle_pid_yaw(self, state):
-        if state:
-            self.pid_yaw_curve.setData(np.array(self.time_data), np.array(self.pid_yaw_data))
-        else:
-            self.pid_yaw_curve.setData([], [])
-            
-    def toggle_ax(self, state):
-        if state:
-            self.ax_curve.setData(np.array(self.time_data), np.array(self.ax_data))
-        else:
-            self.ax_curve.setData([], [])
-            
-    def toggle_ay(self, state):
-        if state:
-            self.ay_curve.setData(np.array(self.time_data), np.array(self.ay_data))
-        else:
-            self.ay_curve.setData([], [])
-            
-    def toggle_az(self, state):
-        if state:
-            self.az_curve.setData(np.array(self.time_data), np.array(self.az_data))
-        else:
-            self.az_curve.setData([], [])
-            
-    def toggle_gx(self, state):
-        if state:
-            self.gx_curve.setData(np.array(self.time_data), np.array(self.gx_data))
-        else:
-            self.gx_curve.setData([], [])
-            
-    def toggle_gy(self, state):
-        if state:
-            self.gy_curve.setData(np.array(self.time_data), np.array(self.gy_data))
-        else:
-            self.gy_curve.setData([], [])
-            
-    def toggle_gz(self, state):
-        if state:
-            self.gz_curve.setData(np.array(self.time_data), np.array(self.gz_data))
-        else:
-            self.gz_curve.setData([], [])
-            
-    def clear_data(self):
-        self.time_data.clear()
-        self.roll_data.clear()
-        self.pitch_data.clear()
-        self.yaw_data.clear()
-        self.pid_roll_data.clear()
-        self.pid_pitch_data.clear()
-        self.pid_yaw_data.clear()
-        self.ax_data.clear()
-        self.ay_data.clear()
-        self.az_data.clear()
-        self.gx_data.clear()
-        self.gy_data.clear()
-        self.gz_data.clear()
-        self.start_time = None
-        
-        self.roll_curve.setData([], [])
-        self.pitch_curve.setData([], [])
-        self.yaw_curve.setData([], [])
-        self.pid_roll_curve.setData([], [])
-        self.pid_pitch_curve.setData([], [])
-        self.pid_yaw_curve.setData([], [])
-        self.ax_curve.setData([], [])
-        self.ay_curve.setData([], [])
-        self.az_curve.setData([], [])
-        self.gx_curve.setData([], [])
-        self.gy_curve.setData([], [])
-        self.gz_curve.setData([], [])
-        
-    def load_from_file(self):
-        try:
-            logs_dir = os.path.join(_GUI_DIR, "Logs")
-            file_path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                self, 
-                "Select Flight Data Log File", 
-                logs_dir,
-                "Log Files (*.log);;All Files (*)"
-            )
-            
-            if not file_path:
-                return
-                
-            if not os.path.exists(file_path):
-                QtWidgets.QMessageBox.warning(self, "Warning", "Selected file does not exist!")
-                return
-                
-            self.clear_data()
-            
-            with open(file_path, 'r', encoding='utf-8') as f:
-                lines = f.readlines()
-                
-            if not lines:
-                QtWidgets.QMessageBox.information(self, "Info", "No data found in log file!")
-                return
-                
-            attitude_count = 0
-            imu_count = 0
-            
-            for i, line in enumerate(lines):
-                try:
-                    data = json.loads(line.strip())
-                    
-                    if data.get("type") == "attitude":
-                        attitude_data = data.get("data", {})
-                        
-                        # Use line number as time for file data (since we don't have timestamps)
-                        time_seconds = i / 200  # Assume 200Hz data rate
-
-                        roll = attitude_data.get("roll", 0)
-                        pitch = attitude_data.get("pitch", 0)
-                        yaw = attitude_data.get("yaw", 0)
-                        
-                        self.time_data.append(time_seconds)
-                        self.roll_data.append(roll)
-                        self.pitch_data.append(pitch)
-                        self.yaw_data.append(yaw)
-
-                        self.pid_roll_data.append(0)
-                        self.pid_pitch_data.append(0)
-                        self.pid_yaw_data.append(0)
-
-                        self.ax_data.append(0)
-                        self.ay_data.append(0)
-                        self.az_data.append(0)
-                        self.gx_data.append(0)
-                        self.gy_data.append(0)
-                        self.gz_data.append(0)
-                        
-                        attitude_count += 1
-                        
-                    elif data.get("type") == "imu_data":
-                        imu_data = data.get("data", {})
-                        
-                        # Use line number as time for file data
-                        time_seconds = i / 200  # Assume 200Hz data rate
-                        
-                        ax = imu_data.get("ax", 0)
-                        ay = imu_data.get("ay", 0)
-                        az = imu_data.get("az", 0)
-                        gx = imu_data.get("gx", 0)
-                        gy = imu_data.get("gy", 0)
-                        gz = imu_data.get("gz", 0)
-                        
-                        self.time_data.append(time_seconds)
-                        self.ax_data.append(ax / 1000.0)
-                        self.ay_data.append(ay / 1000.0)
-                        self.az_data.append(az / 1000.0)
-                        self.gx_data.append(gx / 1000.0)  # Convert to °/s
-                        self.gy_data.append(gy / 1000.0)
-                        self.gz_data.append(gz / 1000.0)
-                        
-                        self.roll_data.append(0)
-                        self.pitch_data.append(0)
-                        self.yaw_data.append(0)
-
-                        self.pid_roll_data.append(0)
-                        self.pid_pitch_data.append(0)
-                        self.pid_yaw_data.append(0)
-                        
-                        imu_count += 1
-                        
-                    elif data.get("type") == "pid_attitude":
-                        pid_attitude_data = data.get("data", {})
-                        
-                        # Use line number as time for file data
-                        time_seconds = i / 200  # Assume 200Hz data rate
-                        
-                        pid_roll = pid_attitude_data.get("roll", 0)
-                        pid_pitch = pid_attitude_data.get("pitch", 0)
-                        pid_yaw = pid_attitude_data.get("yaw", 0)
-                        
-                        self.time_data.append(time_seconds)
-                        self.pid_roll_data.append(pid_roll)
-                        self.pid_pitch_data.append(pid_pitch)
-                        self.pid_yaw_data.append(pid_yaw)
-                        
-                        self.roll_data.append(0)
-                        self.pitch_data.append(0)
-                        self.yaw_data.append(0)
-
-                        self.ax_data.append(0)
-                        self.ay_data.append(0)
-                        self.az_data.append(0)
-                        self.gx_data.append(0)
-                        self.gy_data.append(0)
-                        self.gz_data.append(0)
-                        
-                        attitude_count += 1
-                        
-                except json.JSONDecodeError:
-                    continue 
-                    
-            self.update_plots()
-            QtWidgets.QMessageBox.information(self, "Success", 
-                f"Loaded {attitude_count} attitude and {imu_count} IMU data points!")
-            
-        except Exception as e:
-            QtWidgets.QMessageBox.critical(self, "Error", f"Failed to load data: {str(e)}")
 
 class SimLink(QtCore.QObject):
     """Receiver for the sim bridge's state feed (``board.py sim --gui-port``).
@@ -1893,10 +1178,14 @@ class SimLink(QtCore.QObject):
     socket, so flying the sim needs no second port and no address to configure.
 
     No deframing here, unlike the serial path - UDP preserves message
-    boundaries, so one datagram is exactly one JSON state object.
+    boundaries, so one datagram is exactly one JSON state object, or one of the
+    FC's telemetry frames, which the bridge forwards as it reads them so the
+    telemetry tabs plot a SIL run as they would a board. Frames go the other
+    way too: a shell command for the FC, which the bridge writes to the sim link.
     """
 
     sample = QtCore.pyqtSignal(dict)
+    fc_frame = QtCore.pyqtSignal(int, bytes)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1924,11 +1213,22 @@ class SimLink(QtCore.QObject):
         payload = json.dumps({"rc": sticks}).encode("ascii")
         return self.socket.writeDatagram(payload, host, port) == len(payload)
 
+    def send_frame(self, data) -> bool:
+        """Send a framed shell command for the bridge to pass to the FC."""
+        if self.peer is None:
+            return False
+        host, port = self.peer
+        return self.socket.writeDatagram(data, host, port) == len(data)
+
     @QtCore.pyqtSlot()
     def receive(self):
         while self.socket.hasPendingDatagrams():
             data, host, port = self.socket.readDatagram(self.socket.pendingDatagramSize())
             self.peer = (host, port)
+            if data[:2] == frame(0, b"")[:2]:
+                for msg_id, payload in FrameParser().feed(data):
+                    self.fc_frame.emit(msg_id, payload)
+                continue
             try:
                 self.sample.emit(json.loads(data))
             except json.JSONDecodeError:

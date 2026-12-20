@@ -1,0 +1,13 @@
+{
+  "msgs": [
+    {
+      "name": "stream",
+      "fields": [
+        {"name": "msg_id", "type": "uint8"},
+        {"name": "hz",     "type": "uint16"},
+        {"name": "reset",  "type": "uint8"},
+        {"name": "axis",   "type": "uint8"}
+      ]
+    }
+  ]
+}

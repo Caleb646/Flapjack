@@ -27,6 +27,18 @@
         {"name": "motor_writes", "type": "uint32"},
         {"name": "servo_writes", "type": "uint32"}
       ]
+    },
+    {
+      "name": "rate_loop",
+      "fields": [
+        {"name": "timestamp_us", "type": "uint32"},
+        {"name": "setpoint_dps", "type": "float", "length": 3},
+        {"name": "gyro_dps",     "type": "float", "length": 3},
+        {"name": "p",            "type": "float", "length": 3},
+        {"name": "i",            "type": "float", "length": 3},
+        {"name": "d",            "type": "float", "length": 3},
+        {"name": "output",       "type": "float", "length": 3}
+      ]
     }
   ]
 }

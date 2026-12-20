@@ -32,6 +32,17 @@ typedef struct
     uint32_t servo_writes;
 } umsg_control_status_t;
 
+typedef struct
+{
+    uint32_t timestamp_us;
+    float setpoint_dps[3];
+    float gyro_dps[3];
+    float p[3];
+    float i[3];
+    float d[3];
+    float output[3];
+} umsg_control_rate_loop_t;
+
 // api function headers
 umsg_sub_handle_t umsg_control_status_subscribe(uint32_t prescaler, uint8_t length);
 umsg_sub_handle_t umsg_control_status_subscribe_ch(uint32_t prescaler, uint8_t length, uint8_t channel);
@@ -41,6 +52,15 @@ uint8_t umsg_control_status_receive(umsg_sub_handle_t queue, umsg_control_status
 // Running total of publishes; wraps, so diff two reads as unsigned. Only exact
 // while the topic has a single publisher (one task, no ISR): see umsg_publish.
 uint32_t umsg_control_status_count(void);
+
+umsg_sub_handle_t umsg_control_rate_loop_subscribe(uint32_t prescaler, uint8_t length);
+umsg_sub_handle_t umsg_control_rate_loop_subscribe_ch(uint32_t prescaler, uint8_t length, uint8_t channel);
+void umsg_control_rate_loop_publish(umsg_control_rate_loop_t* data);
+void umsg_control_rate_loop_publish_ch(umsg_control_rate_loop_t* data, uint8_t channel);
+uint8_t umsg_control_rate_loop_receive(umsg_sub_handle_t queue, umsg_control_rate_loop_t* data, uint32_t timeout);
+// Running total of publishes; wraps, so diff two reads as unsigned. Only exact
+// while the topic has a single publisher (one task, no ISR): see umsg_publish.
+uint32_t umsg_control_rate_loop_count(void);
 
 
 #ifdef __cplusplus

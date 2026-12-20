@@ -55,13 +55,6 @@ class Conf:
     CMD_TYPE_VELOCITY_CHANGE_MIN: int = -100
     CMD_TYPE_VELOCITY_CHANGE_MAX: int = 100
 
-    LOG_DATA_TYPE_ATTITUDE: str =     "attitude"
-    LOG_DATA_TYPE_PID_ATTITUDE: str = "pid_attitude"
-    LOG_DATA_TYPE_IMU_CALIB: str =    "imu_calib"
-    LOG_DATA_TYPE_IMU_DATA: str =     "imu_data"
-    LOG_DATA_TYPE_RAW_IMU_DATA: str = "imu_raw_data"
-    LOG_DATA_TYPE_ACTUATORS: str =    "actuators"
-    LOG_DATA_TYPE_DEBUG: str =        "debug"
 
 def resolve_values(config: dict) -> dict:
     """

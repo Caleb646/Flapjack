@@ -32,8 +32,7 @@ typedef enum _LogLevel {
     LogLevel_LEVEL_ERROR = 1,
     LogLevel_LEVEL_WARN = 2,
     LogLevel_LEVEL_INFO = 3,
-    LogLevel_LEVEL_DEBUG = 4,
-    LogLevel_LEVEL_DATA = 5 /* a LOG_DATA stream: function is its type, text its JSON */
+    LogLevel_LEVEL_DEBUG = 4
 } LogLevel;
 
 /* Struct definitions */
@@ -57,6 +56,16 @@ typedef struct _StatusCmd {
     char dummy_field;
 } StatusCmd;
 
+/* Sets one telemetry message's rate on every link, until the next reset. Turns
+ on the tuning streams (RateLoop, Actuators at 100 Hz) and MagRaw for a
+ calibration, without a rebuild. */
+typedef struct _StreamCmd {
+    uint32_t msg_id; /* its frame id, 16 and up */
+    uint32_t hz; /* 0 turns it off */
+    bool reset; /* back to its default rate; hz is ignored */
+    Axis axis; /* RateLoop only: the axis it carries, ROLL to YAW */
+} StreamCmd;
+
 typedef struct _Command {
     pb_size_t which_cmd;
     union _Command_cmd {
@@ -64,6 +73,7 @@ typedef struct _Command {
         ArmCmd arm_disarm;
         CrashReportCmd crash_report;
         StatusCmd status;
+        StreamCmd stream;
     } cmd;
 } Command;
 
@@ -84,6 +94,7 @@ typedef struct _Attitude {
     float setpoint_euler[3]; /* deg [roll, pitch, yaw], attitude.setpoint */
     float accel_residual_deg; /* estimator innovation, Nav_AccelResidualDeg */
     uint32_t mixer_sat; /* MIXER_SAT_* bits ORed since the last Attitude */
+    uint32_t timestamp_us; /* nav.attitude's */
 } Attitude;
 
 /* nav.position, NED with down positive: altitude is -pos_ned[2]. Which parts
@@ -91,6 +102,7 @@ typedef struct _Attitude {
 typedef struct _Position {
     float pos_ned[3]; /* m */
     float vel_ned[3]; /* m/s */
+    uint32_t timestamp_us;
 } Position;
 
 /* The last fix Gps_Task published, as decoded. sats = 0 is a fix-loss report. */
@@ -154,6 +166,36 @@ typedef struct _Heartbeat {
     uint32_t mixer_sat; /* MIXER_SAT_* bits ORed since the last Heartbeat */
 } Heartbeat;
 
+/* actuator.outputs: what reached the hardware in one control loop. */
+typedef struct _Actuators {
+    uint32_t timestamp_us; /* the gyro sample the loop ran on */
+    float motor[2]; /* 0..1 */
+    uint32_t servo_us[2];
+    uint32_t saturation; /* MIXER_SAT_* bits, this loop's only */
+} Actuators;
+
+/* control.rate_loop: one step of one axis's rate PID, armed only. One axis, the
+ one the stream command chose, because tuning goes an axis at a time and three
+ would triple the cost. output = p + i + d, clipped to -1..1; d is the term's
+ signed contribution. */
+typedef struct _RateLoop {
+    uint32_t timestamp_us;
+    Axis axis;
+    float setpoint_dps;
+    float gyro_dps; /* rate.gyro, the filtered rate the loop closes on */
+    float p;
+    float i;
+    float d;
+    float output; /* into the mixer, -1..1 */
+} RateLoop;
+
+/* sensors.mag raw: body frame, before the hard/soft-iron calibration, which is
+ what `board.py magcal` fits. */
+typedef struct _MagRaw {
+    uint32_t timestamp_us;
+    float field_ut[3];
+} MagRaw;
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -169,14 +211,16 @@ extern "C" {
 #define _PidGainType_ARRAYSIZE ((PidGainType)(PidGainType_INTEGRAL_LIMIT+1))
 
 #define _LogLevel_MIN LogLevel_LEVEL_NONE
-#define _LogLevel_MAX LogLevel_LEVEL_DATA
-#define _LogLevel_ARRAYSIZE ((LogLevel)(LogLevel_LEVEL_DATA+1))
+#define _LogLevel_MAX LogLevel_LEVEL_DEBUG
+#define _LogLevel_ARRAYSIZE ((LogLevel)(LogLevel_LEVEL_DEBUG+1))
 
 #define SetPidCmd_axis_ENUMTYPE Axis
 #define SetPidCmd_gain_ENUMTYPE PidGainType
 
 
 
+
+#define StreamCmd_axis_ENUMTYPE Axis
 
 
 #define Log_level_ENUMTYPE LogLevel
@@ -191,15 +235,20 @@ extern "C" {
 
 
 
+#define RateLoop_axis_ENUMTYPE Axis
+
+
+
 /* Initializer values for message structs */
 #define SetPidCmd_init_default                   {_Axis_MIN, _PidGainType_MIN, 0}
 #define ArmCmd_init_default                      {0}
 #define CrashReportCmd_init_default              {0}
 #define StatusCmd_init_default                   {0}
+#define StreamCmd_init_default                   {0, 0, 0, _Axis_MIN}
 #define Command_init_default                     {0, {SetPidCmd_init_default}}
 #define Log_init_default                         {0, _LogLevel_MIN, 0, "", 0, ""}
-#define Attitude_init_default                    {{0, 0, 0}, {0, 0, 0}, 0, 0}
-#define Position_init_default                    {{0, 0, 0}, {0, 0, 0}}
+#define Attitude_init_default                    {{0, 0, 0}, {0, 0, 0}, 0, 0, 0}
+#define Position_init_default                    {{0, 0, 0}, {0, 0, 0}, 0}
 #define GpsFix_init_default                      {0, 0, 0, 0}
 #define Baro_init_default                        {0}
 #define Origin_init_default                      {0, 0}
@@ -207,14 +256,18 @@ extern "C" {
 #define Power_init_default                       {0, 0, 0, 0}
 #define Health_init_default                      {0, 0, 0}
 #define Heartbeat_init_default                   {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, false, Status_init_default, false, Power_init_default, 0, 0}
+#define Actuators_init_default                   {0, {0, 0}, {0, 0}, 0}
+#define RateLoop_init_default                    {0, _Axis_MIN, 0, 0, 0, 0, 0, 0}
+#define MagRaw_init_default                      {0, {0, 0, 0}}
 #define SetPidCmd_init_zero                      {_Axis_MIN, _PidGainType_MIN, 0}
 #define ArmCmd_init_zero                         {0}
 #define CrashReportCmd_init_zero                 {0}
 #define StatusCmd_init_zero                      {0}
+#define StreamCmd_init_zero                      {0, 0, 0, _Axis_MIN}
 #define Command_init_zero                        {0, {SetPidCmd_init_zero}}
 #define Log_init_zero                            {0, _LogLevel_MIN, 0, "", 0, ""}
-#define Attitude_init_zero                       {{0, 0, 0}, {0, 0, 0}, 0, 0}
-#define Position_init_zero                       {{0, 0, 0}, {0, 0, 0}}
+#define Attitude_init_zero                       {{0, 0, 0}, {0, 0, 0}, 0, 0, 0}
+#define Position_init_zero                       {{0, 0, 0}, {0, 0, 0}, 0}
 #define GpsFix_init_zero                         {0, 0, 0, 0}
 #define Baro_init_zero                           {0}
 #define Origin_init_zero                         {0, 0}
@@ -222,16 +275,24 @@ extern "C" {
 #define Power_init_zero                          {0, 0, 0, 0}
 #define Health_init_zero                         {0, 0, 0}
 #define Heartbeat_init_zero                      {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, false, Status_init_zero, false, Power_init_zero, 0, 0}
+#define Actuators_init_zero                      {0, {0, 0}, {0, 0}, 0}
+#define RateLoop_init_zero                       {0, _Axis_MIN, 0, 0, 0, 0, 0, 0}
+#define MagRaw_init_zero                         {0, {0, 0, 0}}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define SetPidCmd_axis_tag                       1
 #define SetPidCmd_gain_tag                       2
 #define SetPidCmd_value_tag                      3
 #define ArmCmd_arm_tag                           1
+#define StreamCmd_msg_id_tag                     1
+#define StreamCmd_hz_tag                         2
+#define StreamCmd_reset_tag                      3
+#define StreamCmd_axis_tag                       4
 #define Command_set_pid_tag                      1
 #define Command_arm_disarm_tag                   2
 #define Command_crash_report_tag                 3
 #define Command_status_tag                       4
+#define Command_stream_tag                       5
 #define Log_uptime_ms_tag                        1
 #define Log_level_tag                            2
 #define Log_core_tag                             3
@@ -242,8 +303,10 @@ extern "C" {
 #define Attitude_setpoint_euler_tag              2
 #define Attitude_accel_residual_deg_tag          3
 #define Attitude_mixer_sat_tag                   4
+#define Attitude_timestamp_us_tag                5
 #define Position_pos_ned_tag                     1
 #define Position_vel_ned_tag                     2
+#define Position_timestamp_us_tag                3
 #define GpsFix_lat_tag                           1
 #define GpsFix_lon_tag                           2
 #define GpsFix_alt_tag                           3
@@ -274,6 +337,20 @@ extern "C" {
 #define Heartbeat_power_tag                      11
 #define Heartbeat_gps_sats_tag                   12
 #define Heartbeat_mixer_sat_tag                  13
+#define Actuators_timestamp_us_tag               1
+#define Actuators_motor_tag                      2
+#define Actuators_servo_us_tag                   3
+#define Actuators_saturation_tag                 4
+#define RateLoop_timestamp_us_tag                1
+#define RateLoop_axis_tag                        2
+#define RateLoop_setpoint_dps_tag                3
+#define RateLoop_gyro_dps_tag                    4
+#define RateLoop_p_tag                           5
+#define RateLoop_i_tag                           6
+#define RateLoop_d_tag                           7
+#define RateLoop_output_tag                      8
+#define MagRaw_timestamp_us_tag                  1
+#define MagRaw_field_ut_tag                      2
 
 /* Struct field encoding specification for nanopb */
 #define SetPidCmd_FIELDLIST(X, a) \
@@ -298,17 +375,27 @@ X(a, STATIC,   SINGULAR, BOOL,     arm,               1)
 #define StatusCmd_CALLBACK NULL
 #define StatusCmd_DEFAULT NULL
 
+#define StreamCmd_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   msg_id,            1) \
+X(a, STATIC,   SINGULAR, UINT32,   hz,                2) \
+X(a, STATIC,   SINGULAR, BOOL,     reset,             3) \
+X(a, STATIC,   SINGULAR, UENUM,    axis,              4)
+#define StreamCmd_CALLBACK NULL
+#define StreamCmd_DEFAULT NULL
+
 #define Command_FIELDLIST(X, a) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,set_pid,cmd.set_pid),   1) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,arm_disarm,cmd.arm_disarm),   2) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,crash_report,cmd.crash_report),   3) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,status,cmd.status),   4)
+X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,status,cmd.status),   4) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (cmd,stream,cmd.stream),   5)
 #define Command_CALLBACK NULL
 #define Command_DEFAULT NULL
 #define Command_cmd_set_pid_MSGTYPE SetPidCmd
 #define Command_cmd_arm_disarm_MSGTYPE ArmCmd
 #define Command_cmd_crash_report_MSGTYPE CrashReportCmd
 #define Command_cmd_status_MSGTYPE StatusCmd
+#define Command_cmd_stream_MSGTYPE StreamCmd
 
 #define Log_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   uptime_ms,         1) \
@@ -324,13 +411,15 @@ X(a, STATIC,   SINGULAR, STRING,   text,              6)
 X(a, STATIC,   FIXARRAY, FLOAT,    euler,             1) \
 X(a, STATIC,   FIXARRAY, FLOAT,    setpoint_euler,    2) \
 X(a, STATIC,   SINGULAR, FLOAT,    accel_residual_deg,   3) \
-X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,         4)
+X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,         4) \
+X(a, STATIC,   SINGULAR, UINT32,   timestamp_us,      5)
 #define Attitude_CALLBACK NULL
 #define Attitude_DEFAULT NULL
 
 #define Position_FIELDLIST(X, a) \
 X(a, STATIC,   FIXARRAY, FLOAT,    pos_ned,           1) \
-X(a, STATIC,   FIXARRAY, FLOAT,    vel_ned,           2)
+X(a, STATIC,   FIXARRAY, FLOAT,    vel_ned,           2) \
+X(a, STATIC,   SINGULAR, UINT32,   timestamp_us,      3)
 #define Position_CALLBACK NULL
 #define Position_DEFAULT NULL
 
@@ -394,10 +483,37 @@ X(a, STATIC,   SINGULAR, UINT32,   mixer_sat,        13)
 #define Heartbeat_status_MSGTYPE Status
 #define Heartbeat_power_MSGTYPE Power
 
+#define Actuators_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   timestamp_us,      1) \
+X(a, STATIC,   FIXARRAY, FLOAT,    motor,             2) \
+X(a, STATIC,   FIXARRAY, UINT32,   servo_us,          3) \
+X(a, STATIC,   SINGULAR, UINT32,   saturation,        4)
+#define Actuators_CALLBACK NULL
+#define Actuators_DEFAULT NULL
+
+#define RateLoop_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   timestamp_us,      1) \
+X(a, STATIC,   SINGULAR, UENUM,    axis,              2) \
+X(a, STATIC,   SINGULAR, FLOAT,    setpoint_dps,      3) \
+X(a, STATIC,   SINGULAR, FLOAT,    gyro_dps,          4) \
+X(a, STATIC,   SINGULAR, FLOAT,    p,                 5) \
+X(a, STATIC,   SINGULAR, FLOAT,    i,                 6) \
+X(a, STATIC,   SINGULAR, FLOAT,    d,                 7) \
+X(a, STATIC,   SINGULAR, FLOAT,    output,            8)
+#define RateLoop_CALLBACK NULL
+#define RateLoop_DEFAULT NULL
+
+#define MagRaw_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   timestamp_us,      1) \
+X(a, STATIC,   FIXARRAY, FLOAT,    field_ut,          2)
+#define MagRaw_CALLBACK NULL
+#define MagRaw_DEFAULT NULL
+
 extern const pb_msgdesc_t SetPidCmd_msg;
 extern const pb_msgdesc_t ArmCmd_msg;
 extern const pb_msgdesc_t CrashReportCmd_msg;
 extern const pb_msgdesc_t StatusCmd_msg;
+extern const pb_msgdesc_t StreamCmd_msg;
 extern const pb_msgdesc_t Command_msg;
 extern const pb_msgdesc_t Log_msg;
 extern const pb_msgdesc_t Attitude_msg;
@@ -409,12 +525,16 @@ extern const pb_msgdesc_t Status_msg;
 extern const pb_msgdesc_t Power_msg;
 extern const pb_msgdesc_t Health_msg;
 extern const pb_msgdesc_t Heartbeat_msg;
+extern const pb_msgdesc_t Actuators_msg;
+extern const pb_msgdesc_t RateLoop_msg;
+extern const pb_msgdesc_t MagRaw_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define SetPidCmd_fields &SetPidCmd_msg
 #define ArmCmd_fields &ArmCmd_msg
 #define CrashReportCmd_fields &CrashReportCmd_msg
 #define StatusCmd_fields &StatusCmd_msg
+#define StreamCmd_fields &StreamCmd_msg
 #define Command_fields &Command_msg
 #define Log_fields &Log_msg
 #define Attitude_fields &Attitude_msg
@@ -426,24 +546,31 @@ extern const pb_msgdesc_t Heartbeat_msg;
 #define Power_fields &Power_msg
 #define Health_fields &Health_msg
 #define Heartbeat_fields &Heartbeat_msg
+#define Actuators_fields &Actuators_msg
+#define RateLoop_fields &RateLoop_msg
+#define MagRaw_fields &MagRaw_msg
 
 /* Maximum encoded size of messages (where known) */
+#define Actuators_size                           34
 #define ArmCmd_size                              2
-#define Attitude_size                            41
+#define Attitude_size                            47
 #define Baro_size                                5
-#define Command_size                             11
+#define Command_size                             18
 #define CrashReportCmd_size                      0
 #define FLAPJACK_PB_H_MAX_SIZE                   Log_size
 #define GpsFix_size                              29
 #define Health_size                              18
 #define Heartbeat_size                           148
 #define Log_size                                 244
+#define MagRaw_size                              21
 #define Origin_size                              18
-#define Position_size                            30
+#define Position_size                            36
 #define Power_size                               14
+#define RateLoop_size                            38
 #define SetPidCmd_size                           9
 #define StatusCmd_size                           0
 #define Status_size                              10
+#define StreamCmd_size                           16
 
 #ifdef __cplusplus
 } /* extern "C" */

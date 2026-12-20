@@ -4,8 +4,10 @@
 Keep in sync with GCS_MSG_* in Firmware/tasks/gcs/gcs.h.
 """
 
+from link.framing import frame
 from proto import flapjack_pb2
 
+MSG_COMMAND = 6
 MSG_LOG = 7
 
 MSG_ATTITUDE = 16
@@ -17,6 +19,9 @@ MSG_STATUS = 21
 MSG_POWER = 22
 MSG_HEALTH = 23
 MSG_HEARTBEAT = 24
+MSG_ACTUATORS = 25
+MSG_RATE_LOOP = 26
+MSG_MAG_RAW = 27
 
 TLM_MSGS = {
     MSG_ATTITUDE: flapjack_pb2.Attitude,
@@ -28,7 +33,19 @@ TLM_MSGS = {
     MSG_POWER: flapjack_pb2.Power,
     MSG_HEALTH: flapjack_pb2.Health,
     MSG_HEARTBEAT: flapjack_pb2.Heartbeat,
+    MSG_ACTUATORS: flapjack_pb2.Actuators,
+    MSG_RATE_LOOP: flapjack_pb2.RateLoop,
+    MSG_MAG_RAW: flapjack_pb2.MagRaw,
 }
+MSG_IDS = {cls.DESCRIPTOR.name: msg_id for msg_id, cls in TLM_MSGS.items()}
+
+# RateLoop's axis, as the Axis enum in flapjack.proto numbers it.
+AXES = ("roll", "pitch", "yaw")
+
+# What the GUI's tuning toggle turns on, at the 100 Hz ceiling the firmware's
+# 10 ms telemetry pass allows.
+TUNING_STREAMS = (MSG_RATE_LOOP, MSG_ACTUATORS)
+TUNING_HZ = 100
 
 # Heartbeat.hz, in order, and CONTROL_MOTORS_* (Firmware/msgs/umsg/defs/control.json).
 HB_RATES = ("imu", "mag", "baro", "gps", "rc", "nav", "pos", "guid", "mis", "ctl")
@@ -43,6 +60,18 @@ def decode(msg_id, payload):
     msg = cls()
     msg.ParseFromString(payload)
     return msg
+
+
+def stream_frame(msg_id, hz=0, reset=False, axis=0):
+    """A shell command setting one telemetry message's rate until the FC resets:
+    hz 0 turns it off, reset restores the default. axis is the index into AXES
+    RateLoop carries."""
+    cmd = flapjack_pb2.Command()
+    cmd.stream.msg_id = msg_id
+    cmd.stream.hz = hz
+    cmd.stream.reset = reset
+    cmd.stream.axis = axis
+    return frame(MSG_COMMAND, cmd.SerializeToString())
 
 
 def decode_log(payload):

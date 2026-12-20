@@ -332,6 +332,10 @@ eSTATUS_t UartPort_WritePriority (UartPort_t* pPort, uint8_t const* pData, uint3
     return UartPort_Queue (pPort, &pPort->pUart->txPriority, pData, size);
 }
 
+uint32_t UartPort_TxFree (UartPort_t* pPort) {
+    return (pPort && pPort->pUart) ? (uint32_t)RingBuffGetFree (&pPort->pUart->txBulk) : 0U;
+}
+
 void UartPort_FlushPolled (UartPort_t* pPort) {
 
     if (pPort && pPort->pUart) {

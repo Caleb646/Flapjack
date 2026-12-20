@@ -40,10 +40,12 @@ are retired — do not reuse them.** The sim link is FC→PC only now, apart fro
   baro (Pa, °C) at 50 Hz, each into its own emulated part; RC channels as CRSF
   `0x16` frames on the RX UART; GPS as one UBX `NAV-PVT` per fix, 10 Hz, on the GPS UART.
 - **FC → PC:** per-servo tilt **angle** (rad) and per-motor **throttle** (0–1),
-  plus the gcs's telemetry messages, ids 16-23 (`Attitude`, `Position`, `GpsFix`,
-  `Baro`, `Origin`, `Status`, `Power`, `Health`; rates in `Firmware/CLAUDE.md`,
-  "Telemetry"), which carry the baro/GPS **loopback** described below. The run
-  ends with their bytes/s on the wire, per message and in total.
+  plus the gcs's telemetry messages, ids 16-27 (`Attitude` to `MagRaw`; rates in
+  `Firmware/CLAUDE.md`, "Telemetry"), which carry the baro/GPS **loopback**
+  described below. The run ends with their bytes/s on the wire, per message and in
+  total. `--stream NAME:HZ[:AXIS]` sets one message's rate once the FC is up
+  (`--stream RateLoop:100:pitch`; the axis is `RateLoop`'s, roll by default), and
+  `--capture FILE` saves every byte the FC sends on the sim link.
 
 Mag is pushed in gauss, not as a unit vector, because the MMC5983 has a real
 ±8 G full scale - a unit vector would assert that Earth's field saturates the
@@ -55,9 +57,9 @@ The field is also distorted on the way out by a fixed airframe hard/soft-iron
 model (`MAG_HARD_IRON_G` / `MAG_SOFT_IRON`), whose exact inverse the sim build
 carries as its calibration, so the SIL flies the calibrated path. `--tumble 60`
 sweeps the synthesized attitude through every orientation before arming, which,
-on a build with `CFG_MAG_RAW_LOG_HZ` set, gives `board.py magcal` a capture with
-a known answer. The nav-vs-truth checks see that sweep too, so a tumble run's
-verdict says nothing about the plan.
+with `--stream MagRaw:25 --capture FILE`, gives `board.py magcal FILE` a capture
+with a known answer. The nav-vs-truth checks see that sweep too, and the FC never
+arms, so a tumble run's verdict says nothing about the plan.
 
 ### The sensor loopback
 
@@ -335,7 +337,7 @@ step. The checks need lock-step, since they compare Renode's virtual time with s
 
 `[0xAA][0x55][msg_id][len][payload][crc8]` — `crc8` poly 0x07, init 0x00, over
 `(msg_id,len,payload)`; payload is protobuf (`sim.proto`, and `flapjack.proto` for the
-log records, id 7, and the telemetry, ids 16-24). Defined identically in `Firmware/tasks/gcs/gcs.c` and the shared host
+log records, id 7, and the telemetry, ids 16-27). Defined identically in `Firmware/tasks/gcs/gcs.c` and the shared host
 framing `Scripts/link/framing.py` (used by the bridge).
 
 ## Status / caveats

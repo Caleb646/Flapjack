@@ -85,6 +85,11 @@ eSTATUS_t UartPort_Write (UartPort_t* pPort, uint8_t const* pData, uint32_t size
 // The same into the priority ring, which goes out before anything in the bulk ring.
 eSTATUS_t UartPort_WritePriority (UartPort_t* pPort, uint8_t const* pData, uint32_t size);
 
+/* Room in the bulk ring. Only the ISR takes bytes out, so under the writers'
+ * lock this much is still free for the writes that follow: several writes can
+ * then be all or nothing together. */
+uint32_t UartPort_TxFree (UartPort_t* pPort);
+
 /*
  * Send everything queued, by polling, and return once the last bit is out. For
  * where the TC interrupt cannot run: before the scheduler starts (BASEPRI can

@@ -17,10 +17,6 @@
  * Compile-time log verbosity. The preprocessor removes every log call above
  * CFG_LOG_LEVEL. The call, its format string and its arguments all disappear
  * from the image; they are not merely suppressed at runtime.
- *
- * LOG_DATA and its derivatives sit at DEBUG. They carry no severity of their
- * own, they are the heaviest users of the link, and they are what the GUI
- * plots. Building below DEBUG therefore silently stops those plots updating.
  */
 #define CFG_LOG_LEVEL_NONE                   0U
 #define CFG_LOG_LEVEL_ERROR                  1U
@@ -31,13 +27,6 @@
 #ifndef CFG_LOG_LEVEL /* -D CFG_LOG_LEVEL=n overrides (board.py --log-level) */
 #define CFG_LOG_LEVEL CFG_LOG_LEVEL_DEBUG
 #endif
-#define LOG_DATA_TYPE_ATTITUDE               "attitude"
-#define LOG_DATA_TYPE_PID_ATTITUDE           "pid_attitude"
-#define LOG_DATA_TYPE_IMU_CALIB              "imu_calib"
-#define LOG_DATA_TYPE_IMU_DATA               "imu_data"
-#define LOG_DATA_TYPE_RAW_IMU_DATA           "imu_raw_data"
-#define LOG_DATA_TYPE_ACTUATORS              "actuators"
-#define LOG_DATA_TYPE_MAG_RAW                "mag_raw"
 
 /*
  * How the flight controller is bolted into the airframe (common/align.h),
@@ -60,9 +49,10 @@
  * board alone therefore keeps the calibration valid, as long as CFG_BOARD_ALIGN
  * is updated with it.
  *
- * Fit it with `python Scripts/board.py magcal` from a hand-tumble of the
- * complete airframe, logged by setting CFG_MAG_RAW_LOG_HZ below. The real build
- * carries identity until that has been done on the real vehicle.
+ * Fit it with `python Scripts/board.py magcal --port COM4` from a hand-tumble of
+ * the complete airframe: it turns on the raw field (MagRaw telemetry) for the
+ * capture. The real build carries identity until that has been done on the real
+ * vehicle.
  *
  * The SIL bridge distorts its field with a known hard/soft-iron model
  * (MAG_HARD_IRON_G / MAG_SOFT_IRON in Scripts/sim/bridge.py); the sim build
@@ -79,14 +69,6 @@
                                                { 0.0F, 1.0F, 0.0F }, \
                                                { 0.0F, 0.0F, 1.0F } }
 #endif
-
-/*
- * Rate of the uncalibrated body-frame mag log (LOG_DATA_TYPE_MAG_RAW) that
- * `board.py magcal` fits. 0 turns it off. The log is one JSON line per sample on
- * the debug link and is wanted only for a calibration capture. It needs
- * --log-level debug.
- */
-#define CFG_MAG_RAW_LOG_HZ                   0U
 
 /*
  * Samples in the flight capture: one per rate-loop step (800 Hz) from the arm until

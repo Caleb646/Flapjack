@@ -32,12 +32,23 @@ message CrashReportCmd {
 message StatusCmd {
 }
 
+// Sets one telemetry message's rate on every link, until the next reset. Turns
+// on the tuning streams (RateLoop, Actuators at 100 Hz) and MagRaw for a
+// calibration, without a rebuild.
+message StreamCmd {
+    uint32 msg_id = 1;   // its frame id, 16 and up
+    uint32 hz     = 2;   // 0 turns it off
+    bool   reset  = 3;   // back to its default rate; hz is ignored
+    Axis   axis   = 4;   // RateLoop only: the axis it carries, ROLL to YAW
+}
+
 message Command {
     oneof cmd {
         SetPidCmd      set_pid      = 1;
         ArmCmd         arm_disarm   = 2;
         CrashReportCmd crash_report = 3;
         StatusCmd      status       = 4;
+        StreamCmd      stream       = 5;
     }
 }
 
@@ -52,7 +63,6 @@ enum LogLevel {
     LEVEL_WARN  = 2;
     LEVEL_INFO  = 3;
     LEVEL_DEBUG = 4;
-    LEVEL_DATA  = 5;   // a LOG_DATA stream: function is its type, text its JSON
 }
 
 message Log {
@@ -65,9 +75,10 @@ message Log {
 }
 
 /*
- * FC -> PC telemetry: small messages, each sent when it has news (see
- * tasks/gcs/telemetry.c for the rates). Frame ids 16-24, in this order, from
- * Attitude to Heartbeat (GCS_MSG_* in tasks/gcs/gcs.h).
+ * FC -> PC telemetry: small messages, each sent when it has news, at its own
+ * rate (see tasks/gcs/telemetry.c). Frame ids 16-27, in this order, from
+ * Attitude to MagRaw (GCS_MSG_* in tasks/gcs/gcs.h). The fast ones carry their
+ * sample's timestamp_us, so a plot uses the FC's sample times, not arrival times.
  */
 
 // Nav's attitude and what Guidance asked for, in the same form so tracking
@@ -78,6 +89,7 @@ message Attitude {
     repeated float setpoint_euler = 2;   // deg [roll, pitch, yaw], attitude.setpoint
     float  accel_residual_deg     = 3;   // estimator innovation, Nav_AccelResidualDeg
     uint32 mixer_sat              = 4;   // MIXER_SAT_* bits ORed since the last Attitude
+    uint32 timestamp_us           = 5;   // nav.attitude's
 }
 
 // nav.position, NED with down positive: altitude is -pos_ned[2]. Which parts
@@ -85,6 +97,7 @@ message Attitude {
 message Position {
     repeated float pos_ned = 1;   // m
     repeated float vel_ned = 2;   // m/s
+    uint32 timestamp_us    = 3;
 }
 
 // The last fix Gps_Task published, as decoded. sats = 0 is a fix-loss report.
@@ -144,4 +157,34 @@ message Heartbeat {
     Power  power       = 11;
     uint32 gps_sats    = 12;   // the last GpsFix's; 0 is a fix-loss report
     uint32 mixer_sat   = 13;   // MIXER_SAT_* bits ORed since the last Heartbeat
+}
+
+// actuator.outputs: what reached the hardware in one control loop.
+message Actuators {
+    uint32 timestamp_us   = 1;   // the gyro sample the loop ran on
+    repeated float motor  = 2;   // 0..1
+    repeated uint32 servo_us = 3;
+    uint32 saturation     = 4;   // MIXER_SAT_* bits, this loop's only
+}
+
+// control.rate_loop: one step of one axis's rate PID, armed only. One axis, the
+// one the stream command chose, because tuning goes an axis at a time and three
+// would triple the cost. output = p + i + d, clipped to -1..1; d is the term's
+// signed contribution.
+message RateLoop {
+    uint32 timestamp_us = 1;
+    Axis   axis         = 2;
+    float  setpoint_dps = 3;
+    float  gyro_dps     = 4;   // rate.gyro, the filtered rate the loop closes on
+    float  p            = 5;
+    float  i            = 6;
+    float  d            = 7;
+    float  output       = 8;   // into the mixer, -1..1
+}
+
+// sensors.mag raw: body frame, before the hard/soft-iron calibration, which is
+// what `board.py magcal` fits.
+message MagRaw {
+    uint32 timestamp_us     = 1;
+    repeated float field_ut = 2;
 }

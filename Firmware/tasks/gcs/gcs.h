@@ -13,10 +13,10 @@
  *
  *   logger      -> Gcs_SendLog()    TX, id 7, one Log record per LOG_* call
  *   sim link    -> Gcs_SendFrame()  TX, ids 3-4 (main.c hands it the function)
- *   telemetry.c -> Gcs_SendFrame()  TX, ids 16-24
+ *   telemetry.c -> Gcs_SendFrame()  TX, ids 16-27
  *   commands    <- command.c        RX, id 6, decoded in the RX task
  *
- * No TX waits for a UART. On each link, every frame is copied whole into one
+ * No TX waits for a UART. On each link, every frame is written whole into one
  * 2.5 KB ring, in order, and the TC interrupt sends them, so nothing can split
  * a frame. A frame waits behind whatever is queued ahead of it: at 460800 baud
  * a full ring is 56 ms, though log lines are rare once booted. A full ring
@@ -33,7 +33,7 @@
 /*
  * Frame message id registry. Every client shares this one namespace.
  * 1-5 belong to the sim link (SIM_MSG_* in drivers/sim_link/sim_link.h).
- * 16-23 are the telemetry messages in flapjack.proto, in its order.
+ * 16-27 are the telemetry messages in flapjack.proto, in its order.
  */
 #define GCS_MSG_COMMAND  6U
 #define GCS_MSG_LOG      7U
@@ -46,6 +46,9 @@
 #define GCS_MSG_POWER    22U
 #define GCS_MSG_HEALTH   23U
 #define GCS_MSG_HEARTBEAT 24U
+#define GCS_MSG_ACTUATORS 25U
+#define GCS_MSG_RATE_LOOP 26U
+#define GCS_MSG_MAG_RAW   27U
 
 /* Larger than every message on the wire but the Log records, which take their
  * own path (Gcs_SendLog): Heartbeat (148 bytes at most) is the largest. main.c
@@ -54,11 +57,10 @@
  * every frame.
  *
  * The wire format does not care: the length field is one byte, so anything up
- * to 255 frames correctly. The cost is memory: the deframers' payloads plus two
- * stack buffers in gcs.c, and one more on the stack of any task that sends a
- * frame. */
+ * to 255 frames correctly. The cost is memory: each link's deframer holds one
+ * payload, statically, and telemetry one encode buffer. No sender's stack holds
+ * a frame, so raising this grows no stack. */
 #define GCS_MAX_PAYLOAD  160U
-#define GCS_MAX_FRAME    (5U + GCS_MAX_PAYLOAD)
 
 // One-time init: claims the UART, creates the rings/stream, registers the
 // logger sink. Call once from main.c before the scheduler starts.
@@ -82,9 +84,7 @@ eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len);
 
 // Frame one encoded Log record as id 7 and queue it on every link.
 // Best effort: a link without room drops it whole and counts it. The logger's
-// sink: it holds the logger's lock across the call, which is what makes this
-// function's static frame buffer safe, so nothing else may call it, and it must
-// never log.
+// sink, and it must never log.
 void Gcs_SendLog (uint8_t const* pRecord, uint32_t len);
 
 // Bytes dropped for want of TX space, text and frames, summed over the links.

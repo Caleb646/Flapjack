@@ -111,12 +111,18 @@ Build artifacts land in `Build/<board>/<config>/` as `cm7.elf` and `cm4.elf`. CM
   reparenting a `QOpenGLWidget` recreates its context, and unshared VBOs die with
   the old one. The sim link is bidirectional: the GUI answers the feed with
   stick positions, which the bridge folds into the CRSF it is already sending. Arming is not
-  among them - that stays with the bridge's own gesture.
+  among them - that stays with the bridge's own gesture. The Attitude, Rate PID and
+  Actuators tabs plot telemetry frames on the FC's `timestamp_us`, from the board or, during a
+  SIL run, as the bridge forwards them over the same UDP feed. "Tuning streams" asks the FC for
+  `RateLoop` and `Actuators` at 100 Hz (through the bridge in a SIL run), `RateLoop` for the
+  axis the Rate PID tab shows, and each session's `flight_data.log` holds the frames, one JSON line each, which the tabs'
+  Load Session reads back.
 - **`cal/`** — `magcal.py`, behind `board.py magcal`: fits the mag hard/soft-iron calibration
   (`CFG_MAG_HARD_IRON_UT` / `CFG_MAG_SOFT_IRON`) to a logged tumble, from a capture file or the
-  FC's debug UART. `board.py sim --tumble 60` against a build with `CFG_MAG_RAW_LOG_HZ` set makes
-  a SIL capture, and the fit recovers the bridge's own distortion model from it. See "Mag
-  calibration" in `Firmware/CLAUDE.md`.
+  FC's debug UART, where it turns the `MagRaw` stream on for the capture and off after.
+  `board.py sim --tumble 60 --stream MagRaw:25 --capture FILE` makes a SIL capture, and the fit
+  recovers the bridge's own distortion model from it. See "Mag calibration" in
+  `Firmware/CLAUDE.md`.
 - **`utils.py`** — two helpers used by other scripts: `is_installed(binary)` (shutil.which) and `run_command(cmd, ...)` (subprocess, exits on failure).
 - **`stm32h747_dual_core.cfg`** — OpenOCD config for the dual-core STM32H747, used by `flash -b flapjack-v1`. Enables `DUAL_BANK` and `DUAL_CORE`, resets with the stock SYSRESETREQ (no NRST: `srst_only` times out on the H7 with the HLA ST-Link driver), flashes both CM7 and CM4 banks.
 - **`nucleo_h747zi.cfg`** — used by `flash -b nucleo-h747zi`. Sources `stm32h747_dual_core.cfg` and adds `reset_config srst_only srst_nogate connect_assert_srst` (connect under reset).

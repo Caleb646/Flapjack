@@ -43,7 +43,7 @@ from proto import flapjack_pb2, sim_pb2
 from link.framing import frame, FrameParser
 from link.telemetry import (MSG_ATTITUDE, MSG_POSITION, MSG_GPS_FIX, MSG_BARO, MSG_ORIGIN,
                             MSG_STATUS, MSG_POWER, MSG_HEALTH, MSG_HEARTBEAT, MSG_LOG, TLM_MSGS,
-                            decode_log, format_heartbeat, format_log)
+                            MSG_IDS, AXES, decode_log, format_heartbeat, format_log, stream_frame)
 from link.telemetry import decode as decode_telemetry
 from link.renode_ec import RenodeClock
 from link.serial_io import open_port
@@ -59,10 +59,8 @@ from sim import plan as planlib
 MSG_SERVO = 3
 MSG_MOTOR = 4
 MSG_SHELL_CMD = 6
-# The telemetry ids, 16-23, are in link/telemetry.py.
+# The telemetry ids, 16-27, are in link/telemetry.py.
 FRAME_OVERHEAD = 5          # magic, id, length, crc
-# The single 19-field Telemetry frame these replaced, for the bandwidth line.
-OLD_TELEMETRY_BPS = 7500
 
 # --- SIL port map ------------------------------------------------------------
 # The SIL wiring never varies, so it is the default rather than six flags on
@@ -683,12 +681,14 @@ def make_gui_packet(sim_t, euler_rad, truth_alt_m, fc, servo_rad, motor,
 
 
 def poll_gui_rc(sock):
-    """The newest stick positions the GUI has sent, or None if it sent none.
+    """The newest stick positions the GUI has sent (None if it sent none), and
+    the frames it sent for the FC (shell commands, which start with the frame
+    magic rather than '{').
 
     Drains the queue rather than reading one datagram: only the newest sticks
     matter, an older one is a position the pilot has already moved off.
     """
-    latest = None
+    latest, frames = None, []
     while True:
         try:
             data, _ = sock.recvfrom(512)
@@ -697,13 +697,16 @@ def poll_gui_rc(sock):
             # reporting an earlier send's ICMP port-unreachable as
             # WSAECONNRESET. Neither is a datagram.
             break
+        if data[:1] == frame(0, b"")[:1]:
+            frames.append(data)
+            continue
         try:
             rc = json.loads(data).get("rc")
         except (ValueError, AttributeError):
             continue
         if isinstance(rc, dict):
             latest = rc
-    return latest
+    return latest, frames
 
 
 def apply_gui_rc(channels, rc):
@@ -1068,9 +1071,8 @@ class _FcTelemetry:
         if span <= 0.0:
             return
         rates = {TLM_MSGS[i].DESCRIPTOR.name: n / span for i, n in sorted(self.bytes.items())}
-        total = sum(rates.values())
-        print(f"[checks] telemetry    {total:.0f} B/s (the old Telemetry frame: "
-              f"{OLD_TELEMETRY_BPS}): " + ", ".join(f"{k} {v:.0f}" for k, v in rates.items()))
+        print(f"[checks] telemetry    {sum(rates.values()):.0f} B/s: "
+              + ", ".join(f"{k} {v:.0f}" for k, v in rates.items()))
 
 
 class _TelemLink:
@@ -1911,15 +1913,28 @@ def main(argv=None):
     ap.add_argument("--tumble", type=float, default=0.0, metavar="SECONDS",
                     help="sweep the synthesized attitude through every orientation for "
                          "the first SECONDS of a run, before arming, for a mag "
-                         "calibration capture (`board.py magcal` on the log of a build "
-                         "with CFG_MAG_RAW_LOG_HZ set); the FDM itself stays held, so the "
+                         "calibration capture (with --stream MagRaw:25 --capture FILE, "
+                         "then `board.py magcal FILE`); the FDM itself stays held, so the "
                          "nav-vs-truth checks see the sweep too and are not meaningful")
+    ap.add_argument("--stream", action="append", default=[], metavar="NAME:HZ[:AXIS]",
+                    help="once the FC is up, set a telemetry message's rate, e.g. "
+                         "RateLoop:100:pitch (the axis is RateLoop's, roll by default) or "
+                         "MagRaw:25; 0 turns it off; repeatable")
+    ap.add_argument("--capture", metavar="FILE", default=None,
+                    help="save every byte the FC sends on the sim link, for `board.py magcal`")
     ap.add_argument("--send-pid", metavar="AXIS:GAIN:VALUE", default=None,
                     help="send one shell set_pid command over the same link, e.g. "
                          "roll:kp:0.5 - exercises logging, sim frames and the shell together")
     ap.add_argument("--pid-delay", type=float, default=3.0,
                     help="seconds to wait before sending --send-pid")
     args = ap.parse_args(argv)
+    streams = []
+    for spec in args.stream:
+        name, hz, axis = (spec.split(":") + ["roll"])[:3]
+        if name not in MSG_IDS or not hz.isdigit() or axis not in AXES:
+            ap.error(f"--stream {spec}: want NAME:HZ[:AXIS], NAME one of {', '.join(MSG_IDS)}, "
+                     f"AXIS one of {', '.join(AXES)}")
+        streams.append((name, int(hz), axis))
     select_board(args.board)
     resolve_ports(args)
     if args.lockstep is None:
@@ -1945,6 +1960,8 @@ def main(argv=None):
     ser = open_port(args.port, args.baud, timeout=0)
     telem = _TelemLink(open_port(args.telem_port, args.baud, timeout=0)) if args.telem_port else None
     parser = FrameParser()
+    # Unbuffered, so whatever way the run ends, the capture holds every byte read.
+    capture = open(args.capture, "wb", buffering=0) if args.capture else None
     dt = 1.0 / args.rate
 
     # CRSF on its own wire drives Rx_Task -> Crsf_ProcessFrame -> Rc_Update, i.e.
@@ -2102,6 +2119,8 @@ def main(argv=None):
             # varying one.
             while more := ser.read(4096):
                 data += more
+        if data and capture is not None:
+            capture.write(data)
         if data:
             for msg_id, payload in parser.feed(data):
                 if msg_id == MSG_SERVO:
@@ -2125,6 +2144,19 @@ def main(argv=None):
                     if telem is not None:
                         telem.link_text(line)
                 elif msg_id in TLM_MSGS:
+                    if streams:
+                        # The FC is up: it answers telemetry, so it hears commands.
+                        for name, hz, axis in streams:
+                            ser.write(stream_frame(MSG_IDS[name], hz, axis=AXES.index(axis)))
+                            print(f"[bridge] sent stream {name} at {hz} Hz"
+                                  + (f", {axis}" if MSG_IDS[name] == MSG_IDS["RateLoop"] else ""))
+                        streams = []
+                    if gui_sock is not None:
+                        # The GUI's plots take the FC's own frames, as off a board.
+                        try:
+                            gui_sock.sendto(frame(msg_id, payload), (GUI_HOST, args.gui_port))
+                        except OSError:
+                            pass
                     # Each check runs on the message that carries its data.
                     msg = fc.rx(sim_t, msg_id, payload)
                     if msg_id == MSG_STATUS:
@@ -2312,7 +2344,9 @@ def main(argv=None):
 
         # --- sticks from the GUI, when someone is flying this run by hand ---
         if gui_sock is not None:
-            rc = poll_gui_rc(gui_sock)
+            rc, gui_frames = poll_gui_rc(gui_sock)
+            for f in gui_frames:
+                ser.write(f)
             if rc is not None:
                 if gui_rc is None:
                     print("[bridge] flying the GUI's sticks")

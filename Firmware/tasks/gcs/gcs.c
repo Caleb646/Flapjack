@@ -12,8 +12,6 @@
 #include "task.h"
 #include "stream_buffer.h"
 
-#include <string.h>
-
 #define GCS_MAGIC0    0xAAU
 #define GCS_MAGIC1    0x55U
 
@@ -50,6 +48,7 @@ typedef struct {
     uint8_t id;
     uint8_t len;
     uint8_t idx;
+    uint8_t crc;   // over id, len and the payload so far
     uint8_t payload[GCS_MAX_PAYLOAD];
 } GcsDeframer_t;
 
@@ -71,9 +70,9 @@ static TaskHandle_t s_rxTask;
 static TaskHandle_t s_txTask;
 
 /* CRC-8 (polynomial 0x07, initial value 0) over msg_id, len and payload. It
- * matches the CRC on the PC side. */
-static uint8_t GcsCrc8 (uint8_t const* pData, uint32_t len) {
-    uint8_t crc = 0U;
+ * matches the CRC on the PC side. Continues from crc, so a frame is checked as
+ * its pieces arrive rather than gathered into one buffer first. */
+static uint8_t GcsCrc8 (uint8_t crc, uint8_t const* pData, uint32_t len) {
     for (uint32_t i = 0; i < len; ++i) {
         crc ^= pData[i];
         for (uint8_t b = 0; b < 8U; ++b) {
@@ -189,70 +188,83 @@ uint32_t Gcs_GetDroppedBytes (void) {
 
 /* --- TX -------------------------------------------------------------------- */
 
-static eSTATUS_t Gcs_LinkWrite (uint32_t i, uint8_t const* pData, uint32_t len) {
+static uint32_t Gcs_LinkRoom (uint32_t i) {
     GcsLink_t* pLink = &s_links[i];
     if (s_linkCfgs[i].kind == GCS_LINK_USB) {
-        return UsbPort_Write (&pLink->usbPort, pData, len);
+        return UsbPort_TxFree (&pLink->usbPort);
     }
-    return UartPort_Write (&pLink->port, pData, len);
+    return UartPort_TxFree (&pLink->port);
+}
+
+static void Gcs_LinkWrite (uint32_t i, uint8_t const* pData, uint32_t len) {
+    GcsLink_t* pLink = &s_links[i];
+    if (s_linkCfgs[i].kind == GCS_LINK_USB) {
+        (void)UsbPort_Write (&pLink->usbPort, pData, len);
+    } else {
+        (void)UartPort_Write (&pLink->port, pData, len);
+    }
 }
 
 /*
- * Offers one write to every link, all or nothing on each, so a link with no
- * room (a radio holding CTS) drops it without touching the others. Returns
- * SUCCESS if any link took it.
+ * One frame to one link, all or nothing, so a link with no room (a radio
+ * holding CTS) drops it without touching the others.
  *
- * Several tasks write the same rings, so each copy is a critical section. A
- * write is one frame, at most a 260-byte log record: about a microsecond of
- * copying with interrupts masked.
+ * Written straight into the link's ring in three pieces, header, payload and
+ * CRC, so no sender holds a copy of the frame and a sender's stack does not
+ * grow with GCS_MAX_PAYLOAD. The room check covers all three: only the ISR
+ * takes bytes out, so the room seen under the lock is still there. Several
+ * tasks write the same rings, so that is a critical section: at most a
+ * 260-byte log record, about a microsecond of copying with interrupts masked.
  */
-static eSTATUS_t Gcs_Send (uint8_t const* pData, uint32_t len) {
+static eSTATUS_t Gcs_SendTo (uint32_t i, uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
 
+    uint8_t const head[4] = { GCS_MAGIC0, GCS_MAGIC1, msgId, len };
+    uint8_t const crc     = GcsCrc8 (GcsCrc8 (0U, &head[2], 2U), pPayload, len);
+    uint32_t const size   = sizeof (head) + len + 1U;
+
+    GcsLink_t* pLink   = &s_links[i];
     bool const running = Gcs_SchedulerRunning ();
-    eSTATUS_t result   = eSTATUS_FAILURE;
-    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
-        GcsLink_t* pLink = &s_links[i];
-        if (running) {
-            taskENTER_CRITICAL ();
+    if (running) {
+        taskENTER_CRITICAL ();
+    }
+    bool const fits = Gcs_LinkRoom (i) >= size;
+    if (fits) {
+        Gcs_LinkWrite (i, head, sizeof (head));
+        if (len) {
+            Gcs_LinkWrite (i, pPayload, len);
         }
-        eSTATUS_t status = Gcs_LinkWrite (i, pData, len);
-        if (running) {
-            taskEXIT_CRITICAL ();
-        } else if (s_linkCfgs[i].kind == GCS_LINK_UART) {
-            UartPort_FlushPolled (&pLink->port);
-        }
+        Gcs_LinkWrite (i, &crc, 1U);
+    }
+    if (running) {
+        taskEXIT_CRITICAL ();
+    } else if (s_linkCfgs[i].kind == GCS_LINK_UART) {
+        UartPort_FlushPolled (&pLink->port);
+    }
+    if (!fits) {
+        pLink->droppedBytes += size;
+        return eSTATUS_FAILURE;
+    }
+    return eSTATUS_SUCCESS;
+}
 
-        if (STATUS_OK (status)) {
+// To every link; SUCCESS if any took it.
+static eSTATUS_t Gcs_Send (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
+
+    eSTATUS_t result = eSTATUS_FAILURE;
+    for (uint32_t i = 0; i < GCS_NUM_LINKS; ++i) {
+        if (STATUS_OK (Gcs_SendTo (i, msgId, pPayload, len))) {
             result = eSTATUS_SUCCESS;
-        } else {
-            pLink->droppedBytes += len;
         }
     }
     return result;
 }
 
-static uint32_t Gcs_BuildFrame (uint8_t* pFrame, uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
-
-    pFrame[0] = GCS_MAGIC0;
-    pFrame[1] = GCS_MAGIC1;
-    pFrame[2] = msgId;
-    pFrame[3] = len;
-    if (len) {
-        memcpy (&pFrame[4], pPayload, len);
-    }
-    pFrame[4 + len] = GcsCrc8 (&pFrame[2], (uint32_t)len + 2U); /* over id,len,payload */
-    return (uint32_t)len + 5U;
-}
-
 void Gcs_SendLog (uint8_t const* pRecord, uint32_t len) {
-
-    // Static: the logger holds its lock across this call (see gcs.h).
-    static uint8_t s_frame[5U + UINT8_MAX];
 
     if (!pRecord || !len || len > UINT8_MAX) {
         return;
     }
-    (void)Gcs_Send (s_frame, Gcs_BuildFrame (s_frame, GCS_MSG_LOG, pRecord, (uint8_t)len));
+    (void)Gcs_Send (GCS_MSG_LOG, pRecord, (uint8_t)len);
     Gcs_NotifyTx ();
 }
 
@@ -261,10 +273,8 @@ eSTATUS_t Gcs_SendFrame (uint8_t msgId, uint8_t const* pPayload, uint8_t len) {
     if (len > GCS_MAX_PAYLOAD || (!pPayload && len)) {
         return eSTATUS_FAILURE;
     }
-
-    uint8_t frame[GCS_MAX_FRAME];
     /* The producer never waits on a UART: each ISR sends the frame after this returns. */
-    return Gcs_Send (frame, Gcs_BuildFrame (frame, msgId, pPayload, len));
+    return Gcs_Send (msgId, pPayload, len);
 }
 
 /*
@@ -315,11 +325,13 @@ static void Gcs_Deframe (GcsDeframer_t* pRx, uint8_t byte) {
         break;
     case ST_ID:
         pRx->id    = byte;
+        pRx->crc   = GcsCrc8 (0U, &byte, 1U);
         pRx->state = ST_LEN;
         break;
     case ST_LEN:
         pRx->len = byte;
         pRx->idx = 0;
+        pRx->crc = GcsCrc8 (pRx->crc, &byte, 1U);
         if (pRx->len > GCS_MAX_PAYLOAD) {
             pRx->state = ST_MAGIC0; /* bogus length, resync */
         } else {
@@ -328,22 +340,17 @@ static void Gcs_Deframe (GcsDeframer_t* pRx, uint8_t byte) {
         break;
     case ST_PAYLOAD:
         pRx->payload[pRx->idx++] = byte;
+        pRx->crc                 = GcsCrc8 (pRx->crc, &byte, 1U);
         if (pRx->idx >= pRx->len) {
             pRx->state = ST_CRC;
         }
         break;
-    case ST_CRC: {
-        /* CRC is over the concatenation (id, len, payload). */
-        uint8_t buf[2 + GCS_MAX_PAYLOAD];
-        buf[0] = pRx->id;
-        buf[1] = pRx->len;
-        memcpy (&buf[2], pRx->payload, pRx->len);
-        if (GcsCrc8 (buf, (uint32_t)pRx->len + 2U) == byte && pRx->id == GCS_MSG_COMMAND) {
+    case ST_CRC:
+        if (pRx->crc == byte && pRx->id == GCS_MSG_COMMAND) {
             Command_OnFrame (pRx->payload, pRx->len);
         }
         pRx->state = ST_MAGIC0;
         break;
-    }
     default: pRx->state = ST_MAGIC0; break;
     }
 }

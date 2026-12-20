@@ -28,7 +28,7 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | Layer | Task source | Init fn | Update fn | Blocks on | Also subscribes (non-blocking, cached) | Publishes |
 |---|---|---|---|---|---|---|
 | **Sensor: IMU** | `tasks/imu/imu_task.c` (device `devices/imu.c`) | `Imu_Init()` | `Imu_Update()` | BMI323 INT1 FIFO watermark (PC5): 4 frames of 3.2 kHz, so 800 Hz; 3 ms timeout | - | `umsg_rate_gyro_t` (first, PT1-filtered at 3.2 kHz), `umsg_sensors_imu_t` (batch mean) |
-| **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | the primary mag's INT drdy (V1 MMC5983 PF3, V4 IST8310 PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration") |
+| **Sensor: Mag** | `tasks/mag/mag_task.c` (device `devices/mag.c`) | `Mag_Init()` | `Mag_Update()` | the primary mag's INT drdy (V1 MMC5983 PF3, V4 IST8310 PF3), 10 ms timeout | - | `umsg_sensors_mag_t` (uT, calibrated - see "Mag calibration"; `raw` before the calibration) |
 | **Sensor: Baro** | `tasks/baro/baro_task.c` (device `devices/baro.c`) | `Baro_Init()` | `Baro_Update()` | the primary baro's INT drdy (V1 BMP390 PF10, V4 BMP581 PF10), 10 ms timeout | - | `umsg_sensors_baro_t` |
 | **Sensor: GPS** | `tasks/gps/gps_task.c` (device `devices/gps.c`) | `Gps_Init()` | `Gps_Update()` | GPS UART RX ISR, one signal per UBX frame, 10 ms timeout | - | `umsg_sensors_gps_t` |
 | **Sensor: Power** | `tasks/power/power_task.c` (device `devices/power.c`) | `Power_Init()` | `Power_Update()` | nothing - 50 ms `vTaskDelayUntil` (20 Hz) | - | `umsg_power_battery_t` (every period) |
@@ -36,9 +36,9 @@ the device and driver layers it uses sit in `devices/` and `drivers/`.
 | **Navigation** | `tasks/nav/nav.c` | `Nav_Init()` | `Nav_Update()` | `umsg_sensors_imu_t` | `umsg_sensors_mag_t`, `umsg_sensors_baro_t`, `umsg_sensors_gps_t` | `umsg_nav_attitude_t` (every IMU sample), `umsg_nav_position_t` (every 10 ms of sample time), `umsg_nav_origin_t` (every fix) |
 | **Mission** | `tasks/mission/mission.c` | `Mission_Init()` | `Mission_Update()` | `umsg_rc_manual_t` (20 ms timeout) | `umsg_arming_request_t`, `umsg_nav_attitude_t`, `umsg_sensors_imu_t` (boot gyro check), `umsg_status_request_t`, `umsg_power_battery_t` (no arming without a battery) | `umsg_mission_state_t` |
 | **Guidance** | `tasks/guidance/guidance.c` (altitude loop `altitude_control.c`, attitude loop `attitude_control.c`) | `Guidance_Init()` | `Guidance_Update()` | `umsg_nav_attitude_t` | `umsg_nav_position_t`, `umsg_mission_state_t`, `umsg_rc_manual_t`, `umsg_tune_pid_t` (throttle axis) | `umsg_attitude_setpoint_t` (on each new position), `umsg_rate_setpoint_t` (every loop) |
-| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop) |
+| **Control** | `tasks/control/control.c` (mixer `tasks/control/mixer.c`) | `Control_Init()` | `Control_Update()` | `umsg_rate_gyro_t` (4 ms timeout: PIDs and mixer step only on a fresh sample; a timeout resends the last outputs) | `umsg_rate_setpoint_t`, `umsg_mission_state_t`, `umsg_tune_pid_t` (roll/pitch/yaw axes), `umsg_power_battery_t` (the USB-only interlock) | motors/servos (direct), `umsg_control_status_t` and `umsg_actuator_outputs_t` (every loop), `umsg_control_rate_loop_t` (every armed step) |
 | **LEDs** (diagnostic) | `tasks/leds/leds.c` | - | - (inline loop) | nothing - 125 ms `vTaskDelayUntil`, lowest priority | `umsg_mission_state_t`, `umsg_nav_position_t`, `umsg_sensors_gps_t`, `umsg_rc_manual_t`, `umsg_power_battery_t`; reads the IMU, mag and baro `umsg_<topic>_count()` | the status LEDs only |
-| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()`, `Gcs_UsbStart()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()`, `Gcs_UsbUpdate()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 20 ms telemetry pass; `gcsusb` (V4): TinyUSB's event queue | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `power.battery`, `control.status`, `status.request`; reads every topic's `umsg_<topic>_count()` for the Heartbeat | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t` (one per shell command) |
+| **GCS** (ground link) | `tasks/gcs/gcs.c` (task loops `gcs_task.c`, shell commands `command.c`, telemetry `telemetry.c`) | `Gcs_Init()`, `Telemetry_Init()`, `Gcs_UsbStart()` | `Gcs_RxUpdate()`, `Gcs_TxUpdate()` + `Telemetry_Update()`, `Gcs_UsbUpdate()` | `gcsrx`: a byte on any link; `gcstx`: a log line (drains the CM4's log), or the next 10 ms telemetry pass; `gcsusb` (V4): TinyUSB's event queue | `gcstx`, for telemetry: nav attitude, position and origin, `attitude.setpoint`, `actuator.outputs`, `mission.state`, `rc.manual`, `sensors.gps`, `sensors.baro`, `sensors.imu_status`, `sensors.mag`, `power.battery`, `control.status`, `control.rate_loop`, `status.request`, `gcs.stream`; reads every topic's `umsg_<topic>_count()` for the Heartbeat | `umsg_arming_request_t`, `umsg_tune_pid_t`, `umsg_status_request_t`, `umsg_gcs_stream_t` (one per shell command) |
 
 Tasks are created and registered in `Firmware/main.c`. The gcs owns the board's ground links:
 `GCS_UART` (the debug UART) everywhere, plus `GCS_TELEM_UART` (USART6, J3's WiFi bridge, with
@@ -189,17 +189,19 @@ die and board rotations. Body frame because the iron that distorts the field (mo
 wiring) is bolted to the airframe. The real build carries identity until the vehicle has been
 calibrated.
 
-To calibrate: set `CFG_MAG_RAW_LOG_HZ` (25 is plenty), build at `--log-level debug`, and the mag
-task logs the uncalibrated body-frame field as `mag_raw` records. Tumble the complete airframe
-through every orientation for a minute or so, then `python Scripts/board.py magcal --port COM4`
-(or `magcal <capture file>`) fits an ellipsoid and prints the two constants. It refuses a capture
-that does not cover enough directions. Set `CFG_MAG_RAW_LOG_HZ` back to 0 afterwards.
+The mag task also publishes the uncalibrated body-frame field (`sensors.mag` `raw`), which the
+`MagRaw` telemetry carries once a stream command turns it on. To calibrate, run
+`python Scripts/board.py magcal --port COM4` on any build: it turns `MagRaw` on at 25 Hz on that
+link, captures while you tumble the complete airframe through every orientation for a minute or
+so, turns it back off, fits an ellipsoid and prints the two constants. It refuses a capture that
+does not cover enough directions. `magcal <capture file>` fits raw bytes saved off a link that
+was streaming `MagRaw`.
 
 The SIL bridge distorts its field with a known model (`MAG_HARD_IRON_G` / `MAG_SOFT_IRON` in
 `Scripts/sim/bridge.py`), and the sim build (`SIM_HIL`) carries its exact inverse, so every SIL
-flight runs the calibrated path. `board.py sim --tumble 60` on a raw-logging build sweeps the
-attitude through the sphere before arming; `magcal` on that log recovers the model's offset
-exactly, and its soft-iron inverse to 1e-4 given `--field-ut 50`. Nothing downstream depends on
+flight runs the calibrated path. `board.py sim --tumble 60 --stream MagRaw:25 --capture FILE`
+sweeps the attitude through the sphere before arming; `magcal FILE` recovers the model's offset
+exactly, and its soft-iron inverse to 1e-5 given `--field-ut 50`. Nothing downstream depends on
 the magnitude (Madgwick normalises), which is why the fit's default scale, the ellipsoid's mean
 radius, is good enough without knowing the local field.
 
@@ -259,16 +261,18 @@ own; the NED origin is deliberately NOT re-derived after a dropout.
 ### Telemetry
 
 `tasks/gcs/telemetry.c` (every build) sends the small messages at the end of
-`msgs/proto/defs/flapjack.proto` on every gcs link, frame ids 16-24. It runs in `gcstx`, whose
-wait for a log line times out at the next 20 ms pass (`Telemetry_Update` returns the ticks), and
-one const table says when each goes out: when its topic has news and its minimum period has
-passed, or when its keepalive is due, so a ground station that connects late still learns the
-arm state and the origin. Changing a rate is one table entry.
+`msgs/proto/defs/flapjack.proto` on every gcs link, frame ids 16-27. It runs in `gcstx`, whose
+wait for a log line times out at the next 10 ms pass (`Telemetry_Update` returns the ticks), so
+nothing goes faster than 100 Hz. One const table says when each goes out: when its topic has
+news and its period has passed since it last went out, or when its keepalive is due, so a
+ground station that connects late still learns the arm state and the origin. The rates are the
+same on every link, because the default set fits the telemetry radio (`GCS_TELEM_UART`, budgeted
+at 10 kB/s): one rate per message, and changing it is one table entry.
 
 | Message | Carries | Sent |
 |---|---|---|
-| `Attitude` | nav euler, setpoint euler, accel residual, `mixer_sat` (ORed since the last one) | 50 Hz |
-| `Position` | `pos_ned`, `vel_ned` | 50 Hz, when Nav published a new one |
+| `Attitude` | nav euler, setpoint euler, accel residual, `mixer_sat` (ORed since the last one), `timestamp_us` | 50 Hz |
+| `Position` | `pos_ned`, `vel_ned`, `timestamp_us` | 50 Hz, when Nav published a new one |
 | `GpsFix` | lat, lon, alt, sats | each `sensors.gps` publish |
 | `Baro` | pressure | each `sensors.baro` publish |
 | `Origin` | NED origin lat, lon | on change, and every 1 s |
@@ -276,6 +280,17 @@ arm state and the origin. Changing a rate is one table entry.
 | `Power` | bus V and A, present, `ext5v_fault` | on a change of present or the fault, and every 0.5 s |
 | `Health` | IMU, baro and GPS sample counts | every 1 s |
 | `Heartbeat` | uptime, free heap, idle share, the topic rates, mode, control init, motor state and write rates | every 5 s, and at once on the `status` command; see "Reading the heartbeat" |
+| `Actuators` | `actuator.outputs`: motors, servo us, that loop's saturation, `timestamp_us` | 50 Hz while armed |
+| `RateLoop` | `control.rate_loop` for one axis: setpoint, gyro, P, I, D and output (armed only) | off |
+| `MagRaw` | `sensors.mag` `raw`: the uncalibrated body-frame field | off |
+
+**A stream command sets one message's rate**, on every link, until the next reset
+(`StreamCmd`: frame id, Hz, 0 for off, or `reset` for the default; and for `RateLoop`, the axis
+it carries, since tuning goes an axis at a time). That is how the tuning set goes on
+(`RateLoop` and `Actuators` at 100 Hz: the GUI's "Tuning streams", or `board.py sim --stream
+RateLoop:100:pitch`) and how `magcal` gets `MagRaw`, with no rebuild. Measured over the SIL
+hover: 5.9 kB/s by default, 10.7 kB/s with the tuning set. `command.c` logs each one
+(`Shell: stream 26 at 100 Hz, axis 1`), because `gcstx` must not log.
 
 `GCS_MAX_PAYLOAD` (160) is larger than every one of them; `telemetry.c` static-asserts it. Only
 the `Log` record is bigger, and it takes its own path (`Gcs_SendLog`).
@@ -474,7 +489,7 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 |---|---|---|
 | `umsg_rate.h` | `umsg_rate_gyro_t` | `timestamp_us`, `xyz_dps[3]` (deg/s, through a `CFG_GYRO_LPF_HZ` PT1, 150 Hz, stepped per 3.2 kHz FIFO frame; the newest output) |
 | `umsg_sensors.h` | `umsg_sensors_imu_t` | `timestamp_us`, `gyro[3]` (deg/s), `accel[3]` (m/s²), each the mean of the FIFO batch, otherwise unfiltered, `temperature` |
-| `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (uT, body frame, hard/soft-iron calibrated) |
+| `umsg_sensors.h` | `umsg_sensors_mag_t` | `timestamp_us`, `field[3]` (uT, body frame, hard/soft-iron calibrated), `raw[3]` (the same before the calibration, for `MagRaw`) |
 | `umsg_sensors.h` | `umsg_sensors_baro_t` | `timestamp_us`, `pressure`, `temperature` |
 | `umsg_sensors.h` | `umsg_sensors_gps_t` | `timestamp_us`, `lat`, `lon` (double, degrees), `alt` (m MSL), `vel_ned[3]` (m/s), `h_acc`, `v_acc` (m, receiver 1-sigma), `fix_type`, `sats` |
 | `umsg_power.h` | `umsg_power_battery_t` | `timestamp_us`, `bus_v`, `current_a` (INA226; 0 unmonitored), `monitored`, `present` (battery connected; always 1 unmonitored), `ext5v_fault` |
@@ -485,6 +500,8 @@ Generated message structs are in `Firmware/msgs/umsg/`. The JSON definitions are
 | `umsg_attitude.h` | `umsg_attitude_setpoint_t` | `quat[4]` (desired body->NED: stick roll/pitch plus the held heading), `yaw_rate_rads` (feedforward, the rate the heading target walks at), `thrust` (0..1, altitude loop already closed), `landed` (on the gear since arming; see below) |
 | `umsg_rate.h` | `umsg_rate_setpoint_t` | `xyz_rads[3]` (rad/s), `thrust` (0..1, passed through to the mixer), `landed` (passed through; Control holds the rate integrators) |
 | `umsg_control.h` | `umsg_control_status_t` | `init_ok` (`CONTROL_INIT_*` bits), `motor_state` (disarmed/arming/armed), `motor_writes`, `servo_writes` (running totals of successful writes) |
+| `umsg_control.h` | `umsg_control_rate_loop_t` | `timestamp_us`, per axis `setpoint_dps`, `gyro_dps`, `p`, `i`, `d` (signed contributions), `output` (`p + i + d`, clipped): one rate-PID step; `RateLoop` carries one axis of it |
+| `umsg_gcs.h` | `umsg_gcs_stream_t` | `msg_id`, `hz`, `reset`, `axis`: a stream command, from `command.c` to `telemetry.c` |
 | `umsg_actuator.h` | `umsg_actuator_outputs_t` | `timestamp_us`, `motor[2]` (0..1), `servo_us[2]`, `saturation` (`MIXER_SAT_*` mask) - what reached the hardware this loop, for telemetry |
 
 ### Unit conventions

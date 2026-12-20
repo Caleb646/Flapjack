@@ -9,13 +9,11 @@
  * every later argument into the wrong slot.
  *
  * The records are caught by a logger sink and decoded with nanopb, as the host
- * tools decode them. The LOG_DATA macros are checked the same way, since their
- * whole text is a format string assembled by the preprocessor.
+ * tools decode them.
  */
 
 #include "unity/unity.h"
 
-#include "common/maths.h"
 #include "core/log/format.h"
 #include "core/log/logger.h"
 
@@ -103,20 +101,6 @@ static void test_Log_LongFunctionNameIsCut (void) {
     TEST_ASSERT_EQUAL_STRING ("t", gRecord.text);
 }
 
-static void test_LogData_FourFloatsPrintsValuesInMilliUnits (void) {
-    LOG_4_FLOATS ("t", a, 1.5F, b, -0.25F, c, 0.0F, d, 2.0F);
-    TEST_ASSERT_EQUAL (LogLevel_LEVEL_DATA, gRecord.level);
-    TEST_ASSERT_EQUAL_STRING ("t", gRecord.function);
-    TEST_ASSERT_EQUAL_STRING ("{\"a\":1500,\"b\":-250,\"c\":0,\"d\":2000}", gRecord.text);
-}
-
-static void test_LogData_ImuGyroAboveInt16RangeDoesNotWrap (void) {
-    Vec3f const accel = { .x = 0.0F, .y = 0.0F, .z = 9.81F };
-    Vec3f const gyro  = { .x = 500.0F, .y = -1999.5F, .z = 32.768F };
-    LOG_DATA_IMU_DATA (accel, gyro);
-    TEST_ASSERT_EQUAL_STRING ("{\"ax\":0,\"ay\":0,\"az\":9810,\"gx\":500000,\"gy\":-1999500,\"gz\":32768}", gRecord.text);
-}
-
 int main (void) {
     UNITY_BEGIN ();
     RUN_TEST (test_Format_LongUnsigned);
@@ -128,7 +112,5 @@ int main (void) {
     RUN_TEST (test_Log_RecordCarriesEveryField);
     RUN_TEST (test_Log_LongTextIsCutAndMarked);
     RUN_TEST (test_Log_LongFunctionNameIsCut);
-    RUN_TEST (test_LogData_FourFloatsPrintsValuesInMilliUnits);
-    RUN_TEST (test_LogData_ImuGyroAboveInt16RangeDoesNotWrap);
     return UNITY_END ();
 }

@@ -96,8 +96,10 @@ float Pid_UpdateAxis (PidAxis_t* pAxis, float current, float target, float dt) {
      * stored integral is already clamped so i * prevIntegral is in range.
      */
     if (!(dt > 0.0F)) {
-        return clipf32 ((pAxis->p * error) + (pAxis->i * pAxis->prevIntegral),
-                        CFG_PID_MIN_VALUE, CFG_PID_MAX_VALUE);
+        pAxis->pTerm = pAxis->p * error;
+        pAxis->iTerm = pAxis->i * pAxis->prevIntegral;
+        pAxis->dTerm = 0.0F;
+        return clipf32 (pAxis->pTerm + pAxis->iTerm, CFG_PID_MIN_VALUE, CFG_PID_MAX_VALUE);
     }
 
     /*
@@ -186,14 +188,8 @@ float Pid_UpdateAxis (PidAxis_t* pAxis, float current, float target, float dt) {
     pAxis->prevIntegral    = integral;
     pAxis->prevMeasurement = dMeasurement;
 
-    return clipf32 ((pAxis->p * error) + iTerm - (pAxis->d * derivative), CFG_PID_MIN_VALUE, CFG_PID_MAX_VALUE);
-}
-
-void Pid_LogData (Pid_t* pPid) {
-    
-    LOG_4_FLOATS(LOG_DATA_TYPE_PID_ATTITUDE, 
-        roll, pPid->data[AXIS_IDX_ROLL], 
-        pitch, pPid->data[AXIS_IDX_PITCH], 
-        yaw, pPid->data[AXIS_IDX_YAW], 
-        throttle, pPid->data[AXIS_IDX_THROTTLE]);
+    pAxis->pTerm = pAxis->p * error;
+    pAxis->iTerm = iTerm;
+    pAxis->dTerm = -(pAxis->d * derivative);
+    return clipf32 (pAxis->pTerm + pAxis->iTerm + pAxis->dTerm, CFG_PID_MIN_VALUE, CFG_PID_MAX_VALUE);
 }

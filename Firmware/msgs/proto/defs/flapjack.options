@@ -7,3 +7,6 @@ Position.vel_ned        max_count:3  fixed_count:true
 Log.function            max_size:40
 Log.text                max_size:181
 Heartbeat.hz            max_count:10 fixed_count:true
+Actuators.motor         max_count:2  fixed_count:true
+Actuators.servo_us      max_count:2  fixed_count:true
+MagRaw.field_ut         max_count:3  fixed_count:true

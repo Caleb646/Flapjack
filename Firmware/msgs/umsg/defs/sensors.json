@@ -19,7 +19,8 @@
       "name": "mag",
       "fields": [
         {"name": "timestamp_us", "type": "uint32"},
-        {"name": "field",        "type": "float", "length": 3}
+        {"name": "field",        "type": "float", "length": 3},
+        {"name": "raw",          "type": "float", "length": 3}
       ]
     },
     {

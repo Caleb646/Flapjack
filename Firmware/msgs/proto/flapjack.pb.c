@@ -18,6 +18,9 @@ PB_BIND(CrashReportCmd, CrashReportCmd, AUTO)
 PB_BIND(StatusCmd, StatusCmd, AUTO)
 
 
+PB_BIND(StreamCmd, StreamCmd, AUTO)
+
+
 PB_BIND(Command, Command, AUTO)
 
 
@@ -49,6 +52,15 @@ PB_BIND(Health, Health, AUTO)
 
 
 PB_BIND(Heartbeat, Heartbeat, AUTO)
+
+
+PB_BIND(Actuators, Actuators, AUTO)
+
+
+PB_BIND(RateLoop, RateLoop, AUTO)
+
+
+PB_BIND(MagRaw, MagRaw, AUTO)
 
 
 

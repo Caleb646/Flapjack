@@ -3,8 +3,7 @@
     python Scripts/board.py magcal capture [more ...]
     python Scripts/board.py magcal --port COM4 --seconds 90
 
-Reads the FC's uncalibrated body-frame mag log (LOG_DATA type "mag_raw", which
-a build with CFG_MAG_RAW_LOG_HZ set emits as Log records; values are milli-uT), fits an
+Reads the FC's uncalibrated body-frame field (MagRaw telemetry, uT), fits an
 ellipsoid to it, and prints the CFG_MAG_HARD_IRON_UT / CFG_MAG_SOFT_IRON pair
 for Firmware/target/cfgs/cfg.h. The firmware applies them as W * (raw - b).
 
@@ -12,21 +11,19 @@ The capture has to see the field from every direction: tumble the complete
 airframe, motors and battery fitted, through every orientation, slowly. A fit
 from a few tilts about level is ill-conditioned and is refused.
 
-A capture is either text holding those records as link.telemetry.format_log
-prints them (a bridge log), or the raw bytes off the port (`board.py bench log
---out FILE`). Or read the FC's debug UART directly with --port.
+With --port, magcal turns MagRaw on at 25 Hz on that link for the capture and
+back off afterwards, so any build will do. A capture file is the raw bytes off
+a link that was streaming MagRaw: `board.py sim --tumble 60 --stream MagRaw:25
+--capture FILE` makes one in the SIL.
 """
 
 import argparse
-import json
-import re
 import sys
 import time
 
 import numpy as np
 
-# A mag_raw record as format_log prints it: "[DATA] 12.345 CM7 mag_raw:0 {...}".
-_LINE = re.compile(r"\bmag_raw:\d+ (\{.*?\})")
+CAPTURE_HZ = 25
 
 # Minimum spread of the sample directions, as the smallest eigenvalue of the
 # unit vectors' second-moment matrix. A uniform sphere scores 1/3; samples all
@@ -36,43 +33,35 @@ MIN_COVERAGE = 0.05
 MIN_SAMPLES = 100
 
 
-def parse(lines):
-    """Yield (x, y, z) in uT from every mag_raw record in lines."""
-    for line in lines:
-        for m in _LINE.finditer(line):
-            try:
-                d = json.loads(m.group(1))
-            except json.JSONDecodeError:
-                continue
-            yield d["x"] / 1000.0, d["y"] / 1000.0, d["z"] / 1000.0
-
-
-def log_lines(parser, data):
-    """The log records among the frames in data, as format_log lines."""
+def samples(parser, data):
+    """(x, y, z) in uT from every MagRaw frame in data."""
     from link import telemetry as tlm
-    return [tlm.format_log(tlm.decode_log(payload))
-            for msg_id, payload in parser.feed(data) if msg_id == tlm.MSG_LOG]
+    return [tuple(tlm.decode(msg_id, payload).field_ut)
+            for msg_id, payload in parser.feed(data) if msg_id == tlm.MSG_MAG_RAW]
 
 
 def read_capture(path):
-    """Lines from a text capture, or records from a raw byte capture."""
     from link.framing import FrameParser
-    data = open(path, "rb").read()
-    return log_lines(FrameParser(), data) + data.decode("ascii", "ignore").splitlines()
+    return samples(FrameParser(), open(path, "rb").read())
 
 
 def capture(port, baud, seconds):
+    from link import telemetry as tlm
     from link.framing import FrameParser
     from link.serial_io import open_port
     ser = open_port(port, baud, timeout=0.2)
     parser = FrameParser()
-    lines, end = [], time.monotonic() + seconds
+    ser.write(tlm.stream_frame(tlm.MSG_MAG_RAW, CAPTURE_HZ))
+    pts, end = [], time.monotonic() + seconds
     print(f"[magcal] capturing {port} for {seconds:.0f} s - tumble the airframe now",
           file=sys.stderr)
-    while time.monotonic() < end:
-        lines += log_lines(parser, ser.read(4096))
-    ser.close()
-    return lines
+    try:
+        while time.monotonic() < end:
+            pts += samples(parser, ser.read(4096))
+    finally:
+        ser.write(tlm.stream_frame(tlm.MSG_MAG_RAW, reset=True))
+        ser.close()
+    return pts
 
 
 def fit(pts, field_ut=None):
@@ -125,7 +114,7 @@ def cfg_lines(b, W):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="board.py magcal", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("logs", nargs="*", help="captures holding mag_raw records (text or raw bytes)")
+    ap.add_argument("logs", nargs="*", help="raw byte captures holding MagRaw frames")
     ap.add_argument("--port", help="capture from the FC's debug UART instead")
     ap.add_argument("--baud", type=int, default=460800)
     ap.add_argument("--seconds", type=float, default=90.0)
@@ -136,12 +125,11 @@ def main(argv=None):
     if bool(args.logs) == bool(args.port):
         ap.error("give either log files or --port")
 
-    lines = capture(args.port, args.baud, args.seconds) if args.port else [
-        line for path in args.logs for line in read_capture(path)]
-    pts = np.array(list(parse(lines)))
+    pts = np.array(capture(args.port, args.baud, args.seconds) if args.port else [
+        p for path in args.logs for p in read_capture(path)])
     if len(pts) < MIN_SAMPLES:
-        raise SystemExit(f"[magcal] {len(pts)} mag_raw samples, need {MIN_SAMPLES}: "
-                         "is CFG_MAG_RAW_LOG_HZ set and the build at --log-level debug?")
+        raise SystemExit(f"[magcal] {len(pts)} MagRaw samples, need {MIN_SAMPLES}: "
+                         "was MagRaw streaming on the captured link?")
 
     retry = "tumble through every orientation and retry"
     try:

@@ -248,6 +248,10 @@ eSTATUS_t UsbPort_Write (UsbPort_t* pPort, uint8_t const* pData, uint32_t size) 
     return Usb_WriteRing (&pPort->pUsb->txBulk, pData, size);
 }
 
+uint32_t UsbPort_TxFree (UsbPort_t* pPort) {
+    return tud_cdc_connected () ? (uint32_t)RingBuffGetFree (&pPort->pUsb->txBulk) : UINT32_MAX;
+}
+
 eSTATUS_t UsbPort_WritePriority (UsbPort_t* pPort, uint8_t const* pData, uint32_t size) {
     return Usb_WriteRing (&pPort->pUsb->txPriority, pData, size);
 }

@@ -59,6 +59,11 @@ eSTATUS_t UsbPort_Init (UsbPort_t* pOutPort);
  * nothing on the line. Two tasks writing must hold a lock the caller provides.
  */
 eSTATUS_t UsbPort_Write (UsbPort_t* pPort, uint8_t const* pData, uint32_t size);
+
+/* Room in the bulk ring, as UartPort_TxFree: under the writers' lock, the
+ * writes that follow fit. UINT32_MAX while no host has the port open, because
+ * every write is then discarded and succeeds. */
+uint32_t UsbPort_TxFree (UsbPort_t* pPort);
 // The same, on the ring the refill empties first.
 eSTATUS_t UsbPort_WritePriority (UsbPort_t* pPort, uint8_t const* pData, uint32_t size);
 
