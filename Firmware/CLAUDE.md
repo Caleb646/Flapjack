@@ -44,16 +44,14 @@ Tasks are created and registered in `Firmware/main.c`. The gcs owns the board's 
 `GCS_UART` (the debug UART) everywhere, plus `GCS_TELEM_UART` (USART6, J3's WiFi bridge, with
 RTS/CTS) and `GCS_USB` (the USB-C port, CDC on OTG FS through TinyUSB, `drivers/usb/`) on V4.
 Every byte on the wire is a frame, log lines included, and every frame goes out on every link,
-each into that link's one ring, in order; a link with no room drops its own copy. The ports'
-priority rings go unused: their reader empties them first, between any two bytes, which would
-put one frame inside another. Each `LOG_*` call is one
+each into that link's one ring, in order; a link with no room drops its own copy. Each `LOG_*` call is one
 `Log` record (frame id 7, `flapjack.proto`): uptime in ms, level, core, `__func__`, `__LINE__`
 and the text, cut at 180 bytes with a trailing `~`. `core/log/logger.c` formats it into a static
 buffer under a mutex, so two tasks logging at once cannot mix their lines, and a call from an
 interrupt is dropped. The host prints a record as one line (`link/telemetry.py`'s `format_log`);
 nothing on the wire is readable in a plain terminal, so watch the port with `board.py bench log`.
-`UsbPort_t` (`drivers/usb/usb.h`) mirrors `UartPort_t`: the same two rings and all-or-nothing
-writes. A UART's TC interrupt empties its rings; the USB port's are emptied into
+`UsbPort_t` (`drivers/usb/usb.h`) mirrors `UartPort_t`: the same one ring and all-or-nothing
+writes. A UART's TC interrupt empties its ring; the USB port's is emptied into
 TinyUSB by the `gcsusb` task, which a write wakes by pending the OTG interrupt, so a write never
 waits on it. While no host has the port open (DTR) its writes are discarded, so a closed port
 never fills. Shell commands are accepted from any link, each through its

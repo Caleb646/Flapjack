@@ -42,12 +42,9 @@ typedef struct {
     UartHardware_t hardware;
     UartRxCallback_t rxCallback;
     void* rxCtx;
-    /* Each ring has one writer, task code, and one reader: the TC interrupt, or
-     * UartPort_FlushPolled with that interrupt off. The reader empties txPriority
-     * before it takes anything from txBulk, so a message written to txPriority in
-     * one call goes out whole, with nothing from txBulk inside it. */
-    RingBuff txPriority;
-    RingBuff txBulk;
+    /* One writer at a time, task code, and one reader: the TC interrupt, or
+     * UartPort_FlushPolled with that interrupt off. */
+    RingBuff tx;
 } Uart_t;
 
 typedef struct UartPort_s {
@@ -58,13 +55,10 @@ typedef struct UartPort_s {
         UartRxCallback_t rxCallback;
         void* rxCtx;
         uint8_t irqPriority;
-        /* Transmit ring storage, owned by the caller. A ring holds one byte
-         * less than its size. A port with no bulk ring cannot UartPort_Write,
-         * and one with no priority ring cannot UartPort_WritePriority. */
+        /* Transmit ring storage, owned by the caller. The ring holds one byte
+         * less than its size. A port with no ring cannot UartPort_Write. */
         uint8_t* pTxBuf;
         uint32_t txSize;
-        uint8_t* pTxPriorityBuf;
-        uint32_t txPrioritySize;
     } cfg;
 } UartPort_t;
 
@@ -82,10 +76,8 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort);
  * caller provides.
  */
 eSTATUS_t UartPort_Write (UartPort_t* pPort, uint8_t const* pData, uint32_t size);
-// The same into the priority ring, which goes out before anything in the bulk ring.
-eSTATUS_t UartPort_WritePriority (UartPort_t* pPort, uint8_t const* pData, uint32_t size);
 
-/* Room in the bulk ring. Only the ISR takes bytes out, so under the writers'
+/* Room in the ring. Only the ISR takes bytes out, so under the writers'
  * lock this much is still free for the writes that follow: several writes can
  * then be all or nothing together. */
 uint32_t UartPort_TxFree (UartPort_t* pPort);

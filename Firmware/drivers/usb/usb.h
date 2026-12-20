@@ -29,8 +29,7 @@ typedef void (*UsbRxCallback_t) (void* ctx, uint8_t const* pData, uint32_t len);
 typedef struct {
     UsbRxCallback_t rxCallback;
     void* rxCtx;
-    RingBuff txPriority;
-    RingBuff txBulk;
+    RingBuff tx;
     volatile bool txRequested;
 } Usb_t;
 
@@ -43,8 +42,6 @@ typedef struct UsbPort_s {
         // Transmit ring storage, owned by the caller, as for UartPort_t.
         uint8_t* pTxBuf;
         uint32_t txSize;
-        uint8_t* pTxPriorityBuf;
-        uint32_t txPrioritySize;
     } cfg;
 } UsbPort_t;
 
@@ -60,12 +57,10 @@ eSTATUS_t UsbPort_Init (UsbPort_t* pOutPort);
  */
 eSTATUS_t UsbPort_Write (UsbPort_t* pPort, uint8_t const* pData, uint32_t size);
 
-/* Room in the bulk ring, as UartPort_TxFree: under the writers' lock, the
+/* Room in the ring, as UartPort_TxFree: under the writers' lock, the
  * writes that follow fit. UINT32_MAX while no host has the port open, because
  * every write is then discarded and succeeds. */
 uint32_t UsbPort_TxFree (UsbPort_t* pPort);
-// The same, on the ring the refill empties first.
-eSTATUS_t UsbPort_WritePriority (UsbPort_t* pPort, uint8_t const* pData, uint32_t size);
 
 // Starts TinyUSB. From the task that calls Usb_Update, after UsbPort_Init.
 eSTATUS_t Usb_Start (void);

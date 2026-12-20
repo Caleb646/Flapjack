@@ -58,10 +58,6 @@ typedef struct {
     StreamBufferHandle_t rxStream;
     GcsDeframer_t rx;
     volatile uint32_t droppedBytes;
-    /* Every frame shares the port's bulk ring, in order. Not the priority ring
-     * as well: the reader empties that first, between any two bytes, so a
-     * frame written there lands inside whatever frame the bulk ring is sending
-     * (Uart_t in uart.h) and both fail their CRC. */
     uint8_t txRing[GCS_TX_RING];
 } GcsLink_t;
 

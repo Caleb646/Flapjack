@@ -64,22 +64,17 @@ FJ_DEFINE_SHARED (Uart_t, g_Uarts[]) = {
 FJ_DEFINE_SHARED (uint32_t, g_NumUarts) = sizeof (g_Uarts) / sizeof (g_Uarts[0]);
 
 /*
- * Refill the TX FIFO from the rings, or turn TCIE off once they are empty.
+ * Refill the TX FIFO from the ring, or turn TCIE off once it is empty.
  * Counting to 16 rather than polling TXFNF, because Renode has no FIFO and its
  * TXFNF bit is an always-set TXE. Each TDR write clears TC, so on the board this
  * runs once per 16 bytes. Renode sends a byte the moment it is written and sets
- * TC again, so there the loop in the caller empties the rings in one go.
+ * TC again, so there the loop in the caller empties the ring in one go.
  */
-static uint32_t Uart_TakeTx (Uart_t* pUart, uint8_t* pOut, uint32_t max) {
-    uint32_t n = (uint32_t)RingBuffRead (&pUart->txPriority, pOut, max);
-    return n + (uint32_t)RingBuffRead (&pUart->txBulk, &pOut[n], max - n);
-}
-
 static void Uart_RefillTx (Uart_t* pUart) {
 
     USART_TypeDef* pInstance = pUart->hardware.pInstance;
     uint8_t bytes[UART_FIFO_DEPTH];
-    uint32_t n = Uart_TakeTx (pUart, bytes, UART_FIFO_DEPTH);
+    uint32_t n = (uint32_t)RingBuffRead (&pUart->tx, bytes, UART_FIFO_DEPTH);
     if (n == 0U) {
         CLEAR_BIT (pInstance->CR1, USART_CR1_TCIE);
         return;
@@ -89,13 +84,13 @@ static void Uart_RefillTx (Uart_t* pUart) {
     }
 }
 
-/* With TCIE off the ISR no longer reads the rings, so this is their only reader. */
+/* With TCIE off the ISR no longer reads the ring, so this is its only reader. */
 static void Uart_FlushPolled (Uart_t* pUart) {
 
     USART_TypeDef* pInstance = pUart->hardware.pInstance;
     CLEAR_BIT (pInstance->CR1, USART_CR1_TCIE);
     uint8_t byte;
-    while (Uart_TakeTx (pUart, &byte, 1U) == 1U) {
+    while (RingBuffRead (&pUart->tx, &byte, 1U) == 1U) {
         /* On the board TXFNF, FIFO not full; in Renode the same bit is TXE. */
         while ((pInstance->ISR & USART_ISR_TXE_TXFNF) == 0U) {
         }
@@ -110,19 +105,6 @@ static void Uart_InitTxRing (RingBuff* pRing, uint8_t* pBuf, uint32_t size) {
     if (!RingBuffInit (pBuf, size, pRing)) {
         memset (pRing, 0, sizeof (*pRing));
     }
-}
-
-static eSTATUS_t UartPort_Queue (UartPort_t* pPort, RingBuff* pRing, uint8_t const* pData, uint32_t size) {
-
-    /* All or nothing. The ISR only ever frees space, so what fits now still fits. */
-    if (!pData || size == 0U || RingBuffGetFree (pRing) < size) {
-        return eSTATUS_FAILURE;
-    }
-    (void)RingBuffWrite (pRing, pData, size);
-    /* TC is set while the line is idle, so this interrupts at once. If the ISR
-     * ran just before the write and turned TCIE off, this turns it back on. */
-    SET_BIT (pPort->pUart->hardware.pInstance->CR1, USART_CR1_TCIE);
-    return eSTATUS_SUCCESS;
 }
 
 void Uart_IrqHandler (uart_id_t id) {
@@ -279,11 +261,10 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort) {
         return eSTATUS_FAILURE;
     }
 
-    /* Re-initialising resets the rings and the UART, so whatever is queued goes
+    /* Re-initialising resets the ring and the UART, so whatever is queued goes
      * out first, at the old baud. GPS relies on this when it changes baud. */
     Uart_FlushPolled (pUart);
-    Uart_InitTxRing (&pUart->txPriority, pOutPort->cfg.pTxPriorityBuf, pOutPort->cfg.txPrioritySize);
-    Uart_InitTxRing (&pUart->txBulk, pOutPort->cfg.pTxBuf, pOutPort->cfg.txSize);
+    Uart_InitTxRing (&pUart->tx, pOutPort->cfg.pTxBuf, pOutPort->cfg.txSize);
 
     uint32_t baudRate = pOutPort->cfg.baudRate;
     if (baudRate) {
@@ -318,22 +299,19 @@ eSTATUS_t UartPort_Init (UartPort_t* pOutPort) {
 
 eSTATUS_t UartPort_Write (UartPort_t* pPort, uint8_t const* pData, uint32_t size) {
 
-    if (!pPort || !pPort->pUart) {
+    /* All or nothing. The ISR only ever frees space, so what fits now still fits. */
+    if (!pPort || !pPort->pUart || !pData || size == 0U || RingBuffGetFree (&pPort->pUart->tx) < size) {
         return eSTATUS_FAILURE;
     }
-    return UartPort_Queue (pPort, &pPort->pUart->txBulk, pData, size);
-}
-
-eSTATUS_t UartPort_WritePriority (UartPort_t* pPort, uint8_t const* pData, uint32_t size) {
-
-    if (!pPort || !pPort->pUart) {
-        return eSTATUS_FAILURE;
-    }
-    return UartPort_Queue (pPort, &pPort->pUart->txPriority, pData, size);
+    (void)RingBuffWrite (&pPort->pUart->tx, pData, size);
+    /* TC is set while the line is idle, so this interrupts at once. If the ISR
+     * ran just before the write and turned TCIE off, this turns it back on. */
+    SET_BIT (pPort->pUart->hardware.pInstance->CR1, USART_CR1_TCIE);
+    return eSTATUS_SUCCESS;
 }
 
 uint32_t UartPort_TxFree (UartPort_t* pPort) {
-    return (pPort && pPort->pUart) ? (uint32_t)RingBuffGetFree (&pPort->pUart->txBulk) : 0U;
+    return (pPort && pPort->pUart) ? (uint32_t)RingBuffGetFree (&pPort->pUart->tx) : 0U;
 }
 
 void UartPort_FlushPolled (UartPort_t* pPort) {

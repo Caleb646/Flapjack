@@ -136,8 +136,7 @@ void tud_cdc_rx_cb (uint8_t itf) {
 }
 
 /*
- * Moves the rings into TinyUSB's CDC buffer, priority ring first, as the UART
- * ISR does, so a frame is never split by text. A closed port's bytes are thrown
+ * Moves the ring into TinyUSB's CDC buffer. A closed port's bytes are thrown
  * away. Runs in the USB task: when a write asks for it, when TinyUSB frees
  * room, and when the port opens or closes.
  */
@@ -150,8 +149,7 @@ static void Usb_Refill (void* param) {
         if (room > sizeof (bytes)) {
             room = sizeof (bytes);
         }
-        uint32_t n = (uint32_t)RingBuffRead (&s_usb.txPriority, bytes, room);
-        n += (uint32_t)RingBuffRead (&s_usb.txBulk, &bytes[n], room - n);
+        uint32_t n = (uint32_t)RingBuffRead (&s_usb.tx, bytes, room);
         if (n == 0U) {
             break;
         }
@@ -177,7 +175,7 @@ void tud_cdc_line_state_cb (uint8_t itf, bool dtr, bool rts) {
 }
 
 #if BRD_IS_ENABLED(USB)
-/* Also pended by a write (Usb_WriteRing), with nothing for TinyUSB to do: the
+/* Also pended by a write (UsbPort_Write), with nothing for TinyUSB to do: the
  * deferral is the only safe way to wake its task from inside the writer's lock. */
 void OTG_FS_IRQHandler (void) {
     if (s_usb.txRequested) {
@@ -201,10 +199,7 @@ eSTATUS_t UsbPort_Init (UsbPort_t* pOutPort) {
     s_usb.rxCallback = pOutPort->cfg.rxCallback;
     s_usb.rxCtx      = pOutPort->cfg.rxCtx;
     if (pOutPort->cfg.pTxBuf != NULL) {
-        (void)RingBuffInit (pOutPort->cfg.pTxBuf, pOutPort->cfg.txSize, &s_usb.txBulk);
-    }
-    if (pOutPort->cfg.pTxPriorityBuf != NULL) {
-        (void)RingBuffInit (pOutPort->cfg.pTxPriorityBuf, pOutPort->cfg.txPrioritySize, &s_usb.txPriority);
+        (void)RingBuffInit (pOutPort->cfg.pTxBuf, pOutPort->cfg.txSize, &s_usb.tx);
     }
     pOutPort->pUsb = &s_usb;
 
@@ -230,30 +225,22 @@ eSTATUS_t UsbPort_Init (UsbPort_t* pOutPort) {
     return eSTATUS_SUCCESS;
 }
 
-static eSTATUS_t Usb_WriteRing (RingBuff* pRing, uint8_t const* pData, uint32_t size) {
+eSTATUS_t UsbPort_Write (UsbPort_t* pPort, uint8_t const* pData, uint32_t size) {
     if (!tud_cdc_connected ()) {
         return eSTATUS_SUCCESS;
     }
     // A ring that was never given storage is invalid, and RingBuffGetFree reads 0.
-    if (RingBuffGetFree (pRing) < size) {
+    if (RingBuffGetFree (&pPort->pUsb->tx) < size) {
         return eSTATUS_FAILURE;
     }
-    (void)RingBuffWrite (pRing, pData, size);
+    (void)RingBuffWrite (&pPort->pUsb->tx, pData, size);
     s_usb.txRequested = true;
     NVIC_SetPendingIRQ (OTG_FS_IRQn);
     return eSTATUS_SUCCESS;
 }
 
-eSTATUS_t UsbPort_Write (UsbPort_t* pPort, uint8_t const* pData, uint32_t size) {
-    return Usb_WriteRing (&pPort->pUsb->txBulk, pData, size);
-}
-
 uint32_t UsbPort_TxFree (UsbPort_t* pPort) {
-    return tud_cdc_connected () ? (uint32_t)RingBuffGetFree (&pPort->pUsb->txBulk) : UINT32_MAX;
-}
-
-eSTATUS_t UsbPort_WritePriority (UsbPort_t* pPort, uint8_t const* pData, uint32_t size) {
-    return Usb_WriteRing (&pPort->pUsb->txPriority, pData, size);
+    return tud_cdc_connected () ? (uint32_t)RingBuffGetFree (&pPort->pUsb->tx) : UINT32_MAX;
 }
 
 eSTATUS_t Usb_Start (void) {

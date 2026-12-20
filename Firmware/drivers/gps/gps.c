@@ -357,10 +357,8 @@ eSTATUS_t Ublox_Init (SerialDeviceDesc_t const* pDev, GpsDriver_t* pOutDriver) {
      * signal, 5 only keeps the polling build where it already was. */
     pGpsUart->port.cfg.irqPriority = s_Signal.Notify ? s_Signal.irqPriority : 5;
     pGpsUart->port.cfg.rxCallback  = Gps_DataReceivedHandler;
-    pGpsUart->port.cfg.pTxBuf         = pGpsUart->txBuf;
-    pGpsUart->port.cfg.txSize         = sizeof (pGpsUart->txBuf);
-    pGpsUart->port.cfg.pTxPriorityBuf = NULL;
-    pGpsUart->port.cfg.txPrioritySize = 0U;
+    pGpsUart->port.cfg.pTxBuf      = pGpsUart->txBuf;
+    pGpsUart->port.cfg.txSize      = sizeof (pGpsUart->txBuf);
     if (UartPort_Init (&pGpsUart->port) != eSTATUS_SUCCESS) {
         LOG_ERROR ("%s: failed to initialize its UART port", pDev->name);
         return eSTATUS_FAILURE;
