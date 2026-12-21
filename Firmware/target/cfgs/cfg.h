@@ -363,9 +363,14 @@
  * pitch 1.47 s.
  *
  * Pitch is the slow axis because its plant gain is ~2.8x lower than roll's.
- * Raising its P would even that out, but pitch authority depends entirely on
- * the ESTIMATED 60 mm rotor height above the CG in tiltrotor.xml. Measure that
- * before tuning pitch, or the gain is fitted to a guess.
+ * Those numbers were taken with the rotor pivots 60 mm above the CG in
+ * tiltrotor.xml, a placeholder. The airframe CAD (Design/Airframe/body_v2.md,
+ * section 10) puts them about 27 mm above it, and pitch plant gain scales
+ * linearly with that height, so PITCH P, I and D are the roll values x 60/27.
+ * That restores the 60 mm loop exactly, Kd*G included, so the D margin above
+ * still holds. It also passes 2.2x more gyro noise to the tilt servos through
+ * D. 27 mm is still an estimate: weigh and balance the built aircraft, and
+ * rescale by (60 / measured mm) if it differs.
  *
  * CAVEAT: the FDM has no actuator dynamics, so the tilt servos move instantly.
  * Real servo lag eats phase margin, so treat these as a starting point for a
@@ -382,9 +387,9 @@
 #define CFG_PID_ROLL_P                       0.00111111F
 #define CFG_PID_ROLL_I                       0.00166667F
 #define CFG_PID_ROLL_D                       0.0000138889F
-#define CFG_PID_PITCH_P                      0.00111111F
-#define CFG_PID_PITCH_I                      0.00166667F
-#define CFG_PID_PITCH_D                      0.0000138889F
+#define CFG_PID_PITCH_P                      0.00246914F
+#define CFG_PID_PITCH_I                      0.00370370F
+#define CFG_PID_PITCH_D                      0.0000308642F
 #define CFG_PID_YAW_P                        0.00166667F
 #define CFG_PID_YAW_I                        0.00027778F
 #define CFG_PID_YAW_D                        0.00000083F
