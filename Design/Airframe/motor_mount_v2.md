@@ -1,8 +1,8 @@
 # Direct Drive Motor Mount V2: design document
 
 Started 2026-12-20 from a design-intent interview. Fusion: `Drone / Motor Mount / Direct Drive
-Motor Mount V2` (to be created). The current `Direct Drive Motor Mount` file stays untouched as
-the baseline.
+Motor Mount V2` (modelled 2026-12-20, see section 11). The current `Direct Drive Motor
+Mount` file stays untouched as the baseline.
 
 ## 1. Purpose and scope
 
@@ -57,7 +57,7 @@ moment while tilting acts about the fore-aft axis (racking mode).
 | R-fuse | A walking-speed tip-over costs at most a prop. Harder impacts break the printed plate or yoke, never the servo gears or the rod. The servo is never the strongest member in the load path. |
 | R-loads | The mount carries the rotor only: no landing loads, no accessories (the old IMU seat and test-rig interface go). |
 | R-removable | Each mount comes off the rod without removing the rod, so the rod can slide through the body with neither mount fitted. Position along the rod is adjustable. |
-| R-height | Pivot as low as the motion envelope allows: target 30-35 mm above the rod centre. The minimum (about 29 mm) is set by the swivel plate and motor base sweeping past the top of the rod. |
+| R-height | Pivot as low as the motion envelope allows: target 30-35 mm above the rod centre, **modelled at 30 mm**. The limit is the motor plate sweeping past the saddle and bumpers, and the servo lying on its side so its tabs stay clear of the rod. |
 | R-mass | Soft limit 50 g per mount (printed parts + hardware, excluding motor, servo and wiring). Stiffness wins a conflict. Weigh and record actuals. |
 | R-print | Printable on a 0.6 mm nozzle; no small printed parts. |
 
@@ -80,15 +80,48 @@ The motor plate rides on its own bearings on both sides; the servo only turns it
 
 - **Idle side (outboard):** a 5 mm steel pin fixed in the motor plate runs in two 10x5x4 (MR105)
   bearings about 8-10 mm apart in a 12-14 mm cheek. A shim or wave washer removes end play.
-- **Servo side (inboard):** the plate has a 20 mm printed hub that turns in a 20x27x4 (6704)
-  bearing in the cheek. The hub passes through the bearing, and the servo horn bolts to the hub's
-  outer end face, in a gap between cheek and servo. The horn is larger than the bearing bore, so
-  it also captures the plate axially.
-- **Horn:** an aluminium clamping horn matched to the servo spline. It sits in a shallow pocket in
-  the hub face, so torque is carried by its outline and the screws only retain it. Screws go into
-  heat-set inserts, never self-tapped into plastic. No printed spline.
-- **Servo:** held by a close-fitting pocket in the yoke on four sides. Its torque reaction goes
-  into the pocket walls; the M2 tab screws only locate it axially. No strap.
+- **The pin is held by an M3 grub screw, not its press fit alone.** A press fit in PLA loosens
+  under creep and motor vibration however long it is, and the plate's 12 mm centre hole limits
+  the depth to about 13 mm anyway. A cup-point M3 x 6 grub screw comes up through an M3 heat-set
+  insert in a boss under the pin and bites on it. Use threadlocker, or file a small flat on the
+  pin for the screw to seat on. Nothing else stops the pin walking outboard: the plate is
+  captured by its boss and hub shoulder, the pin is not.
+- **Servo side (inboard):** a separate printed **hub** turns in a 20x27x4 (6704) bearing in the
+  cheek and bolts to the motor plate. Its 21.5 mm flange sits between the plate's servo-side boss
+  and the bearing's inner race; its 20 mm body runs through the bearing into the horn cavity,
+  where its end face carries the horn pocket.
+- **Why the hub is a separate part:** a hub moulded onto the plate cannot be assembled. It has to
+  enter the 6704 axially, but the plate fills the gap between the cheeks with about 1 mm to
+  spare, so it cannot shift toward the idle side to make room (checked in Fusion). The servo
+  pocket closes the horn cavity's other side, so the hub cannot come in from outside either. As a
+  separate part it goes in from inside before the plate, and the plate then drops straight down
+  between the cheeks.
+- **Hub to plate:** two M2 x 12 socket screws through the hub into M2 heat-set inserts in the
+  plate's boss. Both sit aft of the axis (Y -6, Z +/-2.5 mm), where a 1.5 mm hex key reaches them
+  through the open end of the servo pocket; the forward wall of the pocket blocks a screw on the
+  other side. They clamp the flange to the plate and carry the torque. The bearing centres the
+  hub and the pin centres the plate, so the clearance holes let each sit on its own axis.
+  Axially the plate and hub are captured between the inner races of the idle bearing and the
+  6704.
+- **Horn:** the servo's own stock horn (double arm), arms trimmed to 8.5 mm from the centre, in a
+  pocket in the hub's end face, arms vertical with the plate level. The horn's moulded spline
+  grips the servo, and the pocket walls carry the torque into the hub, so nothing printed forms
+  teeth and nothing holds by friction. The horn is screwed to nothing: it is trapped between the
+  pocket floor and the servo's top face (0.5 mm modelled gap, less than the spline engagement),
+  so it cannot leave the spline and needs no centre screw. A plastic spline wears under
+  vibration: check it for play at each inspection. A metal 20T horn that fits the MG90D's spline
+  (about 4.8-4.9 mm across, not Kpower's 4.2 mm) drops into the same kind of pocket. The pocket
+  is driven by the `Horn...` parameters, placeholders until the real horn is measured.
+- **Assembly order:** bearings into the yoke; horn into the hub pocket (trimmed to 17 mm it passes
+  the 20 mm bearing bore); hub through the 6704 from inside; plate, motor fitted, down between the
+  cheeks against the hub flange; pin and shim through the MR105s, then the grub screw; the two hub
+  screws through the servo pocket; servo slid in so its spline enters the horn (turn the hub to
+  line it up); tab screws.
+- **Servo:** lies on its side, length fore-aft and body aft. Standing upright, its tabs reached
+  21 mm below the pivot and forced the rod down to 34 mm. A four-sided pocket boxes the part of
+  the body between the horn and the tabs; the tabs seat on the pocket's end face, and the body
+  below the tabs hangs free, as in a normal servo mount. Its torque reaction goes into the pocket
+  walls; the M2 tab screws (self-tapping into 1.6 mm pilots) only locate it axially. No strap.
 - Considered and rejected: pushrod linkage (ball-link play, non-linear response to servo angle;
   that is the separate Linkage Driven Motor Mount file), printed gears or belt (backlash, overkill
   for +/-45 deg).
@@ -123,8 +156,11 @@ hub), clamp cap**.
 
 ### D5. Rod interface: two-piece cap clamp
 
-- Lower half-bore in the yoke; cap held by 4x M3 into heat-set inserts, two each side of the rod.
-- Grips >= 32 mm of rod. Bore open at both ends so the rod can pass through for adjustment.
+- The yoke's saddle is a half-tube over the rod (upper half-bore); the cap is the lower half-tube,
+  held by 4x M3 into heat-set inserts. The screws sit directly under the two cheeks, so each
+  cheek is bolted straight to the carbon.
+- Grips 59 mm of rod. Bore open at both ends so the rod can pass through for adjustment. The
+  halves stop 1 mm apart so they clamp the rod instead of meeting each other.
 - Thin rubber or grip-tape liner against rotation. Cross-pinning the carbon only if that slips.
 - Chosen over a one-piece pinch collar because it tolerates an oversize or oval printed bore.
 
@@ -141,13 +177,22 @@ Firmware clamps servo travel to +/-45 deg (about 1000-2000 us at the current sca
 bumpers on the yoke catch the plate at +/-50 deg, so a firmware fault stalls a servo instead of
 putting a prop into structure.
 
+The bumpers are four 3 mm ribs on the saddle, cut by the motor plate's swept volume from -50 to
++50 deg. Cutting them by the plate at +/-50 deg alone leaves material the plate's edge passes
+through on the way there, and that touched from about 30 deg. The swept volume is a fixed copy:
+**if the motor plate's outline changes, regenerate the bumpers.**
+
 ### D8. Wiring
 
 - ESCs stay in the body. Motor wires and the servo lead run along the outside of the rod, in
-  clips or a channel in the clamp cap, and enter the yoke on the inboard side.
-- At the pivot the motor wires drop through a slot in the motor plate and form a U-shaped loop
-  under it, near the tilt axis, so tilting rolls the loop instead of bending the wire at one
-  point. Silicone wire.
+  clips.
+- At the pivot the motor wires drop through a slot in the motor plate (rear, toward -y; rotate the
+  motor in 90 deg steps to line its wire exit up with it) and form a U-shaped loop under the
+  plate, near the tilt axis, so tilting rolls the loop instead of bending the wire at one point.
+  Silicone wire.
+- The loop leaves the yoke fore or aft through the 8 mm gap between the bumper ribs. A hole
+  through the servo cheek was tried and dropped: there was no position with 2 mm walls clear of
+  the 6704 bore and the servo pocket.
 - 3.5 mm bullet connectors just inboard of the mount, so a mount comes off with the servo plug,
   the bullets and four clamp screws.
 
@@ -164,14 +209,18 @@ putting a prop into structure.
   outside diameter, 4+ walls, 40%+ gyroid.
 - Orientation: **yoke** with the U profile flat on the bed (fore-aft axis vertical), so racking is
   carried in the layer plane; bearing and rod bores are horizontal, modelled as teardrops or
-  printed small and reamed. **Motor plate** with the hub axis vertical, so the hub is round.
+  printed small and reamed. **Motor plate** with the tilt axis vertical: servo-side boss face on the bed, idle end up, so
+  the pin hole and insert holes print round. The grub screw boss has a 45 deg lead-in for that
+  orientation; the plate's edges overhang the 22 mm boss by up to about 4 mm. **Hub** flange face
+  on the bed: the hub prints round and the horn pocket is an open recess on top, with no bridging.
   **Cap** flat face down.
 - If the stiffness check fails: geometry first (thicker cheeks, more gussets), then PETG-CF or
   ABS-CF.
 
 ### D10. Fasteners
 
-M3 everywhere (one insert size, one driver), except the servo's own M2 tab screws.
+M3 everywhere, except M2 at the servo: the tab screws, and the two hub screws into M2 inserts in
+the plate (beside the horn pocket in a 20 mm hub there is no room for M3 heads).
 
 ## 5. Inputs
 
@@ -185,20 +234,36 @@ M3 everywhere (one insert size, one driver), except the servo's own M2 tab screw
 
 ## 6. Fusion structure and parameters
 
-- New design `Direct Drive Motor Mount V2` in `Drone / Motor Mount`. Left mount modelled, right
-  mount a mirror in the same file.
-- One component per printed part: yoke, motor plate, clamp cap. Bought parts (motor, MG90D,
-  bearings, pin, horn) as reference bodies; motor geometry copied from the current file.
-- Separate design `Fit Test Coupon`, driven by the same parameters: the 10 mm and 27 mm bearing
-  bores, the 20 mm hub, the 16 mm rod bore, M3 insert holes.
-- User parameters (names to follow the existing style):
-  - bearing sizes (idle 10x5x4, servo-side 20x27x4) and press-fit allowances per material
-  - pivot height above the rod centre (30-35 mm)
-  - clamp grip length (>= 32 mm) and liner thickness
-  - M3 insert hole sizes (existing: `HeatInsertM3InnerDia` 3.9, `HeatInsertM3OuterDia` 4.5,
-    `HeatInsertM3Length` 4)
-  - servo pocket (from the measured MG90D) and horn pocket
-  - bumper angle (50 deg)
+- Design `Direct Drive Motor Mount V2` in `Drone / Motor Mount`. Left mount modelled, right
+  mount mirrored about the aircraft centreline (250 mm inboard) by a mirror feature in each
+  component, so it follows every change to the left.
+- Components: `Yoke`, `Motor Plate`, `Hub`, `Clamp Cap` (bodies `... L` and `... R`), `Reference`
+  (motor and servo copied from the old file, bearings, pin, stock horn placeholder, rod) and
+  `Fit Test Coupon` (hidden).
+- **The coupon is a component in this file, not a separate design,** so it shares the fit
+  parameters exactly. A separate design would need a derive link to follow them. It has two
+  bodies, each printed in the orientation of the part it tests: `Coupon Bores` (6704 seat, MR105
+  seat, rod bore, M3 insert holes, with bores horizontal like the yoke) and `Coupon Hub` (the hub,
+  pin hole and an M2 insert hole, with the hub vertical like the motor plate).
+- Frame: X along the rod (+X inboard), Y forward, Z up; origin on the tilt axis at the plate centre.
+- User parameters that drive geometry:
+
+| Parameter | Default | Drives |
+|---|---|---|
+| `WingSparOuterDia`, `ClampLinerThk` | 16, 0.5 mm | `RodBoreDia` (yoke, cap, coupon) |
+| `IdleBrgOD`, `IdleBrgFit` | 10, 0 mm | MR105 seats |
+| `HubBrgOD`, `HubBrgFit` | 27, 0 mm | 6704 seat |
+| `HubBrgID`, `HubFit` | 20, 0 mm | Hub diameter |
+| `HornArmLen`, `HornArmWidth`, `HornArmThk`, `HornBossDia` | 8.5, 5.5, 1.8, 7 mm | Horn pocket (placeholders for the stock horn; arm length is after trimming) |
+| `HornHeight` | 4 mm | Not yet driving geometry: the pocket floor (X 31.3) assumes it, so the horn's boss clears the servo by 0.5 mm |
+| `HornPocketClr` | 0.15 mm | Horn pocket clearance per side |
+| `PinDia`, `PinFit` | 5, -0.15 mm | Pin hole (`PinDia - PinFit` = 5.15 mm) in the plate and `Coupon Hub`. Negative is clearance: holes print undersize, and the grub screw holds the pin |
+| `HeatInsertM3InnerDia` | 3.9 mm | Clamp insert holes |
+| `HeatInsertM2InnerDia` | 2.7 mm | Hub screw inserts in the plate |
+
+- Tune the `...Fit` values from the coupon, once for PLA and again for ABS.
+- **Layout dimensions are fixed numbers, not parameters:** pivot height, cheek thickness, pocket
+  size, bumper angle. The servo pocket will be redimensioned from the measured MG90D anyway.
 
 ## 7. Bought parts (per mount; buy x2, servos as a 4-pack)
 
@@ -208,15 +273,19 @@ M3 everywhere (one insert size, one driver), except the servo's own M2 tab screw
 | 10x5x4 bearing (MR105) | 2 | Idle side |
 | 20x27x4 bearing (6704) | 1 | Servo side, hub bearing |
 | 5 mm steel pin, about 25 mm (dowel, tube or M5 shoulder bolt) | 1 | Hollow or shoulder bolt saves mass |
-| Aluminium clamping servo horn | 1 | Order after measuring the MG90D spline |
-| M3 heat-set inserts | about 6-8 | Clamp, horn, servo tab retention |
-| M3 socket screws | about 6-8 | Lengths from the CAD |
+| Servo horn: the stock double-arm horn supplied with the servo | 1 | Arms trimmed to 8.5 mm from the centre. A metal 20T horn for the MG90D spline is the later upgrade |
+| M3 heat-set inserts | 5 | Clamp (4), idle pin grub screw (1) |
+| M3 x 6 grub screw, cup point | 1 | Holds the idle pin |
+| M3 x 10 socket screws | 4 | Clamp: 6 mm cap ear, 1 mm gap, insert |
+| M2 heat-set inserts | 2 | Hub screws, in the plate's servo-side boss |
+| M2 screws | 2 + 2 | Hub to plate (M2 x 12 socket head), servo tabs (self-tapping, about 6 mm) |
 | Shim or wave washer, 5 mm bore | 1-2 | Idle-side end play |
 | M3 motor screws | 4 | Probably supplied with the motor |
 | 3.5 mm bullet connectors | 3 pairs | |
 | Rubber or grip-tape liner | 1 strip | Clamp |
 
-An assortment kit of M3 inserts and M3 socket screws covers the fasteners.
+An assortment kit of M2/M3 inserts and screws covers the fasteners. The motor screws are M3 x 8:
+the plate is 8 mm with 3 mm counterbores.
 
 ## 8. Acceptance checks
 
@@ -243,9 +312,18 @@ afford.
 - [ ] Confirm the prop clears the body within +/-50 deg (the inboard prop tip is about 160 mm from
       the centreline).
 - [ ] Rod centre height above the centre of gravity (needed for the SIL, not the mount).
-- [ ] Servo-side screw access: fixing the horn to both the spline and the hub face with the servo
-      already in its pocket. Likely an aluminium horn with threaded holes, screws driven from
-      inside the hollow hub. Resolve in CAD.
+- [x] Servo-side screw access: the hub screws are driven through the servo pocket before the
+      servo goes in, and the horn needs no screw (D1).
+- [x] Assembly: the hub is a separate part, so the plate drops in after it (D1).
+- [ ] With the stock horn in hand: set the `Horn...` parameters (trim length, arm width and
+      thickness, boss), check the horn's height against the 0.5 mm gap to the servo, and add the
+      pocket to `Coupon Hub` to test the fit.
+- [ ] **Mass is about 9 g over the soft limit in ABS** (section 11): accept, or take the remaining options there.
+- [ ] Clamp insert walls are thin: about 1.25 mm between each M3 insert and the rod bore at the
+      split. Watch for cracking when the inserts go in; if it cracks, widen the cheek feet and move
+      the inserts outward.
+- [ ] Wire loop: confirm the motor's wire exit lines up with the plate's rear slot and that the
+      loop clears the bumper ribs through +/-45 deg.
 
 ## 10. Related work outside this mount
 
@@ -259,3 +337,51 @@ afford.
   mount is more like 150-160 g, which raises roll inertia noticeably.
 - **SIL thrust:** `ROTOR_TMAX_LBS` (850 g) is probably low for a 3-blade 7 in prop on a 2812.
 - **SIL servo rate:** the model assumes 0.10 s/60 deg; the MG90D is rated 0.08 s/60 deg at 6 V.
+
+## 11. As modelled (2026-12-20)
+
+| Item | As modelled |
+|---|---|
+| Pivot height | 30 mm above the rod centre |
+| Motor plate | 35 x 28 x 8 mm, motor base 4 mm above the tilt axis, 4 mm deep pockets under both ends (outside the motor screws and the bumper contact), with a solid rib left around the pin. 12 mm idle boss holds the pin 12.5 mm deep. A boss under the pin carries the grub screw's M3 insert. 22 mm servo-side boss ending 1 mm short of the 6704, with the hub's two M2 inserts |
+| Hub | 21.5 x 1 mm flange on the 6704 inner race, 20 mm body to X 33.3 (6.8 mm past the bearing). Horn pocket 2 mm deep in the end face. Two M2 clearance holes, counterbored 2.3 mm |
+| Idle cheek | 6 mm web with a 22 mm, 12 mm thick boss. The two MR105 seats are 8 mm apart (centres) |
+| Servo cheek | 8 mm, 6704 seat plus a 4 mm lip (23 mm bore) |
+| Servo pocket | 13 mm deep, ending at the tab plane, with a 24 mm horn cavity. The forward end wall is full height only where it frames the horn cavity |
+| Clamp | Yoke saddle and cap are half-tubes 11 mm in outer radius (2.5 mm over the 17 mm bore). Cap ears 6 mm thick. M3 screws at the cheek centres, +/-12 mm either side of the rod |
+| Bumpers | Four 3 mm ribs, 8 mm wire gap between them |
+| Overall (left mount) | X -34.5 to 63.8 mm with the servo; Y -21.5 to 17.5 mm; Z -41 to +17.5 mm (motor excluded) |
+
+**Checks run in Fusion** (both mounts):
+- No overlaps between any two bodies at rest.
+- Plate, motor, hub and horn swept against yoke, cap, rod and servo: clear up to exactly
+  +/-50 deg; beyond that only the bumpers are hit.
+- Assembly: the hub and horn slide 12 mm clear of the bearing without touching the yoke, the
+  plate lowers from 30 mm above into place without touching anything, and a 1.5 mm key reaches
+  both hub screws through the servo pocket.
+- The `Horn...` parameters drive the pocket (each changed and restored).
+- Fit parameters drive the model (`IdleBrgFit` changed and restored; the yoke regenerated).
+- Every printed body is one solid; timeline healthy.
+
+**Mass (estimated, not weighed):**
+
+| | PLA (1.24 g/cm3) | ABS (1.04 g/cm3) |
+|---|---|---|
+| Yoke (23.0 cm3) | about 28.5 g | about 24 g |
+| Motor plate (7.0 cm3) | about 8.5 g | about 7.5 g |
+| Hub (3.4 cm3) | about 4 g | about 3.5 g |
+| Clamp cap (5.3 cm3) | about 6.5 g | about 5.5 g |
+| **Printed total** | **about 48 g** | **about 40 g** |
+| Bearings, pin, horn, fasteners | about 18-20 g | about 18-20 g |
+| **Per mount** | **about 67 g** | **about 59 g** |
+
+The walls are thin enough that the parts print nearly solid at 4 walls, so infill barely changes
+these numbers. History of the printed mass: 86 g first pass. Then 53 g after turning the servo on
+its side, lowering the pivot from 34 to 30 mm, replacing the solid base with half-tubes and
+stopping the pocket at the servo tabs. Then 47 g after thinning the half-tubes, pocketing the
+plate ends and trimming the pocket end wall.
+
+The flight (ABS) mount is still about 9 g over the 50 g soft limit. What is left would cost
+printing or assembly ease, or stiffness: thinner cheeks, windows in the cheeks (overhangs in the
+yoke's print orientation), or splitting the cap. The cheapest remaining saving is hardware: an
+aluminium or hollow 5 mm pin instead of solid steel saves about 2.5 g.
